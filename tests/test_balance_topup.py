@@ -315,7 +315,6 @@ def test_positions_count_toward_the_target():
     """
     from agentpit.services.balance_service import BalanceService
 
-    TARGET = 100_000_000_000
 
     class _Accounts:
         def __init__(self, value_whole):

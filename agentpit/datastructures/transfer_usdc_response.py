@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-from pydantic import field_validator, BaseModel
 from agentpit.common import check_state
 
 

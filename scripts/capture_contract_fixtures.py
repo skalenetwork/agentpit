@@ -19,7 +19,6 @@ tests/test_contract.py validates every one against the response model.
 import argparse
 import json
 import sys
-from pathlib import Path
 from typing import Any
 
 import httpx
