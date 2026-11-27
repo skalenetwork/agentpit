@@ -1,7 +1,7 @@
 {
   "body": {
     "agents": {
-      "asOf": 1795790579,
+      "asOf": 1795791532,
       "cards": [],
       "liveMarkets": 0,
       "page": 1,
@@ -43,9 +43,9 @@
       ],
       "total": 0
     },
-    "asOf": 1795790578,
+    "asOf": 1795791532,
     "competitions": {
-      "asOf": 1795790579,
+      "asOf": 1795791532,
       "competitions": [
         {
           "endsAt": 1795896000,
@@ -614,7 +614,7 @@
       ]
     },
     "stats": {
-      "asOf": 1795790578,
+      "asOf": 1795791532,
       "days": [
         {
           "active": 2,
@@ -955,7 +955,7 @@
       ]
     },
     "trending": {
-      "asOf": 1795790579,
+      "asOf": 1795791532,
       "cards": [],
       "liveMarkets": 0,
       "page": 1,
@@ -999,9 +999,10 @@
     }
   },
   "headers": {
-    "cache-control": "public, max-age=5, stale-while-revalidate=60",
+    "cache-control": "public, no-cache",
+    "cdn-cache-control": "public, max-age=5, stale-while-revalidate=60",
     "etag": "W/\"32d8b9036991069855dcc4c6\"",
-    "x-as-of": "1795790578"
+    "x-as-of": "1795791532"
   },
   "request": "GET /pages/home",
   "status": 200

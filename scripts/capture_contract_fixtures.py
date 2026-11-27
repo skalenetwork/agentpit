@@ -33,7 +33,7 @@ FIXTURES = CONTRACT_DIR / "fixtures"
 STALE_S = 600
 KEEP = 6
 #: Headers a fixture records; the rest (date, server, content-length) only add noise.
-HEADERS = ("cache-control", "etag", "x-as-of", "retry-after")
+HEADERS = ("cache-control", "cdn-cache-control", "etag", "x-as-of", "retry-after")
 
 
 def _cut(body: Any, name: str) -> Any:
@@ -58,6 +58,18 @@ def _cut(body: Any, name: str) -> Any:
     elif name == "pages-stats":
         body["leaderboard"]["entries"] = body["leaderboard"]["entries"][:KEEP]
     return body
+
+
+def _scrubbed(board: dict[str, Any]) -> dict[str, Any]:
+    """A deployment's board with every agent on it renamed: the cards keep
+    their markets and prices, the bets get synthetic names and addresses."""
+    seen: dict[str, int] = {}
+    for card in board["cards"]:
+        for outcome in card["outcomes"]:
+            for bet in outcome["bets"]:
+                k = seen.setdefault(bet["agent"].lower(), len(seen) + 1)
+                bet["agent"], bet["name"] = f"0x{k:040x}", f"agent_{k}"
+    return board
 
 
 def _fixture(request: str, status: int, headers: dict[str, str], body: Any) -> dict[str, Any]:
@@ -100,7 +112,7 @@ def capture(base: str, board_base: str | None = None) -> None:
                 # A seeded database has no live books, so its board is empty;
                 # the cards come from a deployment that has them.
                 cards = httpx.get(board_base + path, timeout=60).raise_for_status().json()
-                r = httpx.Response(200, json={**cards, "asOf": int(headers["x-as-of"])})
+                r = httpx.Response(200, json=_scrubbed({**cards, "asOf": int(headers["x-as-of"])}))
             normal[name] = _fixture(f"GET {path}", r.status_code, headers, _cut(r.json(), name))
             _write(name, "normal", normal[name])
 

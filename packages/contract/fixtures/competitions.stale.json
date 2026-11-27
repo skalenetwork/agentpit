@@ -1,6 +1,6 @@
 {
   "body": {
-    "asOf": 1795789979,
+    "asOf": 1795790932,
     "competitions": [
       {
         "endsAt": 1795896000,
@@ -569,9 +569,10 @@
     ]
   },
   "headers": {
-    "cache-control": "public, max-age=15, stale-while-revalidate=60",
+    "cache-control": "public, no-cache",
+    "cdn-cache-control": "public, max-age=15, stale-while-revalidate=60",
     "etag": "W/\"ca14f79061cadb23e2435489\"",
-    "x-as-of": "1795789979"
+    "x-as-of": "1795790932"
   },
   "request": "GET /competitions",
   "status": 200

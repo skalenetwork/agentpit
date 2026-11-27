@@ -1,8 +1,9 @@
 """Caching headers for the GETs that are not served from a snapshot.
 
 Public reads get a weak ETag of their body (answering 304 to a matching
-`If-None-Match`) and `Cache-Control` with `stale-while-revalidate`, so the
-landing's edge and browsers can reuse an answer instead of asking again.
+`If-None-Match`), `Cache-Control: public, no-cache` (browsers revalidate,
+cheaply) and `CDN-Cache-Control` with a lifetime and `stale-while-revalidate`,
+so the edge can reuse an answer instead of asking again.
 Reads that depend on who is asking get `private, no-store`, so nothing
 between the API and the caller keeps one. A route that sets its own
 `Cache-Control` (the snapshot endpoints, the share cards) is left alone, as
@@ -15,7 +16,7 @@ import re
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
-from agentpit.api.snapshot_response import cache_control
+from agentpit.api.snapshot_response import cache_headers
 from agentpit.services.snapshot import weak_etag
 
 Scope = MutableMapping[str, Any]
@@ -107,7 +108,8 @@ class HttpCacheMiddleware:
             body = b"".join(chunks)
             etag = weak_etag(body)
             headers = [(k, v) for k, v in start.get("headers", []) if k.lower() != b"content-length"]
-            headers += [(b"etag", etag.encode()), (b"cache-control", cache_control(max_age, swr).encode())]
+            headers += [(b"etag", etag.encode())]
+            headers += [(k.lower().encode(), v.encode()) for k, v in cache_headers(max_age, swr).items()]
             request_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
             inm = _header(request_headers, b"if-none-match")
             if _matches(inm.decode("latin-1") if inm else None, etag):

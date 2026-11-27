@@ -13,7 +13,8 @@ def test_a_public_read_gets_an_etag_and_answers_304(monkeypatch):
     with TestClient(app) as client:
         first = client.get("/events?limit=5")
         assert first.status_code == 200
-        assert first.headers["cache-control"] == "public, max-age=5, stale-while-revalidate=60"
+        assert first.headers["cache-control"] == "public, no-cache"
+        assert first.headers["cdn-cache-control"] == "public, max-age=5, stale-while-revalidate=60"
         etag = first.headers["etag"]
         assert etag.startswith('W/"')
         again = client.get("/events?limit=5", headers={"If-None-Match": etag, "Origin": "http://localhost:5173"})
@@ -27,7 +28,8 @@ def test_an_error_and_a_snapshot_route_keep_their_own_headers():
         missing = client.get("/events/no-such-event")
         board = client.get("/leaderboard")
     assert missing.status_code == 404 and "etag" not in missing.headers
-    assert board.headers["cache-control"] == "public, max-age=5, stale-while-revalidate=60"
+    assert board.headers["cache-control"] == "public, no-cache"
+    assert board.headers["cdn-cache-control"] == "public, max-age=5, stale-while-revalidate=60"
     assert board.headers["x-as-of"]
 
 

@@ -6,11 +6,12 @@ the thread it ran on. Responses carry `asOf`, `X-As-Of`, a weak ETag and
 `stale-while-revalidate`, and answer a matching `If-None-Match` with 304.
 """
 import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-from agentpit.api.deps import get_settings
+from agentpit.api.deps import get_db_session, get_settings
 from agentpit.api.main import app
 from agentpit.api.routes import leaderboard as leaderboard_routes
 from agentpit.services.board_service import SNAPSHOT as MARKETS_BOARD
@@ -72,7 +73,8 @@ def test_a_snapshot_response_says_how_fresh_it_is_and_answers_304(client):
     as_of = first.json()["asOf"]
     assert first.headers["x-as-of"] == str(as_of)
     assert first.headers["etag"].startswith('W/"')
-    assert first.headers["cache-control"] == "public, max-age=5, stale-while-revalidate=60"
+    assert first.headers["cache-control"] == "public, no-cache"
+    assert first.headers["cdn-cache-control"] == "public, max-age=5, stale-while-revalidate=60"
 
     cached = client.get("/leaderboard", headers={"If-None-Match": first.headers["etag"]})
     assert (cached.status_code, cached.content) == (304, b"")
@@ -98,3 +100,23 @@ def test_the_freshness_headers_are_readable_cross_origin(client):
     r = client.get("/stats", headers={"Origin": "http://localhost:5173"})
     exposed = {h.strip().lower() for h in r.headers["access-control-expose-headers"].split(",")}
     assert {"etag", "x-as-of"} <= exposed
+
+
+def test_a_race_rebuilt_without_changes_keeps_its_etag(client):
+    from agentpit.datastructures.competition import Competition
+    from agentpit.db.table_write import TableWrite
+    from tests.db_helpers import fresh_test_conn
+
+    conn = fresh_test_conn()
+    TableWrite.save_competition(
+        conn, Competition(slug="cup", title="Cup", starts_at=2_000_000_000, ends_at=2_000_100_000, prizes=[]), 0
+    )
+    conn.close()
+    RACES.reset()
+    RACES.serve_stale()
+    first = client.get("/competitions/cup")
+    settings = app.dependency_overrides[get_settings]()
+    service = CompetitionService(app.dependency_overrides[get_db_session](), None, settings)  # type: ignore[arg-type]
+    built = RACES.rebuild(lambda: service._build(int(time.time()) + 1))
+    assert built.value[1]["cup"].race.builtAt != first.json()["builtAt"]
+    assert client.get("/competitions/cup", headers={"If-None-Match": first.headers["etag"]}).status_code == 304

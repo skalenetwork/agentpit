@@ -384,7 +384,8 @@ def test_tabs_count_live_events_and_trending_follows_volume(house_book):
     with TestClient(app) as client:
         resp = client.get("/markets/board")
         body = resp.json()
-    assert resp.headers["cache-control"] == "public, max-age=30, stale-while-revalidate=60"
+    assert resp.headers["cache-control"] == "public, no-cache"
+    assert resp.headers["cdn-cache-control"] == "public, max-age=30, stale-while-revalidate=60"
     assert [
         (t["key"], t["label"], t["count"], t["category"]) for t in body["tabs"]
     ] == [

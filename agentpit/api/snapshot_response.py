@@ -1,7 +1,8 @@
 """Answering a public GET from a snapshot: one serialization per build, a weak
 ETag, conditional 304s and the headers that say how fresh the answer is.
 
-The ETag covers the body without its top-level `asOf`, so a rebuild that
+The ETag covers the body without its top-level `asOf` (and a race's
+`builtAt`), so a rebuild that
 changed nothing still matches a client's copy and answers 304; the 304 (like
 every answer) carries `X-As-Of`, the unix second the data was built, so a
 client can still tell how fresh it is.
@@ -22,12 +23,24 @@ AS_OF_HEADER = "X-As-Of"
 def render_model(model: BaseModel) -> Rendered:
     body = model.model_dump_json().encode()
     fields = type(model).model_fields
-    stable = model.model_dump_json(exclude={"asOf"}).encode() if "asOf" in fields else body
+    moving = {"asOf", "builtAt"} & fields.keys()
+    stable = model.model_dump_json(exclude=moving).encode() if moving else body
     return Rendered(body=body, etag=weak_etag(stable))
 
 
-def cache_control(max_age: int, stale_while_revalidate: int) -> str:
-    return f"public, max-age={max_age}, stale-while-revalidate={stale_while_revalidate}"
+#: What a browser is told: keep it, but ask before every use. The ETag makes
+#: asking a 304. A browser holding a freshness lifetime would show the console
+#: the race it read before entering it.
+BROWSER_CACHE = "public, no-cache"
+
+
+def cache_headers(max_age: int, stale_while_revalidate: int) -> dict[str, str]:
+    """`Cache-Control` for browsers and `CDN-Cache-Control` (RFC 9213, honoured
+    by Cloudflare) giving the edge the lifetime and the stale window."""
+    return {
+        "Cache-Control": BROWSER_CACHE,
+        "CDN-Cache-Control": f"public, max-age={max_age}, stale-while-revalidate={stale_while_revalidate}",
+    }
 
 
 def _matches(if_none_match: str | None, etag: str) -> bool:
@@ -63,10 +76,7 @@ def respond(
     return conditional(
         request,
         rendered,
-        {
-            "Cache-Control": cache_control(max_age, stale_while_revalidate),
-            AS_OF_HEADER: str(int(as_of)),
-        },
+        {**cache_headers(max_age, stale_while_revalidate), AS_OF_HEADER: str(int(as_of))},
     )
 
 

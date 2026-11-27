@@ -36,6 +36,9 @@ T = TypeVar("T")
 #: A build slower than this is logged at WARNING, so a slow query shows up
 #: before it shows up in visitors' timings.
 SLOW_BUILD_S = 1.0
+#: A build at least this slow is logged at INFO with its duration (P0-2): the
+#: board and stats rebuilds are, the races' rarely.
+LOGGED_BUILD_S = 0.1
 #: The shortest max age a serve-stale read honours.
 MIN_STALE_AGE_S = 1.0
 
@@ -233,7 +236,7 @@ class Snapshot(Generic[T]):
         built = Built(value=value, as_of=as_of, built_for=now, expires=expires, took=took, version=self._version)
         self._current = built
         self.last_error = None
-        level = logging.WARNING if took >= SLOW_BUILD_S else logging.DEBUG
+        level = logging.WARNING if took >= SLOW_BUILD_S else logging.INFO if took >= LOGGED_BUILD_S else logging.DEBUG
         log.log(level, "%s built in %.0f ms", self.name, took * 1000)
         return built
 

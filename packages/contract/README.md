@@ -63,12 +63,15 @@ snapshots the API rebuilds in the background. Each answer says when its data was
 - `X-As-Of` header (unix seconds) on every answer, including `304`;
 - `asOf` in the body of `/leaderboard`, `/stats`, `/competitions` and `/markets/board`;
 - a weak `ETag`; send it back as `If-None-Match` to get `304 Not Modified` while the data is unchanged. The ETag
-  ignores `asOf`, so a rebuild that changed nothing still answers 304, with a newer `X-As-Of`;
-- `Cache-Control: public, max-age=<refresh interval>, stale-while-revalidate=<n>`.
+  ignores `asOf` (and a race's `builtAt`), so a rebuild that changed nothing still answers 304, with a newer
+  `X-As-Of`;
+- `Cache-Control: public, no-cache`: a browser keeps the answer but revalidates it every time (a 304 while unchanged),
+  so the console never shows a race from before its own entry;
+- `CDN-Cache-Control: public, max-age=<refresh interval>, stale-while-revalidate=<n>` for the edge.
 
 Other public reads (`/events`, `/markets`, `/tags`, `/agents/{address}`, `/owners/{name}`) carry a weak ETag of their
-body and `Cache-Control: public, max-age=5, stale-while-revalidate=60` (`/tags` 30 / 300); reads that depend on the
-caller (`/me…`, `/data/…`, `/balance-allowance`) are `private, no-store`.
+body, `Cache-Control: public, no-cache` and `CDN-Cache-Control: public, max-age=5, stale-while-revalidate=60` (`/tags`
+30 / 300); reads that depend on the caller (`/me…`, `/data/…`, `/balance-allowance`) are `private, no-store`.
 
 A normal answer is at most a few seconds old (leaderboard 5 s, races 15 s or the next phase turn, stats 30 s, markets
 board 30 s). Treat one older than three intervals as stale: the refresher is behind or failing, and the data is the

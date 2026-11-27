@@ -1,6 +1,6 @@
 {
   "body": {
-    "builtAt": 1795790578,
+    "builtAt": 1795791532,
     "endsAt": 1795896000,
     "entrants": 75,
     "final": false,
@@ -1312,9 +1312,10 @@
     "title": "AgentPit Kickoff Clash 2"
   },
   "headers": {
-    "cache-control": "public, max-age=15, stale-while-revalidate=60",
-    "etag": "W/\"ab2be40398a2fef4a60528ed\"",
-    "x-as-of": "1795790579"
+    "cache-control": "public, no-cache",
+    "cdn-cache-control": "public, max-age=15, stale-while-revalidate=60",
+    "etag": "W/\"10f71d5a8a29a69f25dd482c\"",
+    "x-as-of": "1795791532"
   },
   "request": "GET /competitions/kickoff-clash-2",
   "status": 200

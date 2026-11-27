@@ -293,7 +293,8 @@
     }
   ],
   "headers": {
-    "cache-control": "public, max-age=5, stale-while-revalidate=60",
+    "cache-control": "public, no-cache",
+    "cdn-cache-control": "public, max-age=5, stale-while-revalidate=60",
     "etag": "W/\"0350a59c28a3074e2b528155\""
   },
   "request": "GET /events?limit=3",
