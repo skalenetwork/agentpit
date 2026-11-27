@@ -22,8 +22,12 @@ backlog, snapshot ages -- marks its check `degraded` with a 200. A Polymarket
 outage must not pull the whole API out of rotation; the feed kill switch
 refuses orders on its own.
 
-Snapshot registry
------------------
+Snapshot ages
+-------------
+The perf/contract snapshot layer reports itself through
+`agentpit.services.snapshot.snapshot_health()`, read here when that module
+exists. Anything else cached can register directly:
+
 Cached read models (the leaderboard board, competition races, /stats) report
 their age here so /readyz and /metrics can show it without this module
 knowing how they are built:
@@ -86,6 +90,18 @@ def unregister_snapshot(name: str) -> None:
 def _registered() -> dict[str, _Snapshot]:
     with _snapshots_lock:
         return dict(_snapshots)
+
+
+def _snapshot_layer() -> dict[str, dict] | None:
+    """The perf/contract snapshot layer's own report, when it is present:
+    `agentpit.services.snapshot.snapshot_health()` ->
+    {name: {"warm", "age_s", "max_age_s", "stale", "last_error", ...}}.
+    Read through an import so this module works before and after it lands."""
+    try:
+        from agentpit.services.snapshot import snapshot_health  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return snapshot_health()
 
 
 @dataclass
@@ -220,6 +236,16 @@ class HealthProbe:
     def _check_snapshots(self) -> Check:
         items: dict[str, dict] = {}
         worst = OK
+        for name, snap in sorted((_snapshot_layer() or {}).items()):
+            stale = not snap.get("warm") or bool(snap.get("stale"))
+            items[name] = {
+                "status": DEGRADED if stale else OK,
+                "age_seconds": _round(snap.get("age_s")),
+                "max_age_seconds": snap.get("max_age_s"),
+                **({"last_error": snap["last_error"]} if snap.get("last_error") else {}),
+            }
+            if stale:
+                worst = DEGRADED
         for name, snap in sorted(_registered().items()):
             try:
                 age = snap.age_seconds()

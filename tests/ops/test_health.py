@@ -220,3 +220,20 @@ def test_a_broken_snapshot_callback_is_contained(ready_process):
         assert body["checks"]["snapshots"]["items"]["broken"] == {"status": "fail", "error": "RuntimeError"}
     finally:
         unregister_snapshot("broken")
+
+
+def test_the_snapshot_layer_report_is_read_when_present(ready_process, monkeypatch):
+    report = {
+        "leaderboard": {"warm": True, "age_s": 3.14, "max_age_s": 5.0, "stale": False, "last_error": None},
+        "races": {"warm": False, "age_s": None, "max_age_s": 15.0, "stale": False, "last_error": None},
+        "stats": {"warm": True, "age_s": 400.0, "max_age_s": 30.0, "stale": True, "last_error": "boom"},
+    }
+    monkeypatch.setattr(health, "_snapshot_layer", lambda: report)
+    probe = _probe()
+    probe.refresh()
+    ready, body = probe.report()
+    items = body["checks"]["snapshots"]["items"]
+    assert ready and body["checks"]["snapshots"]["status"] == "degraded"
+    assert items["leaderboard"] == {"status": "ok", "age_seconds": 3.1, "max_age_seconds": 5.0}
+    assert items["races"]["status"] == "degraded"
+    assert items["stats"] == {"status": "degraded", "age_seconds": 400.0, "max_age_seconds": 30.0, "last_error": "boom"}
