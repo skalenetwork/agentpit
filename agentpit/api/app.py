@@ -506,8 +506,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 db_session, account_service, settings
             )
             leaderboard_tasks = [
+                # Supervised like every other loop: a bare task that died
+                # would stop valuations and the board silently.
                 asyncio.create_task(
-                    _leaderboard_loop(leaderboard_service, settings)
+                    supervise(
+                        "leaderboard",
+                        lambda: _leaderboard_loop(leaderboard_service, settings),
+                    )
                 ),
                 asyncio.create_task(
                     supervise("competitions", lambda: _competition_loop(competition_service))
@@ -560,7 +565,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.order_cleanup_interval_seconds,
         )
         order_cleanup_task: asyncio.Task | None = asyncio.create_task(
-            _order_cleanup_loop(db_session, settings)
+            supervise("order cleanup", lambda: _order_cleanup_loop(db_session, settings))
         )
         live_task = asyncio.create_task(supervise("live", live.run))
         analytics_task = _start_product_events(db_session, settings)
