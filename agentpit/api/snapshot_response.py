@@ -47,6 +47,29 @@ def conditional(request: Request, rendered: Rendered, headers: dict[str, str]) -
     return Response(content=rendered.body, media_type="application/json", headers=headers)
 
 
+def render(built: Built[T], key: Any, model: Callable[[T], BaseModel], *, cached: bool = True) -> Rendered:
+    """`model(built.value)` serialized: once per build and `key` when
+    `cached` (pass False for a key space callers control)."""
+
+    def make(value: T) -> Rendered:
+        return render_model(model(value))
+
+    return built.render(key, make) if cached else make(built.value)
+
+
+def respond(
+    request: Request, rendered: Rendered, as_of: float, *, max_age: int, stale_while_revalidate: int = 60
+) -> Response:
+    return conditional(
+        request,
+        rendered,
+        {
+            "Cache-Control": cache_control(max_age, stale_while_revalidate),
+            AS_OF_HEADER: str(int(as_of)),
+        },
+    )
+
+
 def snapshot_response(
     request: Request,
     built: Built[T],
@@ -59,15 +82,10 @@ def snapshot_response(
 ) -> Response:
     """The response for `model(built.value)`, serialized once per build and
     `key` (pass `cached=False` for a key space callers control)."""
-    def make(value: T) -> Rendered:
-        return render_model(model(value))
-
-    rendered = built.render(key, make) if cached else make(built.value)
-    return conditional(
+    return respond(
         request,
-        rendered,
-        {
-            "Cache-Control": cache_control(max_age, stale_while_revalidate),
-            AS_OF_HEADER: str(int(built.as_of)),
-        },
+        render(built, key, model, cached=cached),
+        built.as_of,
+        max_age=max_age,
+        stale_while_revalidate=stale_while_revalidate,
     )

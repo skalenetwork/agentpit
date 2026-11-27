@@ -6,10 +6,11 @@ from fastapi import APIRouter, Request, Response
 
 from agentpit.api.deps import CompetitionServiceDep, SettingsDep
 from agentpit.api.og_card import race_card
-from agentpit.api.snapshot_response import snapshot_response
+from agentpit.api.snapshot_response import render, respond, snapshot_response
 from agentpit.datastructures.competition import HOUR, RECAP, Line, Race, RaceEntries, Races
 from agentpit.domain.exceptions import NotFoundError
 from agentpit.services.competition_service import RaceBuild
+from agentpit.services.snapshot import Built, Rendered
 
 router = APIRouter(tags=["competitions"])
 
@@ -25,12 +26,14 @@ def list_competitions(request: Request, service: CompetitionServiceDep) -> Respo
     prize is whole USD paid in SKL plus whole SKL; place `i + 1` is
     `prizes[i]`, and no prizes is practice."""
     built = service.races_snapshot(int(time.time()))
-    return snapshot_response(
-        request,
+    return respond(request, render_competitions(built), built.as_of, max_age=15)
+
+
+def render_competitions(built: "Built[tuple[int, dict[str, RaceBuild]]]") -> Rendered:
+    return render(
         built,
         "competitions",
         lambda races: RacesPage(competitions=[build.summary for build in races[1].values()], asOf=int(built.as_of)),
-        max_age=15,
     )
 
 

@@ -66,7 +66,7 @@ class _Scope:
 
 
 @dataclass(frozen=True)
-class _Snapshot:
+class BoardSnapshot:
     as_of: int
     live_markets: int
     tabs: list[BoardTab]
@@ -121,7 +121,7 @@ class _Entry:
 
 #: Served stale from the start: a read never waits on a rebuild once a first
 #: build exists, refresher loop or not.
-SNAPSHOT: "Snapshot[_Snapshot]" = Snapshot("markets_board", max_age=TTL, always_serve_stale=True)
+SNAPSHOT: "Snapshot[BoardSnapshot]" = Snapshot("markets_board", max_age=TTL, always_serve_stale=True)
 
 
 def _rank(price: float | None) -> float:
@@ -364,7 +364,7 @@ class BoardService:
     def board(self, tab: str, q: str | None, page: int, sport: str) -> WireBoard | None:
         return self.board_from(self.board_snapshot().value, tab, q, page, sport)
 
-    def board_snapshot(self) -> "Built[_Snapshot]":
+    def board_snapshot(self) -> "Built[BoardSnapshot]":
         return SNAPSHOT.get(self._build)
 
     def refresh(self) -> None:
@@ -372,7 +372,7 @@ class BoardService:
         SNAPSHOT.refresh(self._build)
 
     @staticmethod
-    def board_from(snap: _Snapshot, tab: str, q: str | None, page: int, sport: str) -> WireBoard | None:
+    def board_from(snap: BoardSnapshot, tab: str, q: str | None, page: int, sport: str) -> WireBoard | None:
         needle = q.casefold() if q else None
         sports = None
         cards: list[WireCard] = []
@@ -415,7 +415,7 @@ class BoardService:
             sports=sports,
         )
 
-    def _build(self) -> _Snapshot:
+    def _build(self) -> BoardSnapshot:
         now = int(time.time())
         since = now - WEEK
         excluded = {"excluded_categories": self._settings.excluded_categories, "excluded_tags": self._settings.excluded_tags}
@@ -495,7 +495,7 @@ class BoardService:
             lists[key] = [i for i in trending if i.card.category == category]
             tabs.append(BoardTab(key=key, label=category, count=count, category=True))
         views, sport_list, scopes, games = _sports(sports, since)
-        return _Snapshot(
+        return BoardSnapshot(
             as_of=now,
             live_markets=live_markets,
             tabs=tabs,

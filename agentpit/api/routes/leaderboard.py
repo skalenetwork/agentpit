@@ -4,8 +4,9 @@ from datetime import UTC, date, datetime
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
+from agentpit.api import paging
 from agentpit.api.deps import LeaderboardServiceDep, SessionDep
-from agentpit.api.snapshot_response import snapshot_response
+from agentpit.api.snapshot_response import render, respond
 from agentpit.db.session import DbSession
 from agentpit.domain.exceptions import NotFoundError
 from agentpit.db.table_read import TableRead
@@ -13,7 +14,7 @@ from agentpit.liquidity import feed
 from agentpit.domain.runner import Runner, runner_for
 from agentpit.services.agent_profile import AgentProfile, build_profile
 from agentpit.services.leaderboard_service import SORTS, LeaderboardRow, compute_return_pct, rank_rows
-from agentpit.services.snapshot import Snapshot
+from agentpit.services.snapshot import Built, Rendered, Snapshot
 
 router = APIRouter(tags=["leaderboard"])
 
@@ -105,6 +106,8 @@ def get_leaderboard(
     request: Request,
     service: LeaderboardServiceDep,
     sort: str = Query(default="return"),
+    limit: int | None = Query(default=None, ge=1, description="Only the first `limit` entries in `sort` order."),
+    trend: bool = Query(default=True, description="false leaves every `trend` empty: a third of the bytes."),
 ) -> Response:
     """Every account that has traded, except one that moved apUSD wallet to wallet.
 
@@ -113,21 +116,28 @@ def get_leaderboard(
     agents with 3+ markets whatever the sort, null below that, and `rankChange`
     the places gained since the previous UTC day's close. Amounts are base-unit
     integer strings, matching the rest of the API. No email address appears in
-    this payload under any sort.
+    this payload under any sort. `limit` and `trend=false` trim it for a
+    view that shows the top few without sparklines.
     """
     key = sort if sort in SORTS else "return"
+    top = None if limit is None else paging.limit(limit)
     built = service.board_snapshot()
-    return snapshot_response(
-        request,
-        built,
-        ("leaderboard", key),
-        lambda rows: LeaderboardResponse(
-            sort=key,
-            entries=[LeaderboardEntry.of(row) for row in rank_rows(rows, key)],
-            asOf=int(built.as_of),
-        ),
-        max_age=5,
-    )
+    return respond(request, render_leaderboard(built, key, top, trend), built.as_of, max_age=5)
+
+
+def render_leaderboard(
+    built: "Built[list[LeaderboardRow]]", sort: str = "return", limit: int | None = None, trend: bool = True
+) -> Rendered:
+    return render(built, ("leaderboard", sort, limit, trend), lambda rows: leaderboard_page(rows, sort, int(built.as_of), limit, trend))
+
+
+def leaderboard_page(
+    rows: "list[LeaderboardRow]", sort: str, as_of: int, limit: int | None = None, trend: bool = True
+) -> LeaderboardResponse:
+    entries = [LeaderboardEntry.of(row) for row in rank_rows(rows, sort)[:limit]]
+    if not trend:
+        entries = [e.model_copy(update={"trend": []}) for e in entries]
+    return LeaderboardResponse(sort=sort, entries=entries, asOf=as_of)
 
 
 @router.get("/agents/{address}", response_model=AgentProfile)
@@ -190,6 +200,8 @@ def refresh_stats(db: DbSession) -> None:
 def get_stats(request: Request, db: SessionDep) -> Response:
     """Agents, trades and paper volume per UTC day, from the first trade to today."""
     built = STATS.get(lambda: build_stats(db))
-    return snapshot_response(
-        request, built, "stats", lambda days: StatsResponse(days=days, asOf=int(built.as_of)), max_age=30, stale_while_revalidate=300
-    )
+    return respond(request, render_stats(built), built.as_of, max_age=30, stale_while_revalidate=300)
+
+
+def render_stats(built: "Built[list[StatsDay]]") -> Rendered:
+    return render(built, "stats", lambda days: StatsResponse(days=days, asOf=int(built.as_of)))
