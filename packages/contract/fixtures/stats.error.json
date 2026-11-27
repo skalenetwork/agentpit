@@ -1,0 +1,13 @@
+{
+  "body": {
+    "code": "unavailable",
+    "detail": "the database took too long to answer",
+    "message": "the database took too long to answer",
+    "retry_after": 5
+  },
+  "headers": {
+    "retry-after": "5"
+  },
+  "request": "GET /stats",
+  "status": 503
+}

@@ -1,0 +1,10 @@
+{
+  "body": {
+    "asOf": 1795790015,
+    "entries": [],
+    "sort": "return"
+  },
+  "headers": {},
+  "request": "GET /leaderboard",
+  "status": 200
+}

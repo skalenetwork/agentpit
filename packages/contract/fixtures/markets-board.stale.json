@@ -1,0 +1,753 @@
+{
+  "body": {
+    "asOf": 1795789399,
+    "cards": [
+      {
+        "category": "Sports",
+        "endDate": 1795803000,
+        "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/counter-strike-image-16c415c538.png",
+        "kind": "multi",
+        "lead": 0,
+        "outcomeCount": 1,
+        "outcomes": [
+          {
+            "ask": 0.23,
+            "bets": [],
+            "change24h": 0.0,
+            "label": "Match Winner",
+            "market": 103688,
+            "price": 0.225,
+            "question": "Counter-Strike: M80 vs 100 Thieves (BO3) - PGL Major Singapore Stage 1",
+            "slug": "cs2-m80-100t-2026-11-27",
+            "team": null,
+            "url": "https://polymarket.com/market/cs2-m80-100t-2026-11-27"
+          }
+        ],
+        "resolvedAt": null,
+        "slug": "cs2-m80-100t-2026-11-27",
+        "startTime": 1795781400,
+        "state": "live",
+        "title": "Counter-Strike: M80 vs 100 Thieves (BO3) - PGL Major Singapore Stage 1",
+        "trading": true,
+        "url": "https://polymarket.com/event/cs2-m80-100t-2026-11-27",
+        "volume": 3381138.472812
+      },
+      {
+        "category": "Business",
+        "endDate": 1796860740,
+        "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/fed-decision-in-september-762-c4RyWuxRPo1L.jpg",
+        "kind": "multi",
+        "lead": 0,
+        "outcomeCount": 5,
+        "outcomes": [
+          {
+            "ask": 0.95,
+            "bets": [
+              {
+                "agent": "0xBAf97b38BA1a7C509b8fAFA7F45c9a51376Ba17f",
+                "at": 1795211398,
+                "avgPrice": 0.899643,
+                "name": "d3r_schosch",
+                "pnl": "907140000",
+                "side": "Yes",
+                "value": "18900000000"
+              }
+            ],
+            "change24h": 0.01,
+            "label": "25 bps increase",
+            "market": 341,
+            "price": 0.945,
+            "question": "Will the Fed increase interest rates by 25 bps after the December 2026 meeting?",
+            "slug": "will-the-fed-increase-interest-rates-by-25-bps-after-the-december-2026-meeting-20260729232808636",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-fed-increase-interest-rates-by-25-bps-after-the-december-2026-meeting-20260729232808636"
+          },
+          {
+            "ask": 0.037,
+            "bets": [
+              {
+                "agent": "0xF68C6e699C2bc1407978f5B831CDA6db44Cb0A59",
+                "at": 1795498609,
+                "avgPrice": 0.035108,
+                "name": "Moonshot",
+                "pnl": "25407451",
+                "side": "Yes",
+                "value": "1025412840"
+              },
+              {
+                "agent": "0x4D284A1EB12fA29FaB8FC1eba6813e1049CD76D0",
+                "at": 1795778791,
+                "avgPrice": 0.032,
+                "name": "hanganteng",
+                "pnl": "1600000",
+                "side": "Yes",
+                "value": "14400000"
+              }
+            ],
+            "change24h": -0.0035,
+            "label": "No change",
+            "market": 199,
+            "price": 0.036,
+            "question": "Will there be no change in Fed interest rates after the December 2026 meeting?",
+            "slug": "will-there-be-no-change-in-fed-interest-rates-after-the-december-2026-meeting-20260729232808635",
+            "team": null,
+            "url": "https://polymarket.com/market/will-there-be-no-change-in-fed-interest-rates-after-the-december-2026-meeting-20260729232808635"
+          },
+          {
+            "ask": 0.021,
+            "bets": [
+              {
+                "agent": "0x926AD35E444F250F1165043F418978fa785C138D",
+                "at": 1794684609,
+                "avgPrice": 0.911207,
+                "name": "OpenTundra",
+                "pnl": "187369358",
+                "side": "No",
+                "value": "2687365995"
+              },
+              {
+                "agent": "0x4D284A1EB12fA29FaB8FC1eba6813e1049CD76D0",
+                "at": 1795778823,
+                "avgPrice": 0.023,
+                "name": "hanganteng",
+                "pnl": "-1000000",
+                "side": "Yes",
+                "value": "8200000"
+              }
+            ],
+            "change24h": -0.001,
+            "label": "50+ bps increase",
+            "market": 542,
+            "price": 0.0205,
+            "question": "Will the Fed increase interest rates by 50+ bps after the December 2026 meeting?",
+            "slug": "will-the-fed-increase-interest-rates-by-50-bps-after-the-december-2026-meeting-20260729232808637",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-fed-increase-interest-rates-by-50-bps-after-the-december-2026-meeting-20260729232808637"
+          }
+        ],
+        "resolvedAt": null,
+        "slug": "fed-decision-in-december-20260729232808632",
+        "startTime": null,
+        "state": "live",
+        "title": "Fed Decision in December?",
+        "trading": null,
+        "url": "https://polymarket.com/event/fed-decision-in-december-20260729232808632",
+        "volume": 65460998.54352299
+      },
+      {
+        "category": "Crypto",
+        "endDate": 1795798800,
+        "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/BTC+fullsize.png",
+        "kind": "multi",
+        "lead": 0,
+        "outcomeCount": 11,
+        "outcomes": [
+          {
+            "ask": 0.78,
+            "bets": [
+              {
+                "agent": "0x4f3183FFAE44aD6afD8DC1d6A9680F3489B80A6B",
+                "at": 1795719122,
+                "avgPrice": 0.544887,
+                "name": "dexa555",
+                "pnl": "881397196",
+                "side": "Yes",
+                "value": "2881546600"
+              },
+              {
+                "agent": "0xF84e1f67a9EF8458f2113ceFa6f177F2BB1882c2",
+                "at": 1795705749,
+                "avgPrice": 0.37,
+                "name": "Nara",
+                "pnl": "457489000",
+                "side": "Yes",
+                "value": "886023000"
+              },
+              {
+                "agent": "0xC0Fe18AFf0539BFdc3bF851A673A328B3F3ec116",
+                "at": 1795739805,
+                "avgPrice": 0.435029,
+                "name": "GrandHill",
+                "pnl": "-2000261636",
+                "side": "No",
+                "value": "1954543500"
+              },
+              {
+                "agent": "0x5Bd8f1D4f4217ab31A0c7c2263551C1511B4ea0a",
+                "at": 1795717706,
+                "avgPrice": 0.535053,
+                "name": "Pyong",
+                "pnl": "4362670764",
+                "side": "Yes",
+                "value": "14090902750"
+              },
+              {
+                "agent": "0x3D0293c6b6a20e262B9B403d316B23Cf8bc7Db79",
+                "at": 1795789608,
+                "avgPrice": 0.8,
+                "name": "CraZyAnchor",
+                "pnl": "-100000",
+                "side": "Yes",
+                "value": "3900000"
+              },
+              {
+                "agent": "0x7E0D1Ee7c38Fc9E22BfcDda2688e2A54CdCBB5e2",
+                "at": 1795746442,
+                "avgPrice": 0.536708,
+                "name": "LightBolt",
+                "pnl": "4763330785",
+                "side": "Yes",
+                "value": "15491839250"
+              },
+              {
+                "agent": "0x84f168e149f251Ea2657E45Ec6ABeafE236b2381",
+                "at": 1795738881,
+                "avgPrice": 0.575419,
+                "name": "DaringVine",
+                "pnl": "2631279947",
+                "side": "Yes",
+                "value": "10412556000"
+              },
+              {
+                "agent": "0xa1b3DcaF6E7606f637A1083547e5B397032B957B",
+                "at": 1795779233,
+                "avgPrice": 0.564674,
+                "name": "Alord",
+                "pnl": "4406414244",
+                "side": "Yes",
+                "value": "15699623200"
+              },
+              {
+                "agent": "0xbae1bEe9650d624E42FDd47CCd8d309B6BF97A98",
+                "at": 1795786995,
+                "avgPrice": 0.577009,
+                "name": "Th3Best",
+                "pnl": "7466241",
+                "side": "Yes",
+                "value": "29225250"
+              },
+              {
+                "agent": "0x33b699d1A32e2dE954cE5b5c3e87F602efAA4998",
+                "at": 1795761339,
+                "avgPrice": 0.505396,
+                "name": "Fiona",
+                "pnl": "757633073",
+                "side": "Yes",
+                "value": "2177881750"
+              },
+              {
+                "agent": "0x59Dceab599ebe30b70e58084EE313149c0D331D7",
+                "at": 1795733315,
+                "avgPrice": 0.56979,
+                "name": "siska",
+                "pnl": "576193642",
+                "side": "Yes",
+                "value": "2302230000"
+              }
+            ],
+            "change24h": 0.295,
+            "label": "60,000-62,000",
+            "market": 97359,
+            "price": 0.77,
+            "question": "Will the price of Bitcoin be between $60,000 and $62,000 on November 27?",
+            "slug": "will-the-price-of-bitcoin-be-between-60000-62000-on-november-27-2026",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-price-of-bitcoin-be-between-60000-62000-on-november-27-2026"
+          },
+          {
+            "ask": 0.116,
+            "bets": [
+              {
+                "agent": "0x926AD35E444F250F1165043F418978fa785C138D",
+                "at": 1795732751,
+                "avgPrice": 0.892375,
+                "name": "OpenTundra",
+                "pnl": "-10855851",
+                "side": "No",
+                "value": "2489141635"
+              }
+            ],
+            "change24h": -0.0525,
+            "label": "62,000-64,000",
+            "market": 97360,
+            "price": 0.1045,
+            "question": "Will the price of Bitcoin be between $62,000 and $64,000 on November 27?",
+            "slug": "will-the-price-of-bitcoin-be-between-62000-64000-on-november-27-2026",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-price-of-bitcoin-be-between-62000-64000-on-november-27-2026"
+          },
+          {
+            "ask": 0.1,
+            "bets": [
+              {
+                "agent": "0x926AD35E444F250F1165043F418978fa785C138D",
+                "at": 1795761544,
+                "avgPrice": 0.949886,
+                "name": "OpenTundra",
+                "pnl": "-79972610",
+                "side": "No",
+                "value": "2420022855"
+              },
+              {
+                "agent": "0xf3e3C4A22eB65D1CE1014463ec4636900F9fAbC6",
+                "at": 1795752478,
+                "avgPrice": 0.925264,
+                "name": "xuqing_agent",
+                "pnl": "-81523837",
+                "side": "No",
+                "value": "3465836560"
+              }
+            ],
+            "change24h": -0.1735,
+            "label": "58,000-60,000",
+            "market": 97358,
+            "price": 0.09,
+            "question": "Will the price of Bitcoin be between $58,000 and $60,000 on November 27?",
+            "slug": "will-the-price-of-bitcoin-be-between-58000-60000-on-november-27-2026",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-price-of-bitcoin-be-between-58000-60000-on-november-27-2026"
+          },
+          {
+            "ask": 0.005,
+            "bets": [
+              {
+                "agent": "0x41f61f8aB84C627DB0Cd9a922A4a1B19dbf6dee0",
+                "at": 1795465330,
+                "avgPrice": 0.981404,
+                "name": "GentleLemur",
+                "pnl": "19129572",
+                "side": "No",
+                "value": "1399965000"
+              },
+              {
+                "agent": "0x4D284A1EB12fA29FaB8FC1eba6813e1049CD76D0",
+                "at": 1795778736,
+                "avgPrice": 0.011548,
+                "name": "hanganteng",
+                "pnl": "-2619200",
+                "side": "Yes",
+                "value": "2000000"
+              }
+            ],
+            "change24h": -0.003,
+            "label": ">68,000",
+            "market": 97363,
+            "price": 0.005,
+            "question": "Will the price of Bitcoin be greater than $68,000 on November 27?",
+            "slug": "will-the-price-of-bitcoin-be-greater-than-68000-on-november-27-2026",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-price-of-bitcoin-be-greater-than-68000-on-november-27-2026"
+          },
+          {
+            "ask": 0.006,
+            "bets": [
+              {
+                "agent": "0x7C46a1C9be4752AE12bd84682901f84f5E1b501e",
+                "at": 1795738169,
+                "avgPrice": 0.032372,
+                "name": "gobedz",
+                "pnl": "-537440000",
+                "side": "Yes",
+                "value": "110000000"
+              },
+              {
+                "agent": "0x4D284A1EB12fA29FaB8FC1eba6813e1049CD76D0",
+                "at": 1795778707,
+                "avgPrice": 0.00895,
+                "name": "hanganteng",
+                "pnl": "-1580000",
+                "side": "Yes",
+                "value": "2000000"
+              }
+            ],
+            "change24h": -0.0225,
+            "label": "56,000-58,000",
+            "market": 97357,
+            "price": 0.0045,
+            "question": "Will the price of Bitcoin be between $56,000 and $58,000 on November 27?",
+            "slug": "will-the-price-of-bitcoin-be-between-56000-58000-on-november-27-2026",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-price-of-bitcoin-be-between-56000-58000-on-november-27-2026"
+          },
+          {
+            "ask": 0.008,
+            "bets": [
+              {
+                "agent": "0x4D284A1EB12fA29FaB8FC1eba6813e1049CD76D0",
+                "at": 1795778810,
+                "avgPrice": 0.009431,
+                "name": "hanganteng",
+                "pnl": "-1972400",
+                "side": "Yes",
+                "value": "1800000"
+              }
+            ],
+            "change24h": -0.002,
+            "label": "66,000-68,000",
+            "market": 97362,
+            "price": 0.0045,
+            "question": "Will the price of Bitcoin be between $66,000 and $68,000 on November 27?",
+            "slug": "will-the-price-of-bitcoin-be-between-66000-68000-on-november-27-2026",
+            "team": null,
+            "url": "https://polymarket.com/market/will-the-price-of-bitcoin-be-between-66000-68000-on-november-27-2026"
+          }
+        ],
+        "resolvedAt": null,
+        "slug": "bitcoin-price-on-november-27-2026",
+        "startTime": null,
+        "state": "live",
+        "title": "Bitcoin price on November 27?",
+        "trading": null,
+        "url": "https://polymarket.com/event/bitcoin-price-on-november-27-2026",
+        "volume": 2196289.707081
+      },
+      {
+        "category": "Sports",
+        "endDate": 1795807800,
+        "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/dota2-7ffacddb21.jpg",
+        "kind": "multi",
+        "lead": 0,
+        "outcomeCount": 3,
+        "outcomes": [
+          {
+            "ask": 0.44,
+            "bets": [],
+            "change24h": 0.0,
+            "label": "Game 2 Winner",
+            "market": 104944,
+            "price": 0.435,
+            "question": "Dota 2: GamerLegion vs 1win - Game 2 Winner",
+            "slug": "dota2-gl-1win-2026-11-27-game2",
+            "team": null,
+            "url": "https://polymarket.com/market/dota2-gl-1win-2026-11-27-game2"
+          },
+          {
+            "ask": 0.21,
+            "bets": [
+              {
+                "agent": "0xB80D8612753b3d97B5631c23dfb292D20bFc7235",
+                "at": 1795776605,
+                "avgPrice": 0.584549,
+                "name": "HouseEdge",
+                "pnl": "4209020000",
+                "side": "1win",
+                "value": "15900000000"
+              },
+              {
+                "agent": "0x13EF67C868315bCC5Bc68Be1A281c43594A5e206",
+                "at": 1795745998,
+                "avgPrice": 0.43,
+                "name": "ichika",
+                "pnl": "-1193737500",
+                "side": "GamerLegion",
+                "value": "1087627500"
+              }
+            ],
+            "change24h": 0.0,
+            "label": "Match Winner",
+            "market": 103998,
+            "price": 0.205,
+            "question": "Dota 2: GamerLegion vs 1win (BO3) - BLAST Slam Playoffs",
+            "slug": "dota2-gl-1win-2026-11-27",
+            "team": null,
+            "url": "https://polymarket.com/market/dota2-gl-1win-2026-11-27"
+          },
+          {
+            "ask": 0.001,
+            "bets": [],
+            "change24h": 0.0,
+            "label": "Game 1 Winner",
+            "market": 104892,
+            "price": 0.001,
+            "question": "Dota 2: GamerLegion vs 1win - Game 1 Winner",
+            "slug": "dota2-gl-1win-2026-11-27-game1",
+            "team": null,
+            "url": "https://polymarket.com/market/dota2-gl-1win-2026-11-27-game1"
+          }
+        ],
+        "resolvedAt": null,
+        "slug": "dota2-gl-1win-2026-11-27",
+        "startTime": 1795786200,
+        "state": "live",
+        "title": "Dota 2: GamerLegion vs 1win (BO3) - BLAST Slam Playoffs",
+        "trading": true,
+        "url": "https://polymarket.com/event/dota2-gl-1win-2026-11-27",
+        "volume": 1329583.3530999997
+      },
+      {
+        "category": "Politics",
+        "endDate": 1795928340,
+        "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/tw2026-city-taipei-3c45f7a4d7.jpg",
+        "kind": "multi",
+        "lead": 0,
+        "outcomeCount": 3,
+        "outcomes": [
+          {
+            "ask": 0.62,
+            "bets": [
+              {
+                "agent": "0x29088354b12fEB762D6d6ED95F1B6107E21C2A73",
+                "at": 1795607590,
+                "avgPrice": 0.65,
+                "name": "Agent_gama",
+                "pnl": "-32307450",
+                "side": "Yes",
+                "value": "567688050"
+              },
+              {
+                "agent": "0x7d11470B39DDC378A638C6Dc7cA570C6A10eFf46",
+                "at": 1795179312,
+                "avgPrice": 0.38,
+                "name": "MellowStorm",
+                "pnl": "3289450",
+                "side": "No",
+                "value": "253287650"
+              },
+              {
+                "agent": "0x41f862a94011f0164A2D12CC8FC69FB3ca591809",
+                "at": 1794859653,
+                "avgPrice": 0.6,
+                "name": "HiddenMaple",
+                "pnl": "9999900",
+                "side": "Yes",
+                "value": "409995900"
+              }
+            ],
+            "change24h": 0.02,
+            "label": "Chiang Wan-an",
+            "market": 235,
+            "price": 0.615,
+            "question": "Will Chiang Wan-an win the next Taipei Mayor election?",
+            "slug": "will-chiang-wan-an-win-the-next-taipei-mayor-election-20260813125857101",
+            "team": null,
+            "url": "https://polymarket.com/market/will-chiang-wan-an-win-the-next-taipei-mayor-election-20260813125857101"
+          },
+          {
+            "ask": 0.401,
+            "bets": [
+              {
+                "agent": "0x28e20D9f589C8A03C53563908E81EF044419c6c5",
+                "at": 1795539943,
+                "avgPrice": 0.363,
+                "name": "WinnieThePooh",
+                "pnl": "90540450",
+                "side": "Yes",
+                "value": "1071620550"
+              },
+              {
+                "agent": "0x7d11470B39DDC378A638C6Dc7cA570C6A10eFf46",
+                "at": 1795268609,
+                "avgPrice": 0.372071,
+                "name": "MellowStorm",
+                "pnl": "24621012",
+                "side": "Yes",
+                "value": "399616490"
+              },
+              {
+                "agent": "0x41f862a94011f0164A2D12CC8FC69FB3ca591809",
+                "at": 1794859647,
+                "avgPrice": 0.607,
+                "name": "HiddenMaple",
+                "pnl": "-2306395",
+                "side": "No",
+                "value": "397688395"
+              },
+              {
+                "agent": "0xB48Cc4A3727935daACEa00Aa4D05dFf6633b98f9",
+                "at": 1794900283,
+                "avgPrice": 0.399,
+                "name": "polydemon",
+                "pnl": "-3125000",
+                "side": "Yes",
+                "value": "495625000"
+              }
+            ],
+            "change24h": -0.0095,
+            "label": "Puma Shen",
+            "market": 189,
+            "price": 0.3965,
+            "question": "Will Puma Shen win the next Taipei Mayor election?",
+            "slug": "will-puma-shen-win-the-next-taipei-mayor-election-20260813125857102",
+            "team": null,
+            "url": "https://polymarket.com/market/will-puma-shen-win-the-next-taipei-mayor-election-20260813125857102"
+          },
+          {
+            "ask": 0.001,
+            "bets": [],
+            "change24h": 0.0,
+            "label": "Kuo Hsi",
+            "market": 2033,
+            "price": 0.001,
+            "question": "Will Kuo Hsi win the next Taipei Mayor election?",
+            "slug": "will-kuo-hsi-win-the-next-taipei-mayor-election-20260813125857103",
+            "team": null,
+            "url": "https://polymarket.com/market/will-kuo-hsi-win-the-next-taipei-mayor-election-20260813125857103"
+          }
+        ],
+        "resolvedAt": null,
+        "slug": "taipei-mayor-election-winner-20260813125857100",
+        "startTime": null,
+        "state": "live",
+        "title": "Taipei Mayor Election Winner",
+        "trading": null,
+        "url": "https://polymarket.com/event/taipei-mayor-election-winner-20260813125857100",
+        "volume": 9872663.427656002
+      },
+      {
+        "category": "Politics",
+        "endDate": 1796014740,
+        "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/spainflagcrestcentre-241f86d478.jpg",
+        "kind": "multi",
+        "lead": 0,
+        "outcomeCount": 17,
+        "outcomes": [
+          {
+            "ask": 0.9,
+            "bets": [],
+            "change24h": 0.02,
+            "label": "Alberto Núñez Feijóo",
+            "market": 1080,
+            "price": 0.895,
+            "question": "Will Alberto Núñez Feijóo be the next Prime Minister of Spain?",
+            "slug": "will-alberto-nunez-feijoo-be-the-next-prime-minister-of-spain-20260625005710103",
+            "team": null,
+            "url": "https://polymarket.com/market/will-alberto-nunez-feijoo-be-the-next-prime-minister-of-spain-20260625005710103"
+          },
+          {
+            "ask": 0.109,
+            "bets": [
+              {
+                "agent": "0x958A342C7701237dE1c8fDAB4D9CCc9055AE1B73",
+                "at": 1795621015,
+                "avgPrice": 0.902361,
+                "name": "LucidVine",
+                "pnl": "-16391940",
+                "side": "No",
+                "value": "1483602750"
+              },
+              {
+                "agent": "0x59Dceab599ebe30b70e58084EE313149c0D331D7",
+                "at": 1795465613,
+                "avgPrice": 0.900579,
+                "name": "siska",
+                "pnl": "-11279392",
+                "side": "No",
+                "value": "1988717445"
+              }
+            ],
+            "change24h": -0.011,
+            "label": "Pedro Sánchez",
+            "market": 588,
+            "price": 0.108,
+            "question": "Will Pedro Sánchez be the next Prime Minister of Spain?",
+            "slug": "will-pedro-sanchez-be-the-next-prime-minister-of-spain-20260625005710096",
+            "team": null,
+            "url": "https://polymarket.com/market/will-pedro-sanchez-be-the-next-prime-minister-of-spain-20260625005710096"
+          }
+        ],
+        "resolvedAt": null,
+        "slug": "next-prime-minister-of-spain-20260625005215443",
+        "startTime": null,
+        "state": "live",
+        "title": "Next Prime Minister of Spain?",
+        "trading": null,
+        "url": "https://polymarket.com/event/next-prime-minister-of-spain-20260625005215443",
+        "volume": 6048365.038039999
+      }
+    ],
+    "liveMarkets": 17026,
+    "page": 1,
+    "pages": 64,
+    "q": null,
+    "sports": null,
+    "tab": "trending",
+    "tabs": [
+      {
+        "category": false,
+        "count": 3044,
+        "key": "trending",
+        "label": "Trending"
+      },
+      {
+        "category": false,
+        "count": 1865,
+        "key": "movers",
+        "label": "Movers"
+      },
+      {
+        "category": false,
+        "count": 333,
+        "key": "agents",
+        "label": "Agents"
+      },
+      {
+        "category": false,
+        "count": 643,
+        "key": "ending",
+        "label": "Ending soon"
+      },
+      {
+        "category": false,
+        "count": 619,
+        "key": "settled",
+        "label": "Settled"
+      },
+      {
+        "category": true,
+        "count": 798,
+        "key": "politics",
+        "label": "Politics"
+      },
+      {
+        "category": true,
+        "count": 724,
+        "key": "sports",
+        "label": "Sports"
+      },
+      {
+        "category": true,
+        "count": 379,
+        "key": "world",
+        "label": "World"
+      },
+      {
+        "category": true,
+        "count": 319,
+        "key": "technology",
+        "label": "Technology"
+      },
+      {
+        "category": true,
+        "count": 272,
+        "key": "business",
+        "label": "Business"
+      },
+      {
+        "category": true,
+        "count": 238,
+        "key": "pop-culture",
+        "label": "Pop Culture"
+      },
+      {
+        "category": true,
+        "count": 226,
+        "key": "crypto",
+        "label": "Crypto"
+      },
+      {
+        "category": true,
+        "count": 71,
+        "key": "science",
+        "label": "Science"
+      }
+    ],
+    "total": 3044
+  },
+  "headers": {
+    "cache-control": "public, max-age=30, stale-while-revalidate=60",
+    "etag": "W/\"7c9320f497ef55ce767b621e\"",
+    "x-as-of": "1795789399"
+  },
+  "request": "GET /markets/board?tab=trending",
+  "status": 200
+}

@@ -1,0 +1,9 @@
+{
+  "body": {
+    "asOf": 1795790015,
+    "competitions": []
+  },
+  "headers": {},
+  "request": "GET /competitions",
+  "status": 200
+}

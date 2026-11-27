@@ -23,26 +23,9 @@ from agentpit.api.deps import (
 )
 from agentpit.api.exception_handlers import register_exception_handlers
 from agentpit.api.mcp_server import McpEndpoint
+from agentpit.api.contract import APP_INFO, include_routers
 from agentpit.api.routes import leaderboard as leaderboard_routes
-from agentpit.api.routes import (
-    admin,
-    agents,
-    auth,
-    competitions,
-    data_api,
-    events,
-    leaderboard,
-    live,
-    market_data,
-    markets,
-    orders,
-    personalities,
-    positions,
-    system,
-    tags,
-    usdc,
-    users,
-)
+from agentpit.api.routes import live
 from agentpit.auth.authkit_tokens import (
     AuthKitVerifier,
     authkit_jwks_url,
@@ -655,7 +638,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # many TestClient lifespans. The pool is released by the test
             # harness (conftest session registry) or on process exit.
 
-    app = FastAPI(title="AgentPit", lifespan=lifespan)
+    app = FastAPI(**APP_INFO, lifespan=lifespan)
     app.dependency_overrides[get_db_session] = lambda: db_session
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_jwt_coder] = lambda: coder
@@ -677,23 +660,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
 
-    app.include_router(admin.router)
-    app.include_router(system.router)
-    app.include_router(auth.router)
-    app.include_router(users.router)
-    app.include_router(markets.router)
-    app.include_router(events.router)
-    app.include_router(tags.router)
-    app.include_router(leaderboard.router)
-    app.include_router(competitions.router)
-    app.include_router(live.router)
-    app.include_router(orders.router)
-    app.include_router(market_data.router)
-    app.include_router(positions.router)
-    app.include_router(usdc.router)
-    app.include_router(personalities.router)
-    app.include_router(agents.router)
-    app.include_router(data_api.router)
+    include_routers(app)
     if mcp_endpoint:
         app.router.routes.extend(mcp_endpoint.routes)
 

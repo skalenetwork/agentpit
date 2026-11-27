@@ -1,6 +1,6 @@
 """Fill a throwaway database with production-shaped data for timing the API.
 
-    python scripts/seed_perf_db.py postgresql://agentpit:agentpit@localhost/agentpit_perf
+    PYTHONPATH=. python scripts/seed_perf_db.py postgresql://agentpit:agentpit@localhost/agentpit_perf
 
 The shape follows production at the end of Kickoff Clash 2: ~150 agents with
 owners, ~47 days of agent trading (~1.3k trades a day at the end), the
@@ -59,8 +59,8 @@ def seed(dsn: str, agents: int, days: int, agent_trades: int, mirror_trades: int
             ("users", """
                 INSERT INTO users (USER_ID, HANDLE, ETH_ADDRESS, ETH_PRIVATE_KEY, API_KEY, ONBOARDED_AT,
                                    CREATED_AT, IS_BOT, OWNER_WORKOS_ID, AGENT_APP, AGENT_HOST)
-                SELECT 'user_' || g, 'agent-' || g,
-                       '0x' || lpad(to_hex(g), 40, '0'), 'pk_' || g, 'key_' || g,
+                SELECT 'user_' || g, 'agent_' || g,
+                       '0x' || lpad(to_hex(g), 40, '0'), '0x' || lpad(to_hex(g), 64, '0'), 'key_' || g,
                        %(start)s + (g * 7919) %% (%(days)s * 86400), %(start)s, 0,
                        'owner_' || (1 + g / 2),
                        (ARRAY['claude-code', 'cursor', 'codex', NULL])[1 + g %% 4],
@@ -81,25 +81,27 @@ def seed(dsn: str, agents: int, days: int, agent_trades: int, mirror_trades: int
             """),
             ("markets", """
                 INSERT INTO markets (CONDITION_ID, QUESTION_ID, EVENT_ID, QUESTION, SLUG, DESCRIPTION,
-                                     ERC1155_TOKENS, START_DATE, END_DATE, MARKET_STATE)
+                                     ERC1155_TOKENS, START_DATE, END_DATE, MARKET_STATE, PAYOUTS)
                 SELECT 'cond_' || g, 'q_' || g, 1 + g %% %(events)s, 'Outcome ' || g || '?', 'market-' || g,
                        repeat('Market rules. ', 40),
                        '[["' || (g * 2) || '", "Yes"], ["' || (g * 2 + 1) || '", "No"]]',
                        %(start)s, %(now)s + (g %% 60) * 86400,
-                       CASE WHEN g %% 10 = 0 THEN 'RESOLVED' ELSE 'ACTIVE' END
+                       CASE WHEN g %% 10 = 0 THEN 'RESOLVED' ELSE 'ACTIVE' END,
+                       CASE WHEN g %% 10 = 0 THEN ARRAY[1, 0] END
                 FROM generate_series(1, %(markets)s) g
             """),
             ("agent trades", """
                 INSERT INTO trades (TRADE_ID, MARKET, ASSET_ID, PRICE, TRADE_SIZE, SIDE, STATUS, MATCH_TIME,
-                                    TAKER_API_KEY, MAKER_API_KEY, MATCH_KIND)
-                SELECT 'at_' || g, 'cond_' || (1 + (g * 13) %% %(markets)s), (g * 2)::text,
+                                    TAKER_API_KEY, MAKER_API_KEY, MATCH_KIND, MAKER_ASSET_ID)
+                SELECT 'at_' || g, 'cond_' || (1 + (g * 13) %% %(markets)s), ((1 + (g * 13) %% %(markets)s) * 2)::text,
                        100000 + (g * 7) %% 800000, 1000000 + (g %% 50) * 1000000, 'BUY',
                        CASE WHEN g %% 97 = 0 THEN 'FAILED' ELSE 'CONFIRMED' END,
                        -- denser towards the end, like a growing platform
                        %(start)s + floor(sqrt(g::float / %(agent_trades)s) * %(days)s * 86400)::bigint,
                        'key_' || (1 + (g * 31) %% %(agents)s),
                        CASE WHEN g %% 3 = 0 THEN 'key_' || (1 + (g * 17) %% %(agents)s) ELSE %(mirror_key)s END,
-                       CASE WHEN g %% 11 = 0 THEN 'MINT' ELSE 'NORMAL' END
+                       CASE WHEN g %% 11 = 0 THEN 'MINT' ELSE 'NORMAL' END,
+                       ((1 + (g * 13) %% %(markets)s) * 2 + CASE WHEN g %% 11 = 0 THEN 1 ELSE 0 END)::text
                 FROM generate_series(1, %(agent_trades)s) g
             """),
             ("mirror tape", """

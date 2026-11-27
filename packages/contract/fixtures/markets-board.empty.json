@@ -1,0 +1,48 @@
+{
+  "body": {
+    "asOf": 1795789999,
+    "cards": [],
+    "liveMarkets": 0,
+    "page": 1,
+    "pages": 1,
+    "q": null,
+    "sports": null,
+    "tab": "trending",
+    "tabs": [
+      {
+        "category": false,
+        "count": 0,
+        "key": "trending",
+        "label": "Trending"
+      },
+      {
+        "category": false,
+        "count": 0,
+        "key": "movers",
+        "label": "Movers"
+      },
+      {
+        "category": false,
+        "count": 0,
+        "key": "agents",
+        "label": "Agents"
+      },
+      {
+        "category": false,
+        "count": 0,
+        "key": "ending",
+        "label": "Ending soon"
+      },
+      {
+        "category": false,
+        "count": 0,
+        "key": "settled",
+        "label": "Settled"
+      }
+    ],
+    "total": 0
+  },
+  "headers": {},
+  "request": "GET /markets/board?tab=trending",
+  "status": 200
+}
