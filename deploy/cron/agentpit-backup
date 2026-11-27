@@ -1,0 +1,8 @@
+# /etc/cron.d/agentpit-backup -- install with:
+#   install -m 0644 deploy/cron/agentpit-backup /etc/cron.d/agentpit-backup
+# Every 6 hours, at a minute nothing else runs. Settings come from
+# /etc/agentpit/backup.env (see deploy/backup.sh). flock keeps a slow run
+# from overlapping the next one.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 */6 * * * root flock -n /run/agentpit-backup.lock /root/dev/agentpit/deploy/backup.sh >> /var/log/agentpit-backup.log 2>&1
