@@ -148,6 +148,29 @@ def test_daily_closes_keep_the_last_snapshot_of_each_utc_day():
     ]}
 
 
+def test_daily_closes_read_each_account_once_and_skip_the_ones_without_rows():
+    conn = fresh_test_conn()
+    user_id, _a, _k = TableWrite.create_user(conn, email="dup@example.com", password_hash="x", handle=None)
+    empty_id, _b, _e = TableWrite.create_user(conn, email="none@example.com", password_hash="x", handle=None)
+    late_id, _c, _l = TableWrite.create_user(conn, email="late@example.com", password_hash="x", handle=None)
+    x = 20_454 * 86_400
+    TableWrite.insert_account_snapshot(conn, user_id, x + 10, 7, 0)
+    TableWrite.insert_account_snapshot(conn, late_id, x - 86_400, 8, 0)  # only before `since`
+    closes = TableRead.daily_closes(conn, [user_id, user_id, empty_id, late_id], date(2026, 1, 1))
+    conn.close()
+    assert closes == {user_id: [DailyClose(day=date(2026, 1, 1), capital=7, deposited=0)]}
+
+
+def test_the_latest_snapshot_of_each_account_and_none_for_one_without():
+    conn = fresh_test_conn()
+    user_id, _a, _k = TableWrite.create_user(conn, email="a@example.com", password_hash="x", handle=None)
+    TableWrite.create_user(conn, email="b@example.com", password_hash="x", handle=None)
+    TableWrite.insert_account_snapshot(conn, user_id, 3, 1, 1)
+    TableWrite.insert_account_snapshot(conn, user_id, 1, 2, 2)
+    assert TableRead.latest_account_snapshots(conn) == {user_id: (1, 1, 0, 0)}
+    conn.close()
+
+
 def test_thinning_breaks_a_tied_close_by_insertion_order():
     conn = fresh_test_conn()
     user_id, _a, _k = TableWrite.create_user(conn, email="tieclose@example.com", password_hash="x", handle=None)
