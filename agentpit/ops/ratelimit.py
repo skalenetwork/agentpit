@@ -9,8 +9,9 @@ order          POST/DELETE on the order routes              the credential
 mcp            POST /mcp                                    the credential
 user_order     order placements, REST and MCP together      the account
 ip_read        unauthenticated GETs                         client address
-auth_fail      401 answers; once spent, requests carrying   client address
-               a credential get 429 until it refills
+auth_fail      401 answers to requests that carried a       client address
+               credential; once spent, such requests get
+               429 until it refills (not on /mcp)
 =============  ===========================================  ================
 
 "The credential" is the `X-API-Key` value or the bearer token, hashed, so
@@ -223,8 +224,13 @@ class RateLimitMiddleware:
         cred = _credential(scope)
         limits = self.limits
 
+        # /mcp is outside the 401 limit both ways. Its OAuth discovery
+        # answers 401 by design, and hosted MCP clients reach us from a few
+        # shared addresses, so counting those would lock every user behind
+        # one egress out of MCP. /mcp has its own per-credential bucket.
+        is_mcp = bool(self.mcp_path) and path == self.mcp_path
         refused: tuple[str, float] | None = None
-        if cred is not None and ip and not exempt and limits.mode != "off":
+        if cred is not None and ip and not exempt and not is_mcp and limits.mode != "off":
             wait = limits.auth_fail.peek(ip)
             if wait:
                 metrics.RATE_LIMITED.labels("auth_fail", limits.mode).inc()
@@ -234,7 +240,7 @@ class RateLimitMiddleware:
             if path in ORDER_PATHS and method in ("POST", "DELETE") and cred is not None:
                 wait = limits.check("order", limits.order, credential_key(cred), limits.mode)
                 refused = ("order", wait) if wait else None
-            elif self.mcp_path and path == self.mcp_path and method == "POST":
+            elif is_mcp and method == "POST":
                 key = credential_key(cred) if cred is not None else f"ip:{ip}"
                 if cred is not None or not exempt:
                     wait = limits.check("mcp", limits.mcp, key, limits.mode)
@@ -252,7 +258,9 @@ class RateLimitMiddleware:
             await response(scope, receive, send)
             return
 
-        if ip is None or exempt or limits.mode == "off":
+        # Only a 401 to a request that CARRIED a credential is a failed
+        # guess; one without is a client asking what auth to use.
+        if ip is None or exempt or is_mcp or cred is None or limits.mode == "off":
             await self.app(scope, receive, send)
             return
 

@@ -208,3 +208,37 @@ def test_the_cap_holds_under_real_concurrency():
         t.join(5)
     assert sorted(outcomes) == ["placed"] * 3 + ["refused"] * 5
     assert ratelimit.inflight("u5") == 0
+
+
+def test_401s_without_a_credential_do_not_count(limits):
+    limits.auth_fail = Buckets(rate=0.01, burst=2)
+    with TestClient(app) as client:
+        for _ in range(5):
+            assert client.get("/me").status_code == 401
+        assert client.get("/me", headers={"X-API-Key": "a-guess"}).status_code == 401
+
+
+def test_mcp_is_outside_the_401_limit(limits):
+    limits.auth_fail = Buckets(rate=0.01, burst=1)
+    mw = ratelimit.RateLimitMiddleware(app=None, limits=limits, mcp_path="/mcp")  # type: ignore[arg-type]
+    sent: list[int] = []
+
+    async def inner(scope, receive, send):
+        await send({"type": "http.response.start", "status": 401, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            sent.append(message["status"])
+
+    mw.app = inner
+    scope = {
+        "type": "http", "path": "/mcp", "method": "POST", "client": ("203.0.113.7", 1),
+        "headers": [(b"authorization", b"Bearer expired")],
+    }
+    import asyncio
+
+    for _ in range(4):
+        asyncio.run(mw(scope, None, send))
+    assert sent == [401, 401, 401, 401]
+    assert limits.auth_fail.peek("203.0.113.7") == 0.0
