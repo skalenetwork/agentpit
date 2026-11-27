@@ -97,7 +97,8 @@ def market_board(
     rendered = render_board(built, tab, (q or "").strip() or None, page, sport)
     if rendered is None:
         raise HTTPException(status_code=404, detail="no such tab")
-    return respond(request, rendered, built.as_of, max_age=30)
+    # The board's own asOf (its build's start), so the header matches the body.
+    return respond(request, rendered, built.value.as_of, max_age=30)
 
 
 def render_board(built: "Built[BoardSnapshot]", tab: str, needle: str | None, page: int, sport: str) -> Rendered | None:

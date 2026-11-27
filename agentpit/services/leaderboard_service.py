@@ -18,7 +18,7 @@ from agentpit.liquidity import feed
 from agentpit.onchain.admin import OnchainAdmin
 from agentpit.services.account_service import AccountService
 from agentpit.services.deployment_reset import reconcile_deployment
-from agentpit.services.snapshot import Built, Snapshot
+from agentpit.services.snapshot import MIN_STALE_AGE_S, Built, Snapshot
 
 log = logging.getLogger(__name__)
 
@@ -410,7 +410,7 @@ class LeaderboardService:
 
     def refresh_board(self) -> None:
         """Rebuild the board if it is due; the refresher loop's job."""
-        BOARD.max_age = self._settings.board_ttl_seconds
+        BOARD.max_age = max(self._settings.board_ttl_seconds, MIN_STALE_AGE_S)
         BOARD.refresh(self._assemble_board)
 
     def _assemble_board(self) -> "list[LeaderboardRow]":

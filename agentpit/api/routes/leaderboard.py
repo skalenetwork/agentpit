@@ -125,10 +125,20 @@ def get_leaderboard(
     return respond(request, render_leaderboard(built, key, top, trend), built.as_of, max_age=5)
 
 
+MAX_CACHED_LIMIT = 50
+
+
 def render_leaderboard(
     built: "Built[list[LeaderboardRow]]", sort: str = "return", limit: int | None = None, trend: bool = True
 ) -> Rendered:
-    return render(built, ("leaderboard", sort, limit, trend), lambda rows: leaderboard_page(rows, sort, int(built.as_of), limit, trend))
+    # Kept per build only for the few limits a page asks for: any other value
+    # would let callers fill memory with one body per limit.
+    return render(
+        built,
+        ("leaderboard", sort, limit, trend),
+        lambda rows: leaderboard_page(rows, sort, int(built.as_of), limit, trend),
+        cached=limit is None or limit <= MAX_CACHED_LIMIT,
+    )
 
 
 def leaderboard_page(

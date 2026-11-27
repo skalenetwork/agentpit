@@ -157,7 +157,11 @@ class Snapshot(Generic[T]):
             finally:
                 self._lock.release()
 
-        threading.Thread(target=run, name=f"{self.name}-refresh", daemon=True).start()
+        try:
+            threading.Thread(target=run, name=f"{self.name}-refresh", daemon=True).start()
+        except BaseException:
+            self._lock.release()
+            raise
 
     # -- writes ------------------------------------------------------------
 
@@ -205,6 +209,8 @@ class Snapshot(Generic[T]):
         self, build: Callable[[], T], now: float, max_age: float | None, *, raise_errors: bool
     ) -> Built[T]:
         began = time.perf_counter()
+        # The data is as of when the build started reading it, not when it finished.
+        as_of = time.time()
         try:
             value = build()
         except Exception as exc:
@@ -216,7 +222,6 @@ class Snapshot(Generic[T]):
             log.exception("%s build failed after %.0f ms; serving the previous build", self.name, took * 1000)
             return self._current
         took = time.perf_counter() - began
-        as_of = time.time()
         age_limit = self.max_age if max_age is None else max_age
         expires = now + age_limit
         if self._deadline is not None and (turn := self._deadline(value)) is not None:

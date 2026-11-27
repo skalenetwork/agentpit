@@ -220,3 +220,26 @@ def test_health_lists_every_snapshot_and_marks_cold_and_stale(snap):
         "last_error": None,
     }
     assert snapshot_health(now=1_016.0)[s.name]["stale"] is True
+
+
+def test_as_of_is_when_the_build_started_reading(snap, monkeypatch):
+    clock = iter([100.0, 105.0])
+    monkeypatch.setattr(snapshot_module.time, "time", lambda: next(clock, 105.0))
+    s = snap()
+    assert s.get(lambda: 0, now=100.0).as_of == 100.0
+
+
+def test_a_kick_that_cannot_start_a_thread_releases_the_lock(snap, monkeypatch):
+    s = snap()
+    s.get(lambda: 0)
+    s.serve_stale()
+    s.expire()
+
+    def refuse(self):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    with pytest.raises(RuntimeError):
+        s.get(lambda: 1)
+    monkeypatch.undo()
+    assert s.refresh(lambda: 2).value == 2

@@ -55,7 +55,7 @@ def _board_view(board: BoardService, tab: str) -> tuple[Rendered, float]:
     built = board.board_snapshot()
     rendered = render_board(built, tab, None, 1, "upcoming")
     assert rendered is not None, f"the board has no {tab} view"
-    return rendered, built.as_of
+    return rendered, built.value.as_of
 
 
 @router.get("/pages/home", response_model=HomePage)
