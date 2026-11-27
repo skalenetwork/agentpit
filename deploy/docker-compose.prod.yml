@@ -101,8 +101,30 @@ services:
       # Required for the same reason: the operator routes trust it alone. The
       # API also refuses to start with a placeholder or a short value.
       AGENTPIT_ADMIN_TOKEN: ${AGENTPIT_ADMIN_TOKEN:?set in .env}
+      # The proxies whose X-Forwarded-For uvicorn believes: Caddy, and only
+      # Caddy, because it is the only other container on `edge`. Keep it equal
+      # to the edge subnet below; see deploy/Dockerfile.api.
+      FORWARDED_ALLOW_IPS: ${AGENTPIT_EDGE_SUBNET:-172.29.250.0/28}
     volumes:
       - ../deployments:/app/deployments:ro
+    networks:
+      - default
+      - edge
+    # Liveness only: /healthz answers from the event loop and touches nothing,
+    # so a slow database or chain never marks a working process unhealthy.
+    # Readiness (/readyz) is for routing, not restarts. The slim image has no
+    # curl. start_period covers the boot, which runs schema DDL and chain
+    # checks before the first request is served.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    # Above uvicorn's 60 s graceful shutdown (deploy/Dockerfile.api) plus the
+    # lifespan's own wind-down, so a deploy never SIGKILLs an order waiting
+    # on its settlement.
+    stop_grace_period: 90s
     # The default soft limit of 1024 open files is shared by every client
     # connection, the database pool and outbound calls. /live streams are
     # capped in the app (agentpit/api/routes/live.py); this keeps that cap,
@@ -144,10 +166,49 @@ services:
       # take the site down with a TLS error rather than a 500.
       - caddy_data:/data
       - caddy_config:/config
+    # Only `edge`: then every request Caddy forwards comes from the edge
+    # subnet, which is exactly what the api trusts for X-Forwarded-For.
+    networks:
+      - edge
     depends_on:
       - api
 
+  # Optional metrics + alerting: `--profile monitoring up -d prometheus`.
+  # Scrapes api:8000/metrics over the internal network (the api serves it only
+  # to direct private callers or with AGENTPIT_METRICS_TOKEN), evaluates
+  # deploy/prometheus/alerts.yml and keeps 15 days. Publishes nothing: reach
+  # its UI with `ssh -L 9090:localhost:9090` after adding a loopback port, or
+  # `docker exec`. Wiring alerts to a pager (Alertmanager receivers) is
+  # operator-specific and lives outside the repo.
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.5.0
+    container_name: agentpit-prometheus
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - api
+
+networks:
+  # Caddy <-> api. A fixed subnet so the api can trust forwarded headers from
+  # it alone (FORWARDED_ALLOW_IPS above). Created by compose on first `up`;
+  # if the default range collides with an existing docker network on the box,
+  # set AGENTPIT_EDGE_SUBNET in .env to a free /28.
+  edge:
+    name: agentpit_edge
+    ipam:
+      config:
+        - subnet: ${AGENTPIT_EDGE_SUBNET:-172.29.250.0/28}
+
 volumes:
+  prometheus_data:
+    name: agentpit_prometheus_data
   agentpit_pg:
     external: true
     name: agentpit_pg  # see the header: never the testnet `agentpit_agentpit_pg`
