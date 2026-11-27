@@ -88,6 +88,19 @@ describe("a call with a live token", () => {
     expect(transient(error)).toBe(true);
   });
 
+  test("the error envelope's retry_after and code are read from the body, the header only as a fallback", async () => {
+    const w = signedInWorld();
+    w.reply("/a", json(429, { code: "rate_limited", message: "slow down", detail: "slow down", retry_after: 12 }, { "Retry-After": "3" }));
+    w.reply("/b", json(503, { code: "unavailable", message: "try again", retry_after: null }, { "Retry-After": "4" }));
+    w.reply("/c", new Response("busy", { status: 502 }));
+    const a = (await caught(w.tab().request<unknown>("/a"))) as ApiError;
+    const b = (await caught(w.tab().request<unknown>("/b"))) as ApiError;
+    const c = (await caught(w.tab().request<unknown>("/c"))) as ApiError;
+    expect([a.status, a.code, a.detail, a.retryAfter]).toEqual([429, "rate_limited", "slow down", 12]);
+    expect([b.code, b.detail, b.retryAfter]).toEqual(["unavailable", "try again", 4]);
+    expect([c.status, c.code, c.detail, c.retryAfter, transient(c)]).toEqual([502, null, null, null, true]);
+  });
+
   test("a body that is not JSON is `invalid`, not a crash", async () => {
     const w = signedInWorld();
     w.reply("/me", new Response("<html>", { status: 200 }));
@@ -249,6 +262,14 @@ describe("renewing", () => {
     expect(await w.tab().request<unknown>("/me")).toEqual({ ok: 1 });
     expect(w.refreshes()).toHaveLength(3);
     expect(w.sleeps).toEqual([500, 1000]);
+  });
+
+  test("a 429 from /auth/refresh waits at least what the envelope's retry_after says", async () => {
+    const w = signedInWorld();
+    w.reply("/me", json(401), json(200, {}));
+    w.reply("/auth/refresh", json(429, { code: "rate_limited", retry_after: 6 }), json(200, { access_token: jwt("u1", LATER, "a2"), refresh_token: "r1" }));
+    await w.tab().request<unknown>("/me");
+    expect(w.sleeps).toEqual([6000]);
   });
 
   test("a 429 from /auth/refresh waits at least what Retry-After says", async () => {

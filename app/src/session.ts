@@ -29,6 +29,8 @@ export class ApiError extends Error {
     readonly detail: string | null = null,
     readonly kind: ErrorKind = "http",
     readonly retryAfter: number | null = null,
+    /** The machine-readable `code` of the API's error envelope, when it sent one. */
+    readonly code: string | null = null,
   ) {
     super(detail ?? (kind === "http" ? `Request failed: ${status}` : `Request failed: ${kind}`));
     this.name = "ApiError";
@@ -80,15 +82,23 @@ const subject = (token: string | null) => {
   return typeof sub === "string" ? sub : null;
 };
 
-const detail = (response: Response) =>
-  response.json().then(
-    (body: { readonly detail?: unknown } | null) => (typeof body?.detail === "string" ? body.detail : null),
-    () => null,
-  );
+const seconds = (value: unknown) => {
+  const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
+};
 
-const retryAfter = (response: Response) => {
-  const seconds = Number(response.headers.get("Retry-After"));
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+/**
+ * An error answer, read from the API's envelope `{code, message, detail, retry_after}`.
+ * `retry_after` in the body comes first: cross-origin, the `Retry-After` header is
+ * only readable when CORS exposes it, so the header is the fallback.
+ */
+export const failure = async (response: Response) => {
+  const body = await response.json().then(
+    (parsed: unknown) => (parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {}),
+    () => ({}) as Record<string, unknown>,
+  );
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  return new ApiError(response.status, text(body.detail) ?? text(body.message), "http", seconds(body.retry_after) ?? seconds(response.headers.get("Retry-After")), text(body.code));
 };
 
 export interface Options {
@@ -173,7 +183,7 @@ export const createSession = (env: Env) => {
   };
 
   const parse = async <T>(response: Response): Promise<T> => {
-    if (!response.ok) throw new ApiError(response.status, await detail(response), "http", retryAfter(response));
+    if (!response.ok) throw await failure(response);
     if (response.status === 204) return undefined as T;
     try {
       return (await response.json()) as T;

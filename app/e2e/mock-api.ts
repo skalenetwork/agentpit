@@ -124,7 +124,12 @@ const profile = {
   betTotals: { open: { n: 1, pnl: "617284" }, won: total, lost: total, sold: total, split: total },
 };
 
-const send = (res: ServerResponse, status: number, body?: unknown, headers: Record<string, string> = {}) => {
+const CODES: Record<number, string> = { 401: "unauthorized", 404: "not_found", 429: "rate_limited", 500: "internal", 503: "unavailable" };
+
+const send = (res: ServerResponse, status: number, given?: unknown, headers: Record<string, string> = {}) => {
+  // Errors in the API's envelope: `detail` for old clients, `code`, `message`, `retry_after` for new ones.
+  const detail = (given as { detail?: string } | undefined)?.detail;
+  const body = status >= 400 && detail !== undefined ? { code: CODES[status] ?? "error", detail, message: detail, retry_after: status === 429 || status === 503 ? 2 : null } : given;
   res.writeHead(status, body === undefined ? headers : { "Content-Type": "application/json", ...headers });
   res.end(body === undefined ? undefined : JSON.stringify(body));
 };
@@ -141,7 +146,6 @@ const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Expose-Headers", "Retry-After");
   if (req.method === "OPTIONS") return send(res, 204);
   const path = new URL(req.url ?? "/", "http://mock").pathname;
   const key = `${req.method} ${path}`;
