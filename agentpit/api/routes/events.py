@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
+from agentpit.api import paging
 from agentpit.api.deps import EventServiceDep
 from agentpit.datastructures.event_sort import EventSort
 from agentpit.datastructures.event_with_markets import ListEventCategoriesResponse
@@ -113,8 +114,10 @@ def list_events(
 ) -> list[GammaEvent]:
     return _list_events_cached(
         service,
-        limit=limit,
-        offset=offset,
+        # Clamped before the cache key is made, so out-of-range values share
+        # the entry of the page they are clamped to.
+        limit=paging.limit(limit),
+        offset=paging.offset(offset),
         category=category,
         tag=tag,
         subtags=subtag,

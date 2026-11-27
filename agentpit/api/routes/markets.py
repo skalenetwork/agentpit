@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
+from agentpit.api import paging
 from agentpit.api.deps import LeaderboardServiceDep, MarketServiceDep, SessionDep, SettingsDep, require_admin_token
 from agentpit.api.snapshot_response import snapshot_response
 from agentpit.datastructures.board import WireBoard
@@ -42,8 +43,8 @@ def list_markets(
     closed: bool | None = None,
 ) -> list[GammaMarket]:
     return service.list_markets_gamma(
-        limit=limit,
-        offset=offset,
+        limit=paging.limit(limit),
+        offset=paging.offset(offset),
         market_id=id,
         slug=slug,
         condition_ids=_csv(condition_ids, "condition_ids"),
