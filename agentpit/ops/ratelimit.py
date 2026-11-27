@@ -8,7 +8,7 @@ scope          what                                         key
 order          POST/DELETE on the order routes              the credential
 mcp            POST /mcp                                    the credential
 user_order     order placements, REST and MCP together      the account
-ip_read        unauthenticated GETs                         client address
+ip_read        every GET/HEAD                               client address
 auth_fail      401 answers to requests that carried a       client address
                credential; once spent, such requests get
                429 until it refills (not on /mcp)
@@ -35,6 +35,7 @@ this middleware), and /live, which caps its own streams per address.
 import hashlib
 import ipaddress
 import logging
+import os
 import threading
 import time
 from collections import Counter, OrderedDict
@@ -139,15 +140,26 @@ class RateLimits:
             s.rate_limit_user_order_rate, s.rate_limit_user_order_burst, clock=clock
         )
         self.exempt = _networks(s.rate_limit_exempt_cidrs)
+        # The proxies uvicorn trusts (compose sets FORWARDED_ALLOW_IPS to the
+        # edge subnet). A client address INSIDE them means the real caller
+        # was not recovered -- a request reaching us as the proxy or the
+        # network gateway, as IPv6 through docker-proxy would. Every such
+        # caller shares that one address, so one of them must not be able to
+        # throttle or lock out the rest: per-address limits skip it, and
+        # `agentpit_unattributed_requests_total` counts it.
+        self.proxies = _networks(
+            [p for p in os.environ.get("FORWARDED_ALLOW_IPS", "").split(",")
+             if p.strip() and p.strip() != "*"],
+            quiet=True,
+        )
 
     def exempt_ip(self, ip: str | None) -> bool:
         if not ip or not self.exempt:
             return False
-        try:
-            addr = ipaddress.ip_address(ip)
-        except ValueError:
-            return False
-        return any(addr in net for net in self.exempt)
+        return _in(ip, self.exempt)
+
+    def unattributed(self, ip: str | None) -> bool:
+        return bool(ip) and bool(self.proxies) and _in(ip, self.proxies)  # type: ignore[arg-type]
 
     def check(self, scope_name: str, buckets: Buckets, key: str, mode: str) -> float:
         """0.0 to let the request through, else seconds to tell it to wait.
@@ -165,14 +177,25 @@ class RateLimits:
             b.clear()
 
 
-def _networks(cidrs: list[str]) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+def _networks(
+    cidrs: list[str], *, quiet: bool = False
+) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
     out = []
     for cidr in cidrs:
         try:
             out.append(ipaddress.ip_network(cidr.strip(), strict=False))
         except ValueError:
-            log.error("AGENTPIT_RATE_LIMIT_EXEMPT_CIDRS: %r is not a network; ignored", cidr)
+            if not quiet:
+                log.error("AGENTPIT_RATE_LIMIT_EXEMPT_CIDRS: %r is not a network; ignored", cidr)
     return out
+
+
+def _in(ip: str, nets: list) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr in net for net in nets)
 
 
 def _header(scope: Scope, name: bytes) -> str | None:
@@ -190,6 +213,12 @@ def _credential(scope: Scope) -> str | None:
     if auth and auth[:7].lower() == "bearer " and auth[7:].strip():
         return auth[7:].strip()
     return None
+
+
+def _guessable(scope: Scope) -> bool:
+    """The request carries a secret that a 401 would say was wrong: an API
+    key, a bearer token or the operator token."""
+    return _credential(scope) is not None or bool(_header(scope, b"x-admin-token"))
 
 
 _MESSAGES = {
@@ -220,9 +249,13 @@ class RateLimitMiddleware:
             return
         client = scope.get("client")
         ip = client[0] if client else None
-        exempt = self.limits.exempt_ip(ip)
-        cred = _credential(scope)
         limits = self.limits
+        exempt = limits.exempt_ip(ip)
+        if limits.unattributed(ip):
+            metrics.UNATTRIBUTED.inc()
+            exempt = True
+        cred = _credential(scope)
+        guessable = _guessable(scope)
 
         # /mcp is outside the 401 limit both ways. Its OAuth discovery
         # answers 401 by design, and hosted MCP clients reach us from a few
@@ -230,7 +263,7 @@ class RateLimitMiddleware:
         # one egress out of MCP. /mcp has its own per-credential bucket.
         is_mcp = bool(self.mcp_path) and path == self.mcp_path
         refused: tuple[str, float] | None = None
-        if cred is not None and ip and not exempt and not is_mcp and limits.mode != "off":
+        if guessable and ip and not exempt and not is_mcp and limits.mode != "off":
             wait = limits.auth_fail.peek(ip)
             if wait:
                 metrics.RATE_LIMITED.labels("auth_fail", limits.mode).inc()
@@ -245,7 +278,10 @@ class RateLimitMiddleware:
                 if cred is not None or not exempt:
                     wait = limits.check("mcp", limits.mcp, key, limits.mode)
                     refused = ("mcp", wait) if wait else None
-            elif method in ("GET", "HEAD") and cred is None and ip and not exempt:
+            # Every read counts per address, credential or not: public reads
+            # never check a credential, so a junk X-API-Key must not buy a
+            # way around this limit.
+            elif method in ("GET", "HEAD") and ip and not exempt:
                 wait = limits.check("ip_read", limits.read, ip, limits.public_mode)
                 refused = ("ip_read", wait) if wait else None
 
@@ -260,7 +296,7 @@ class RateLimitMiddleware:
 
         # Only a 401 to a request that CARRIED a credential is a failed
         # guess; one without is a client asking what auth to use.
-        if ip is None or exempt or is_mcp or cred is None or limits.mode == "off":
+        if ip is None or exempt or is_mcp or not guessable or limits.mode == "off":
             await self.app(scope, receive, send)
             return
 

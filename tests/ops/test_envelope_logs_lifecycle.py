@@ -229,3 +229,27 @@ def test_no_deadline_thread_without_the_hook(fresh_lifecycle, monkeypatch):
     monkeypatch.setattr(lifecycle, "_deadline", None)
     lifecycle.start_draining("test")
     assert started == []
+
+
+def test_sentry_starts_with_a_valid_dsn_and_the_scrubber_installed():
+    import sentry_sdk
+
+    from agentpit.config import Settings
+
+    try:
+        assert sentry.init(Settings(sentry_dsn="https://public@o0.ingest.example.invalid/1"))
+        client = sentry_sdk.get_client()
+        assert client.is_active()
+        assert client.options["before_send"] is sentry.scrub
+        assert client.options["send_default_pii"] is False
+        assert client.options["max_request_body_size"] == "never"
+    finally:
+        sentry_sdk.init(dsn=None)
+
+
+def test_a_garbage_sentry_dsn_is_logged_and_never_raises(caplog):
+    from agentpit.config import Settings
+
+    with caplog.at_level(logging.ERROR, logger="agentpit.ops.sentry"):
+        assert sentry.init(Settings(sentry_dsn="not a dsn")) is False
+    assert any("Sentry is OFF" in r.getMessage() for r in caplog.records)

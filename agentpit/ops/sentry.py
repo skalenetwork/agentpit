@@ -54,6 +54,18 @@ def init(settings: Settings, release: str | None = None) -> bool:
     except ImportError:
         log.error("SENTRY_DSN is set but sentry-sdk is not installed; errors are not reported")
         return False
+    try:
+        _start(sentry_sdk, LoggingIntegration, settings, dsn, release)
+    except Exception as exc:
+        # A malformed DSN raises here, inside create_app: crashing would
+        # crash-loop the api and take /order down over an error reporter.
+        log.error("Sentry is OFF: SENTRY_DSN is not usable (%s)", type(exc).__name__)
+        return False
+    log.info("Sentry error reporting on (environment=%s)", settings.sentry_environment)
+    return True
+
+
+def _start(sentry_sdk, LoggingIntegration, settings: Settings, dsn: str, release: str | None) -> None:
     sentry_sdk.init(
         dsn=dsn,
         environment=settings.sentry_environment,
@@ -67,5 +79,3 @@ def init(settings: Settings, release: str | None = None) -> bool:
         # breadcrumbs.
         integrations=[LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)],
     )
-    log.info("Sentry error reporting on (environment=%s)", settings.sentry_environment)
-    return True

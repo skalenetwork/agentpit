@@ -21,8 +21,8 @@ Access log
 Security headers
     On every response: nosniff, no referrer, no framing, HSTS (the .dev TLD
     is HSTS-preloaded anyway), and a CSP that forbids everything for the
-    JSON and image responses this API serves. The only HTML the API ever
-    renders (`card.html`) is rasterised server-side, never served.
+    JSON and image responses this API serves. HTML responses (FastAPI's
+    /docs and /redoc) get no CSP; card.html is rasterised server-side.
 """
 import logging
 import re
@@ -37,6 +37,9 @@ access_log = logging.getLogger("agentpit.access")
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 QUIET_PATHS = frozenset({"/healthz", "/readyz", "/metrics"})
+# The method label is one of these or OTHER: a raw method token from the
+# request line would let any client mint new metric series.
+METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 
 SECURITY_HEADERS: list[tuple[bytes, bytes]] = [
     (b"x-content-type-options", b"nosniff"),
@@ -96,7 +99,17 @@ class RequestContextMiddleware:
                 present = {k.lower() for k, _ in headers}
                 headers.append((b"x-request-id", rid.encode()))
                 if self.security_headers:
-                    headers.extend(h for h in SECURITY_HEADERS if h[0] not in present)
+                    html = any(
+                        k.lower() == b"content-type" and v.lower().startswith(b"text/html")
+                        for k, v in headers
+                    )
+                    headers.extend(
+                        h for h in SECURITY_HEADERS
+                        if h[0] not in present
+                        # FastAPI's /docs and /redoc are HTML loading their
+                        # UI from a CDN: the API's deny-all CSP blanks them.
+                        and not (html and h[0] == b"content-security-policy")
+                    )
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -115,6 +128,8 @@ class RequestContextMiddleware:
         status = int(holder.get("status", 500))
         route = route_label(scope)
         method = scope.get("method", "GET")
+        if method not in METHODS:
+            method = "OTHER"
         elapsed = float(holder.get("ttfb", time.perf_counter() - started))
         metrics.LATENCY.labels(route, method).observe(elapsed)
         metrics.REQUESTS.labels(route, method, f"{status // 100}xx").inc()

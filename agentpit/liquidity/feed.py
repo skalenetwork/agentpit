@@ -52,10 +52,13 @@ def age_seconds() -> float | None:
 def stalled(threshold: float) -> bool:
     """Whether the mirror's prices are too old to trade on: the house is up
     and nothing has arrived for `threshold` seconds (counted from process
-    start when nothing ever has). Off when `threshold` is 0 or no house is
-    installed -- then there is no mirror to be stale, and `quote` matches
-    nothing anyway."""
-    if threshold <= 0 or HOUSE is None:
+    start when nothing ever has). Off when `threshold` is 0, no house is
+    installed or it mirrors no market -- then there is no feed to be stale,
+    and `quote` matches nothing anyway."""
+    house = HOUSE
+    # No targets, no subscription: a feed with nothing to say is silent by
+    # design, not stale.
+    if threshold <= 0 or house is None or not house.state.by_asset:
         return False
     last = _last_event if _last_event is not None else _STARTED
     return time.monotonic() - last > threshold

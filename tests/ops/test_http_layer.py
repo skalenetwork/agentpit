@@ -111,3 +111,18 @@ def test_5xx_are_counted_by_route(client):
     finally:
         app.state.health_probe = saved
     assert metrics.SERVER_ERRORS.labels("/readyz")._value.get() == before + 1
+
+
+def test_the_html_docs_get_no_csp_but_keep_the_other_headers(client):
+    r = client.get("/docs")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "content-security-policy" not in r.headers
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_odd_methods_share_one_metrics_label(client):
+    from agentpit.ops import metrics
+
+    before = metrics.REQUESTS.labels("unmatched", "OTHER", "4xx")._value.get()
+    client.request("FROBNICATE", "/nowhere")
+    assert metrics.REQUESTS.labels("unmatched", "OTHER", "4xx")._value.get() == before + 1

@@ -57,6 +57,12 @@ RATE_LIMITED = Counter(
     ["scope", "mode"],
     registry=REGISTRY,
 )
+UNATTRIBUTED = Counter(
+    "agentpit_unattributed_requests_total",
+    "Requests whose client address is the proxy's own network (the real "
+    "caller was not recovered); per-address limits skip them. Should be 0.",
+    registry=REGISTRY,
+)
 INFLIGHT_ORDER_REFUSED = Counter(
     "agentpit_inflight_orders_refused_total",
     "Orders refused because the account already had too many in flight.",

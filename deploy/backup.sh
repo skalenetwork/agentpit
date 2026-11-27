@@ -124,7 +124,7 @@ docker exec "$PG_CONTAINER" pg_dump -U "$PG_USER" -d "$PG_DB" \
   | awk -v out="$COUNTS" '
       in_copy && $0 == "\\." { in_copy = 0 }
       in_copy { n[table]++ }
-      /^COPY / { table = $2; in_copy = 1; n[table] += 0 }
+      !in_copy && /^COPY / { table = $2; in_copy = 1; n[table] += 0 }
       { print }
       END { for (t in n) printf "%s\t%d\n", t, n[t] > out }' \
   | gzip -6 \

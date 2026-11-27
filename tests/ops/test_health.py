@@ -180,7 +180,9 @@ def test_a_probe_that_stopped_finishing_makes_the_process_unready(ready_process)
 
 
 def test_feed_check_reports_a_stall(ready_process, monkeypatch):
-    monkeypatch.setattr(feed, "HOUSE", object())
+    monkeypatch.setattr(
+        feed, "HOUSE", SimpleNamespace(state=SimpleNamespace(by_asset={"pm-1": object()}))
+    )
     monkeypatch.setattr(feed, "_last_event", 0.0)  # monotonic 0: long ago
     probe = _probe(settings={"liquidity_engine_enabled": True, "feed_stale_seconds": 60})
     probe.refresh()

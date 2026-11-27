@@ -242,3 +242,48 @@ def test_mcp_is_outside_the_401_limit(limits):
         asyncio.run(mw(scope, None, send))
     assert sent == [401, 401, 401, 401]
     assert limits.auth_fail.peek("203.0.113.7") == 0.0
+
+
+def test_a_junk_api_key_does_not_escape_the_read_limit(limits):
+    limits.read = Buckets(rate=0.01, burst=1)
+    limits.public_mode = "enforce"
+    with TestClient(app) as client:
+        assert client.get("/", headers={"X-API-Key": "junk-1"}).status_code == 200
+        assert client.get("/", headers={"X-API-Key": "junk-2"}).status_code == 429
+
+
+def test_wrong_operator_tokens_count_as_failed_authentications(limits):
+    limits.auth_fail = Buckets(rate=0.01, burst=2)
+    with TestClient(app) as client:
+        for _ in range(2):
+            r = client.post("/admin/mark_bot", json={"eth_address": "0x" + "1" * 40},
+                            headers={"X-Admin-Token": "wrong"})
+            assert r.status_code == 401
+        r = client.post("/admin/mark_bot", json={"eth_address": "0x" + "1" * 40},
+                        headers={"X-Admin-Token": "wrong"})
+        assert r.status_code == 429
+
+
+def test_a_client_that_is_the_proxy_itself_is_never_limited_per_address(limits, monkeypatch):
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "172.29.250.0/28")
+    proxied = RateLimits(Settings())
+    proxied.read = Buckets(rate=0.01, burst=1)
+    proxied.public_mode = "enforce"
+    assert proxied.unattributed("172.29.250.1") and not proxied.unattributed("203.0.113.1")
+    app.state.rate_limits = proxied
+    # the middleware holds its own reference: swap it for this test
+    mw = next(m for m in app.user_middleware if m.cls is ratelimit.RateLimitMiddleware)
+    saved = mw.kwargs["limits"]
+    before = metrics.UNATTRIBUTED._value.get()
+    try:
+        app.middleware_stack = None  # rebuilt on the next request
+        mw.kwargs["limits"] = proxied
+        with TestClient(app, client=("172.29.250.1", 1)) as client:
+            assert [client.get("/").status_code for _ in range(3)] == [200, 200, 200]
+        with TestClient(app, client=("203.0.113.1", 1)) as client:
+            assert [client.get("/").status_code for _ in range(2)] == [200, 429]
+    finally:
+        mw.kwargs["limits"] = saved
+        app.state.rate_limits = saved
+        app.middleware_stack = None
+    assert metrics.UNATTRIBUTED._value.get() == before + 3
