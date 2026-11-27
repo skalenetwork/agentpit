@@ -270,3 +270,16 @@ class TradingPausedError(DomainError):
             "be priced. Cancels still work. Retry shortly."
         )
         self.retry_after = retry_after
+
+
+class SettlementPendingError(DomainError):
+    """The account's previous fill is still settling on chain and what this
+    order needs depends on it. Retryable: 409 `settlement_pending` with a
+    short `retry_after`. Not a `BusinessRuleError` (400): nothing about the
+    order is wrong."""
+
+    def __init__(self, retry_after: float = 5):
+        super().__init__(
+            "your previous fill is still settling on chain; retry this order in a few seconds"
+        )
+        self.retry_after = retry_after

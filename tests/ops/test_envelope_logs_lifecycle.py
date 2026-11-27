@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from agentpit.api.errors import error_body, retry_seconds
-from agentpit.domain.exceptions import RateLimitedError, TradingPausedError
+from agentpit.domain.exceptions import RateLimitedError, SettlementPendingError, TradingPausedError
 from agentpit.ops import lifecycle, logs, sentry, wiring
 from agentpit.ops.http import RequestContextMiddleware
 
@@ -20,6 +20,7 @@ def _stub(exc: Exception) -> TestClient:
     app = FastAPI()
     app.add_exception_handler(RateLimitedError, wiring._rate_limited)
     app.add_exception_handler(TradingPausedError, wiring._trading_paused)
+    app.add_exception_handler(SettlementPendingError, wiring._settlement_pending)
 
     @app.get("/raises")
     def _raises():
@@ -35,6 +36,14 @@ def test_inflight_refusal_is_a_429_envelope():
         "detail": "wait", "code": "too_many_inflight_orders", "message": "wait", "retry_after": 1,
     }
     assert r.headers["retry-after"] == "1"
+
+
+def test_settlement_pending_is_a_retryable_409_envelope():
+    r = _stub(SettlementPendingError()).get("/raises")
+    assert r.status_code == 409
+    body = r.json()
+    assert body["code"] == "settlement_pending" and body["retry_after"] == 5
+    assert r.headers["retry-after"] == "5"
 
 
 def test_trading_paused_is_a_503_envelope_that_says_cancels_work():

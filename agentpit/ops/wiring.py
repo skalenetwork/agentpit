@@ -24,7 +24,11 @@ from fastapi.responses import JSONResponse
 from agentpit.api.errors import error_response
 from agentpit.api.routes import health
 from agentpit.config import Settings
-from agentpit.domain.exceptions import RateLimitedError, TradingPausedError
+from agentpit.domain.exceptions import (
+    RateLimitedError,
+    SettlementPendingError,
+    TradingPausedError,
+)
 from agentpit.ops import lifecycle, ratelimit
 from agentpit.ops.health import HealthProbe
 from agentpit.ops.http import RequestContextMiddleware
@@ -42,6 +46,8 @@ CORS_HEADERS = [
     "Content-Type",
     "If-None-Match",
     "Last-Event-ID",
+    "Mcp-Method",
+    "Mcp-Name",
     "Mcp-Protocol-Version",
     "Mcp-Session-Id",
     "X-API-Key",
@@ -66,6 +72,12 @@ async def _trading_paused(_: Request, exc: Exception) -> JSONResponse:
     return error_response(503, "trading_paused", str(exc), retry_after=exc.retry_after)
 
 
+async def _settlement_pending(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, SettlementPendingError)
+    log.info("order waited on a fill still settling")
+    return error_response(409, "settlement_pending", str(exc), retry_after=exc.retry_after)
+
+
 def install(
     app: FastAPI,
     settings: Settings,
@@ -83,6 +95,7 @@ def install(
 
     app.add_exception_handler(RateLimitedError, _rate_limited)
     app.add_exception_handler(TradingPausedError, _trading_paused)
+    app.add_exception_handler(SettlementPendingError, _settlement_pending)
     app.include_router(health.router)
 
     app.add_middleware(RateLimitMiddleware, limits=limits, mcp_path=mcp_path)

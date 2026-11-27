@@ -1196,6 +1196,23 @@
         "title": "Resting Shares",
         "type": "number"
       },
+      "settlement": {
+        "anyOf": [
+          {
+            "enum": [
+              "confirmed",
+              "pending",
+              "failed"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Settlement"
+      },
       "status": {
         "enum": [
           "filled",

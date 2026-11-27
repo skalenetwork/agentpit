@@ -17,7 +17,12 @@ import pytest
 
 from agentpit.config import Settings
 from agentpit.datastructures.place_order_request import PlaceOrderRequest
-from agentpit.domain.exceptions import RateLimitedError, TradingPausedError
+from agentpit.domain.exceptions import (
+    InsufficientBalanceError,
+    RateLimitedError,
+    SettlementPendingError,
+    TradingPausedError,
+)
 from agentpit.liquidity import feed
 from agentpit.onchain.deployment import Deployment
 from agentpit.ops import ratelimit
@@ -30,7 +35,9 @@ from tests.services.test_house_fills import _ask, _place, _world
 _ADDR = "0x00000000000000000000000000000000000000a1"
 
 
-def _service(db, chain: FakeSkaled, *, mine: bool = True, **settings) -> OrderService:
+def _service(
+    db, chain: FakeSkaled, *, mine: bool = True, usd: int = 10**15, ctf: int = 10**15, **settings
+) -> OrderService:
     sender, _, _ = make_sender(chain, mine_on_sleep=mine)
     deployment = Deployment(
         chain_id=1, rpc_url="", admin=_ADDR, usd=_ADDR, faucet=_ADDR, ctf=_ADDR,
@@ -41,8 +48,8 @@ def _service(db, chain: FakeSkaled, *, mine: bool = True, **settings) -> OrderSe
         _contracts=SimpleNamespace(
             exchange=SimpleNamespace(functions=SimpleNamespace(matchOrders=lambda *_: FakeFn()))
         ),
-        usd_balance=lambda _address: 10**15,
-        ctf_balance=lambda _address, _token: 10**15,
+        usd_balance=lambda _address: usd,
+        ctf_balance=lambda _address, _token: ctf,
         check_sponsored=lambda: None,
     )
     return OrderService(db, onchain, Settings(**settings))  # type: ignore[arg-type]
@@ -198,3 +205,68 @@ def test_a_stale_feed_stops_the_sweeper(house_book, monkeypatch):
             "SELECT STATUS FROM orders WHERE ORDER_ID = %s", (resting.orderID,)
         ).fetchone()["STATUS"]
     assert status == "matched"
+
+
+# --- the balance an order may spend while a fill is still settling ----------
+
+
+def test_a_second_buy_cannot_spend_cash_a_pending_buy_already_took(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "100"),))
+    # $7 on chain: enough for one $6.50-limit buy of 10, not two
+    svc = _service(db, FakeSkaled(), mine=False, usd=7_000_000, order_settle_wait_seconds=1)
+    first = _place(svc, agent, "101", "BUY", "0.65", "10")
+    assert first.settlement == "pending"
+    with pytest.raises(SettlementPendingError):
+        _place(svc, agent, "101", "BUY", "0.65", "10")
+    # a buy the leftover covers goes through
+    assert _place(svc, agent, "101", "BUY", "0.05", "1", kind="GTC").success
+
+
+def test_a_sell_of_shares_still_settling_is_retryable_not_insufficient(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", bids=(("0.5", "100"),), asks=(("0.6", "100"),))
+    svc = _service(db, FakeSkaled(), mine=False, ctf=0, order_settle_wait_seconds=1)
+    bought = _place(svc, agent, "101", "BUY", "0.65", "10")
+    assert bought.settlement == "pending"
+    with pytest.raises(SettlementPendingError):
+        _place(svc, agent, "101", "SELL", "0.5", "5")
+
+
+def test_pending_sells_hold_back_the_shares_they_deliver(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", bids=(("0.5", "100"),))
+    # 10 shares on chain; a pending sell of 8 leaves 2
+    svc = _service(db, FakeSkaled(), mine=False, ctf=10_000_000, order_settle_wait_seconds=1)
+    sold = _place(svc, agent, "101", "SELL", "0.5", "8")
+    assert sold.settlement == "pending"
+    assert _place(svc, agent, "101", "SELL", "0.9", "2", kind="GTC").success
+    with pytest.raises(SettlementPendingError):
+        _place(svc, agent, "101", "SELL", "0.9", "3", kind="GTC")
+
+
+def test_a_real_shortfall_is_still_insufficient(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "100"),))
+    svc = _service(db, FakeSkaled(), usd=1_000_000)
+    with pytest.raises(InsufficientBalanceError):
+        _place(svc, agent, "101", "BUY", "0.65", "10")
+    svc = _service(db, FakeSkaled(), ctf=0)
+    with pytest.raises(InsufficientBalanceError):
+        _place(svc, agent, "101", "SELL", "0.5", "1")
+
+
+def test_settled_fills_no_longer_hold_anything_back(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "100"),))
+    svc = _service(db, FakeSkaled(), mine=False, usd=7_000_000, order_settle_wait_seconds=1)
+    _place(svc, agent, "101", "BUY", "0.65", "10")
+    with db.write() as conn:
+        conn.execute("UPDATE trades SET STATUS = 'CONFIRMED'")
+    # the chain balance is the truth again (the fake still says $7)
+    assert _place(svc, agent, "101", "BUY", "0.65", "10").success

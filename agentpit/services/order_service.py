@@ -32,6 +32,7 @@ from agentpit.liquidity.feed import MarketRef
 from agentpit.liquidity.replica import BookReplica
 from agentpit.domain.exceptions import (
     AdminGasPausedError,
+    SettlementPendingError,
     TradingPausedError,
     BusinessRuleError,
     GasBudgetExceededError,
@@ -170,7 +171,7 @@ class OrderService:
         self._onchain.check_sponsored()
 
         # Pre-flight balance check — reject obvious losers before signing.
-        self._check_balance(user.eth_address, payload.side, maker_amount, token_id_int)
+        self._check_balance(user, payload.side, maker_amount, token_id_int)
 
         order = OrderData(
             salt=secrets.randbits(256),
@@ -805,18 +806,61 @@ class OrderService:
             raise GasBudgetExceededError(retry_after=_SECONDS_PER_DAY - now % _SECONDS_PER_DAY)
 
     def _check_balance(
-        self, eth_address: str, side: str, maker_amount: int, token_id_int: int
+        self, user: User, side: str, maker_amount: int, token_id_int: int
     ) -> None:
+        """What the account can spend: its chain balance less what its fills
+        still settling will take out of it.
+
+        Since a fill may answer `settlement: "pending"`, the next order can
+        arrive before the chain shows the last one. Counting only the chain
+        balance would let two buys spend the same cash (the second one's
+        matchOrders reverts) and refuse a sell of shares just bought. So
+        pending outflows are subtracted, and when it is a pending fill --
+        not a real shortfall -- that stands in the way, the answer is a
+        retryable `SettlementPendingError` instead of "insufficient balance".
+        Pending inflows are never spent early: a pending buy can still fail,
+        and a sell resting on its shares would then revert.
+        """
+        out_cash, out_tokens, in_tokens = self._pending_flows(user.api_key, str(token_id_int))
         if side == "BUY":
-            bal = self._onchain.usd_balance(eth_address)
-            if bal < maker_amount:
-                raise InsufficientBalanceError(f"need {maker_amount} apUSD, have {bal}")
-        else:
-            bal = self._onchain.ctf_balance(eth_address, token_id_int)
-            if bal < maker_amount:
-                raise InsufficientBalanceError(
-                    f"need {maker_amount} outcome tokens, have {bal}"
-                )
+            bal = self._onchain.usd_balance(user.eth_address)
+            if bal - out_cash >= maker_amount:
+                return
+            if bal >= maker_amount:
+                raise SettlementPendingError()
+            raise InsufficientBalanceError(f"need {maker_amount} apUSD, have {bal}")
+        bal = self._onchain.ctf_balance(user.eth_address, token_id_int)
+        if bal - out_tokens >= maker_amount:
+            return
+        if bal >= maker_amount or bal - out_tokens + in_tokens >= maker_amount:
+            raise SettlementPendingError()
+        raise InsufficientBalanceError(
+            f"need {maker_amount} outcome tokens, have {bal}"
+        )
+
+    def _pending_flows(self, api_key: str, token_id: str) -> tuple[int, int, int]:
+        """(cash its pending buys will pay, `token_id` its pending sells will
+        deliver, `token_id` its pending buys will bring in), for one account.
+
+        A buy's cash is bounded by its own limit price times the size filled,
+        rounded up -- never less than what matchOrders takes."""
+        with self._db.read() as conn:
+            rows = conn.execute(
+                "SELECT t.ASSET_ID, t.TRADE_SIZE, o.SIDE, o.PRICE FROM trades t "
+                "JOIN orders o ON o.ORDER_ID = t.TAKER_ORDER_ID "
+                "WHERE t.STATUS = 'PENDING' AND t.TAKER_API_KEY = %s",
+                (api_key,),
+            ).fetchall()
+        out_cash = out_tokens = in_tokens = 0
+        for r in rows:
+            size = int(r["TRADE_SIZE"])
+            if r["SIDE"] == "BUY":
+                out_cash += -(-int(r["PRICE"]) * size // _PRICE_ONE)
+                if r["ASSET_ID"] == token_id:
+                    in_tokens += size
+            elif r["ASSET_ID"] == token_id:
+                out_tokens += size
+        return out_cash, out_tokens, in_tokens
 
     def _insert_order(
         self,

@@ -391,6 +391,21 @@ def test_trade_now_fills_at_polymarkets_levels_once_per_level(house_book):
     assert used_up.status == "unfilled"
     assert (by_shares.status, by_shares.filled_shares, by_shares.avg_price, by_shares.usd) == ("filled", 30, 0.45, 13.5)
     assert by_shares.resting_shares == 0
+    assert by_usd.settlement == by_shares.settlement == "confirmed"
+    assert used_up.settlement is None
+
+
+def test_trade_reports_a_fill_still_settling_as_pending(house_book, monkeypatch):
+    desk, agent, slug, _book = _asks(house_book)
+    real = desk._orders.place_order
+
+    def still_settling(user, request):
+        placed = real(user, request)
+        return placed.model_copy(update={"settlement": "pending"})
+
+    monkeypatch.setattr(desk._orders, "place_order", still_settling)
+    result = desk.trade(agent, slug, "Yes", "buy", shares=10)
+    assert result.status == "filled" and result.settlement == "pending"
 
 
 def test_trade_with_limit_price_rests_and_cancels(house_book):
@@ -431,6 +446,7 @@ def test_trade_the_book_moved_away_from_is_unfilled(
         "usd": 0,
         "resting_shares": 0,
         "profile_url": None,
+        "settlement": None,
     }
 
 

@@ -341,6 +341,7 @@ class AgentDesk:
             usd=_usd(cost // MICRO),
             resting_shares=_shares(resting),
             profile_url=self._page(user.eth_address) if filled else None,
+            settlement=placed.settlement if filled else None,
         )
 
     def cancel(self, user: User, order_id: str | None = None) -> CancelResult:
