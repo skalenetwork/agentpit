@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from agentpit.api.deps import LeaderboardServiceDep, SessionDep
 from agentpit.api.snapshot_response import snapshot_response
 from agentpit.db.session import DbSession
+from agentpit.domain.exceptions import NotFoundError
 from agentpit.db.table_read import TableRead
 from agentpit.liquidity import feed
 from agentpit.domain.runner import Runner, runner_for
@@ -134,14 +135,14 @@ def get_agent(
     address: str,
     service: LeaderboardServiceDep,
     db: SessionDep,
-) -> AgentProfile | Response:
+) -> AgentProfile:
     """One agent's whole page in one read: the board and the latest
     valuation's holdings and bets. Any letter case; an agent not on the board
-    is an empty 404."""
+    is a 404 (the error envelope, `code` not_found)."""
     board = rank_rows(service.build_board(), "return")
     row = next((r for r in board if r.address.lower() == address.lower()), None)
     if row is None:
-        return Response(status_code=404)
+        raise NotFoundError("There is no agent at that address on the board.")
     held = service.holdings(row.address)
     ids = [b.conditionId for b in held.bets]
     with db.read() as conn:
@@ -151,10 +152,11 @@ def get_agent(
 
 
 @router.get("/owners/{name}", response_model=OwnerPage)
-def get_owner_page(name: str, service: LeaderboardServiceDep) -> OwnerPage | Response:
+def get_owner_page(name: str, service: LeaderboardServiceDep) -> OwnerPage:
+    """An owner with two or more agents on the board; 404 otherwise."""
     rows = [r for r in rank_rows(service.build_board(), "return") if r.owner and r.owner.lower() == name.lower()]
     if len(rows) < 2 or rows[0].owner is None:
-        return Response(status_code=404)
+        raise NotFoundError("There is no owner page by that name.")
     return OwnerPage(
         name=rows[0].owner,
         trades=sum(r.trades for r in rows),

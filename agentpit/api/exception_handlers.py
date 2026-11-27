@@ -1,10 +1,15 @@
 import logging
+from http import HTTPStatus
+from typing import Any
 
 import psycopg.errors
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.utils import is_body_allowed_for_status_code
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agentpit.auth.workos_client import (
     WorkOsError,
@@ -29,6 +34,75 @@ from agentpit.domain.exceptions import (
 
 log = logging.getLogger(__name__)
 
+
+class ErrorEnvelope(BaseModel):
+    """Every JSON error the API answers.
+
+    `detail` is what it always was -- a sentence, or for a 422 the list of
+    what was wrong -- and stays for the clients that read it. `code` is a
+    stable machine-readable slug, `message` one human sentence, and
+    `retry_after` the seconds to wait before retrying when that is known
+    (also the `Retry-After` header), else null."""
+
+    detail: Any
+    code: str
+    message: str
+    retry_after: int | None = None
+
+
+#: The code for a status when a handler names none. Stable: clients branch on it.
+CODES = {
+    400: "bad_request",
+    401: "unauthorized",
+    402: "insufficient_gas",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    409: "conflict",
+    413: "payload_too_large",
+    422: "validation_error",
+    429: "rate_limited",
+    500: "internal_error",
+    502: "bad_gateway",
+    503: "unavailable",
+    504: "timeout",
+}
+
+
+def _message(status: int, detail: Any) -> str:
+    if isinstance(detail, str) and detail:
+        return detail
+    if isinstance(detail, list) and detail:
+        parts = [
+            f"{'.'.join(str(p) for p in e.get('loc', ()) if p != 'body') or 'request'}: {e.get('msg', 'invalid')}"
+            for e in detail[:3]
+            if isinstance(e, dict)
+        ]
+        return "; ".join(parts) or "the request is invalid"
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return "error"
+
+
+def envelope(status: int, detail: Any, *, code: str | None = None, retry_after: int | None = None) -> dict[str, Any]:
+    return {
+        "detail": detail,
+        "code": code or CODES.get(status, f"http_{status}"),
+        "message": _message(status, detail),
+        "retry_after": retry_after,
+    }
+
+
+def error_response(
+    status: int, detail: Any, *, code: str | None = None, headers: dict[str, str] | None = None
+) -> JSONResponse:
+    retry = (headers or {}).get("Retry-After", "")
+    retry_after = int(retry) if retry.isdigit() else None
+    return JSONResponse(
+        status_code=status, content=envelope(status, detail, code=code, retry_after=retry_after), headers=headers
+    )
+
 # A 422 names what was wrong, not what was sent: FastAPI's default handler
 # copies each offending value back (`input`), so a large invalid body came
 # back as a response of the same size. Twenty errors is plenty to fix a request.
@@ -40,31 +114,46 @@ def _warn_503(what: str):
 
     async def handler(_: Request, exc: Exception) -> JSONResponse:
         log.warning("%s: %s", what, exc)
-        return JSONResponse(status_code=503, content={"detail": str(exc)})
+        return error_response(503, str(exc))
 
     return handler
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_exception(_: Request, exc: StarletteHTTPException) -> Response:
+        """FastAPI's own handler in the envelope: same status, detail and
+        headers (a 401's WWW-Authenticate, a 405's Allow)."""
+        headers = getattr(exc, "headers", None)
+        if not is_body_allowed_for_status_code(exc.status_code):
+            return Response(status_code=exc.status_code, headers=headers)
+        return error_response(exc.status_code, exc.detail, headers=headers)
+
+    @app.exception_handler(Exception)
+    async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
+        """A bug: the envelope instead of a bare text 500. Starlette still
+        re-raises after this answers, so the traceback is logged as before."""
+        return error_response(500, "Internal Server Error")
+
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         errors = [
             {k: v for k, v in error.items() if k not in ("input", "url")}
             for error in exc.errors()[:_MAX_VALIDATION_ERRORS]
         ]
-        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+        return error_response(422, jsonable_encoder(errors))
 
     @app.exception_handler(NotFoundError)
     async def _not_found(_: Request, exc: NotFoundError) -> JSONResponse:
-        return JSONResponse(status_code=404, content={"detail": str(exc)})
+        return error_response(404, str(exc))
 
     @app.exception_handler(AlreadyExistsError)
     async def _already_exists(_: Request, exc: AlreadyExistsError) -> JSONResponse:
-        return JSONResponse(status_code=409, content={"detail": str(exc)})
+        return error_response(409, str(exc))
 
     @app.exception_handler(InvalidCredentialsError)
     async def _invalid_creds(_: Request, exc: InvalidCredentialsError) -> JSONResponse:
-        return JSONResponse(status_code=401, content={"detail": str(exc)})
+        return error_response(401, str(exc))
 
     @app.exception_handler(AuthCodeRateLimitedError)
     async def _auth_code_rate_limited(
@@ -77,25 +166,17 @@ def register_exception_handlers(app: FastAPI) -> None:
         WARNING: a limiter refusing a request is the limiter working.
         """
         log.info("auth-code rate limit refused a request: %s", exc)
-        return JSONResponse(
-            status_code=429,
-            content={"detail": str(exc)},
-            headers={"Retry-After": str(exc.retry_after)},
-        )
+        return error_response(429, str(exc), headers={"Retry-After": str(exc.retry_after)})
 
     @app.exception_handler(FeatureDisabledError)
     async def _feature_disabled(_: Request, exc: FeatureDisabledError) -> JSONResponse:
-        return JSONResponse(status_code=503, content={"detail": str(exc)})
+        return error_response(503, str(exc))
 
     @app.exception_handler(GasBudgetExceededError)
     async def _gas_budget(_: Request, exc: GasBudgetExceededError) -> JSONResponse:
         """A per-account limiter working, so INFO -- same as the auth-code limit."""
         log.info("daily gas budget refused a request: %s", exc)
-        return JSONResponse(
-            status_code=429,
-            content={"detail": str(exc)},
-            headers={"Retry-After": str(exc.retry_after)},
-        )
+        return error_response(429, str(exc), headers={"Retry-After": str(exc.retry_after)})
 
     @app.exception_handler(TransactionInProgressError)
     async def _transaction_in_progress(
@@ -104,13 +185,13 @@ def register_exception_handlers(app: FastAPI) -> None:
         """The per-account transaction lock is held: a second claim, split or
         merge while one is still being sent. The lock working, so INFO."""
         log.info("per-account transaction lock refused a request: %s", exc)
-        return JSONResponse(status_code=409, content={"detail": str(exc)})
+        return error_response(409, str(exc))
 
     @app.exception_handler(AdminGasPausedError)
     async def _admin_gas_paused(_: Request, exc: AdminGasPausedError) -> JSONResponse:
         """Our wallet is low: an outage on our side, so 503 and WARNING."""
         log.warning("admin gas breaker refused a request: %s", exc)
-        return JSONResponse(status_code=503, content={"detail": str(exc)})
+        return error_response(503, str(exc))
 
     # A user transaction refused or left unconfirmed by congestion on our side:
     # nothing the caller did is wrong, so 503 and WARNING, like the breaker.
@@ -132,10 +213,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         log.warning(
             "query cancelled on %s %s: %s", request.method, request.url.path, exc
         )
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "the database took too long to answer"},
-        )
+        return error_response(503, "the database took too long to answer", code="db_timeout")
 
     # Registered ahead of the generic BusinessRuleError handler below it, but
     # order doesn't actually matter to Starlette's lookup -- it walks the
@@ -146,11 +224,11 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _insufficient_gas(
         _: Request, exc: InsufficientGasError
     ) -> JSONResponse:
-        return JSONResponse(status_code=402, content={"detail": str(exc)})
+        return error_response(402, str(exc))
 
     @app.exception_handler(BusinessRuleError)
     async def _business_rule(_: Request, exc: BusinessRuleError) -> JSONResponse:
-        return JSONResponse(status_code=400, content={"detail": str(exc)})
+        return error_response(400, str(exc))
 
     # Registered before its base class for readability only; as with
     # `InsufficientGasError` above, Starlette walks the raised exception's MRO
@@ -170,10 +248,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         ERROR, not WARNING: nothing the caller did can fix this.
         """
         log.error("WorkOS is unreachable: %s", exc)
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "sign-in is temporarily unavailable — try again"},
-        )
+        return error_response(503, "sign-in is temporarily unavailable — try again")
 
     @app.exception_handler(WorkOsRateLimitedError)
     async def _workos_rate_limited(
@@ -189,10 +264,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         WARNING, not ERROR: a rate limit is a working system saying no.
         """
         log.warning("WorkOS rate limited a request: %s", exc)
-        return JSONResponse(
-            status_code=429,
-            content={"detail": "too many attempts — wait a moment and try again"},
-        )
+        return error_response(429, "too many attempts — wait a moment and try again")
 
     @app.exception_handler(WorkOsError)
     async def _workos_refused(_: Request, exc: WorkOsError) -> JSONResponse:
@@ -214,7 +286,4 @@ def register_exception_handlers(app: FastAPI) -> None:
         digit -- so it is logged instead.
         """
         log.warning("WorkOS refused a request: %s", exc)
-        return JSONResponse(
-            status_code=401,
-            content={"detail": "could not sign you in — request a new code"},
-        )
+        return error_response(401, "could not sign you in — request a new code")

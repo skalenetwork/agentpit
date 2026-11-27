@@ -467,7 +467,7 @@ def test_an_owner_name_is_a_handle_free_among_owners_and_agents_in_any_case(sign
         responses = [client.patch("/me/owner", json={"name": n}, headers=headers) for n in names]
 
     assert [r.status_code for r in responses] == [422, 422, 422, 409, 409, 200]
-    assert responses[4].json() == {"detail": f"Handle '{other.name.lower()}' is already in use"}
+    assert responses[4].json()["detail"] == f"Handle '{other.name.lower()}' is already in use"
     assert responses[5].json()["owner_name"] == mine.lower()
 
 
