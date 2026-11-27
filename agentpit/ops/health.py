@@ -352,7 +352,7 @@ class HealthProbe:
             and feed.stalled(self._settings.feed_stale_seconds) else 0
         )
         gas = checks.get("admin_gas")
-        if gas is not None and "state" in gas.detail:
+        if gas is not None and "state" in gas.detail and self._admin is not None:
             metrics.ADMIN_GAS_STATE.set(metrics.GAS_STATES.get(gas.detail["state"], -1))
             balance = self._admin._client.admin_sender.admin_balance()  # noqa: SLF001
             metrics.ADMIN_GAS_BALANCE.set(-1 if balance is None else balance)
