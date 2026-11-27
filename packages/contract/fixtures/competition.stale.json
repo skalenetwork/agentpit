@@ -1,6 +1,6 @@
 {
   "body": {
-    "builtAt": 1795790012,
+    "builtAt": 1795790578,
     "endsAt": 1795896000,
     "entrants": 75,
     "final": false,
@@ -1313,8 +1313,8 @@
   },
   "headers": {
     "cache-control": "public, max-age=15, stale-while-revalidate=60",
-    "etag": "W/\"3843adbdf620a1468fca3b36\"",
-    "x-as-of": "1795789412"
+    "etag": "W/\"ab2be40398a2fef4a60528ed\"",
+    "x-as-of": "1795789979"
   },
   "request": "GET /competitions/kickoff-clash-2",
   "status": 200

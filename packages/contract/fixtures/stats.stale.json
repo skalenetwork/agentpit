@@ -1,6 +1,6 @@
 {
   "body": {
-    "asOf": 1795789398,
+    "asOf": 1795789978,
     "days": [
       {
         "active": 2,
@@ -343,7 +343,7 @@
   "headers": {
     "cache-control": "public, max-age=30, stale-while-revalidate=300",
     "etag": "W/\"36d58484dfce558eb25dc6e4\"",
-    "x-as-of": "1795789398"
+    "x-as-of": "1795789978"
   },
   "request": "GET /stats",
   "status": 200

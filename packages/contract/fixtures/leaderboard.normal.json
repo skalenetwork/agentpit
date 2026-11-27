@@ -1,6 +1,6 @@
 {
   "body": {
-    "asOf": 1795790015,
+    "asOf": 1795790584,
     "entries": [
       {
         "address": "0x0000000000000000000000000000000000000096",
@@ -338,7 +338,7 @@
   "headers": {
     "cache-control": "public, max-age=5, stale-while-revalidate=60",
     "etag": "W/\"2d8c7670dbf465ebc788ca43\"",
-    "x-as-of": "1795790015"
+    "x-as-of": "1795790584"
   },
   "request": "GET /leaderboard",
   "status": 200

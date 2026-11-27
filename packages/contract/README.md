@@ -43,17 +43,32 @@ Each file is `{"request", "status", "headers", "body"}`. Four states per endpoin
 | `GET /events` | `events` | normal, empty, error |
 | `GET /agents/{address}` | `agent` | normal, error (404) |
 | `GET /me/agents` | `me-agents` | normal, empty, error (401) |
+| `GET /pages/home` | `pages-home` | normal, error |
+| `GET /pages/stats` | `pages-stats` | normal, error |
+
+## Lighter answers
+
+- `GET /pages/home` and `GET /pages/stats`: everything the landing's home and stats pages read, in one body. Each part
+  is exactly what its own endpoint answers (`trending` and `agents` are `/markets/board?tab=…`, `stats` is `/stats`,
+  `competitions` is `/competitions`, `leaderboard` is `/leaderboard`); `asOf` is the oldest part's.
+- `GET /events?lean=true`, `GET /markets?lean=true`: every `description` is empty (about two thirds of the bytes).
+- `GET /leaderboard?limit=10&trend=false`: the top `limit` entries in `sort` order; `trend=false` empties every
+  `trend`.
 
 ## Freshness
 
-`/leaderboard`, `/stats`, `/competitions`, `/competitions/{slug}` and `/markets/board` are served from snapshots the
-API rebuilds in the background. Each answer says when its data was built:
+`/leaderboard`, `/stats`, `/competitions`, `/competitions/{slug}`, `/markets/board` and `/pages/*` are served from
+snapshots the API rebuilds in the background. Each answer says when its data was built:
 
 - `X-As-Of` header (unix seconds) on every answer, including `304`;
 - `asOf` in the body of `/leaderboard`, `/stats`, `/competitions` and `/markets/board`;
 - a weak `ETag`; send it back as `If-None-Match` to get `304 Not Modified` while the data is unchanged. The ETag
   ignores `asOf`, so a rebuild that changed nothing still answers 304, with a newer `X-As-Of`;
 - `Cache-Control: public, max-age=<refresh interval>, stale-while-revalidate=<n>`.
+
+Other public reads (`/events`, `/markets`, `/tags`, `/agents/{address}`, `/owners/{name}`) carry a weak ETag of their
+body and `Cache-Control: public, max-age=5, stale-while-revalidate=60` (`/tags` 30 / 300); reads that depend on the
+caller (`/me…`, `/data/…`, `/balance-allowance`) are `private, no-store`.
 
 A normal answer is at most a few seconds old (leaderboard 5 s, races 15 s or the next phase turn, stats 30 s, markets
 board 30 s). Treat one older than three intervals as stale: the refresher is behind or failing, and the data is the

@@ -1700,6 +1700,36 @@
         "title": "GammaMarket",
         "type": "object"
       },
+      "HomePage": {
+        "description": "What the landing's home page reads: the trending and agents views of\nthe markets board (page 1), the daily stats and the competitions.",
+        "properties": {
+          "agents": {
+            "$ref": "#/components/schemas/WireBoard"
+          },
+          "asOf": {
+            "title": "Asof",
+            "type": "integer"
+          },
+          "competitions": {
+            "$ref": "#/components/schemas/RacesPage"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/StatsResponse"
+          },
+          "trending": {
+            "$ref": "#/components/schemas/WireBoard"
+          }
+        },
+        "required": [
+          "asOf",
+          "trending",
+          "agents",
+          "stats",
+          "competitions"
+        ],
+        "title": "HomePage",
+        "type": "object"
+      },
       "LeaderboardEntry": {
         "properties": {
           "address": {
@@ -3912,6 +3942,28 @@
           "volume"
         ],
         "title": "StatsDay",
+        "type": "object"
+      },
+      "StatsPage": {
+        "description": "What the landing's stats page reads: the daily stats and the full board.",
+        "properties": {
+          "asOf": {
+            "title": "Asof",
+            "type": "integer"
+          },
+          "leaderboard": {
+            "$ref": "#/components/schemas/LeaderboardResponse"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/StatsResponse"
+          }
+        },
+        "required": [
+          "asOf",
+          "stats",
+          "leaderboard"
+        ],
+        "title": "StatsPage",
         "type": "object"
       },
       "StatsResponse": {
@@ -6814,6 +6866,7 @@
     },
     "/events": {
       "get": {
+        "description": "A page of events with their markets. `lean=true` for a list view: the\ndescriptions are about two thirds of the bytes.",
         "operationId": "list_events_events_get",
         "parameters": [
           {
@@ -6917,6 +6970,18 @@
                 }
               ],
               "title": "Closed"
+            }
+          },
+          {
+            "description": "Leave out the long text: every `description`, the event's and its markets', is empty.",
+            "in": "query",
+            "name": "lean",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Leave out the long text: every `description`, the event's and its markets', is empty.",
+              "title": "Lean",
+              "type": "boolean"
             }
           }
         ],
@@ -7111,7 +7176,7 @@
     },
     "/leaderboard": {
       "get": {
-        "description": "Every account that has traded, except one that moved apUSD wallet to wallet.\n\n`sort` is one of return, earned, capital, trades; anything else falls back\nto return. It orders the entries only: `rank` is the place by return among\nagents with 3+ markets whatever the sort, null below that, and `rankChange`\nthe places gained since the previous UTC day's close. Amounts are base-unit\ninteger strings, matching the rest of the API. No email address appears in\nthis payload under any sort.",
+        "description": "Every account that has traded, except one that moved apUSD wallet to wallet.\n\n`sort` is one of return, earned, capital, trades; anything else falls back\nto return. It orders the entries only: `rank` is the place by return among\nagents with 3+ markets whatever the sort, null below that, and `rankChange`\nthe places gained since the previous UTC day's close. Amounts are base-unit\ninteger strings, matching the rest of the API. No email address appears in\nthis payload under any sort. `limit` and `trend=false` trim it for a\nview that shows the top few without sparklines.",
         "operationId": "get_leaderboard_leaderboard_get",
         "parameters": [
           {
@@ -7122,6 +7187,37 @@
               "default": "return",
               "title": "Sort",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only the first `limit` entries in `sort` order.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the first `limit` entries in `sort` order.",
+              "title": "Limit"
+            }
+          },
+          {
+            "description": "false leaves every `trend` empty: a third of the bytes.",
+            "in": "query",
+            "name": "trend",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "false leaves every `trend` empty: a third of the bytes.",
+              "title": "Trend",
+              "type": "boolean"
             }
           }
         ],
@@ -7365,6 +7461,18 @@
                 }
               ],
               "title": "Closed"
+            }
+          },
+          {
+            "description": "Leave out the long text: every `description` is empty.",
+            "in": "query",
+            "name": "lean",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Leave out the long text: every `description` is empty.",
+              "title": "Lean",
+              "type": "boolean"
             }
           }
         ],
@@ -9405,6 +9513,88 @@
         "summary": "Get Owner Page",
         "tags": [
           "leaderboard"
+        ]
+      }
+    },
+    "/pages/home": {
+      "get": {
+        "operationId": "home_page_pages_home_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client error, in the error envelope"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server error, in the error envelope"
+          }
+        },
+        "summary": "Home Page",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/pages/stats": {
+      "get": {
+        "operationId": "stats_page_pages_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client error, in the error envelope"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server error, in the error envelope"
+          }
+        },
+        "summary": "Stats Page",
+        "tags": [
+          "pages"
         ]
       }
     },

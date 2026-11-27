@@ -27,6 +27,8 @@ ROUTES: dict[str, str] = {
     "events": "/events",
     "agent": "/agents/{address}",
     "me-agents": "/me/agents",
+    "pages-home": "/pages/home",
+    "pages-stats": "/pages/stats",
 }
 REQUIRED_STATES = {
     "leaderboard": {"normal", "empty", "stale", "error"},
@@ -37,6 +39,8 @@ REQUIRED_STATES = {
     "events": {"normal", "empty", "error"},
     "agent": {"normal", "error"},
     "me-agents": {"normal", "empty", "error"},
+    "pages-home": {"normal", "error"},
+    "pages-stats": {"normal", "error"},
 }
 
 

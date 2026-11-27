@@ -29,6 +29,7 @@ from agentpit.api.routes import (
     market_data,
     markets,
     orders,
+    pages,
     personalities,
     positions,
     system,
@@ -71,6 +72,7 @@ _ROUTERS = (
     personalities,
     agents,
     data_api,
+    pages,
 )
 
 

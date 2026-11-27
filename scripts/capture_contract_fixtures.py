@@ -52,6 +52,11 @@ def _cut(body: Any, name: str) -> Any:
                 body[key] = body[key][:KEEP]
     elif name == "markets-board":
         body["cards"] = body["cards"][:KEEP]
+    elif name == "pages-home":
+        for view in ("trending", "agents"):
+            body[view]["cards"] = body[view]["cards"][:KEEP]
+    elif name == "pages-stats":
+        body["leaderboard"]["entries"] = body["leaderboard"]["entries"][:KEEP]
     return body
 
 
@@ -84,6 +89,8 @@ def capture(base: str, board_base: str | None = None) -> None:
             "markets-board": "/markets/board?tab=trending",
             "events": "/events?limit=3",
             "agent": f"/agents/{agent}",
+            "pages-home": "/pages/home",
+            "pages-stats": "/pages/stats",
         }
         normal: dict[str, dict[str, Any]] = {}
         for name, path in endpoints.items():
@@ -147,7 +154,7 @@ def capture(base: str, board_base: str | None = None) -> None:
     _write("me-agents", "normal", _fixture("GET /me/agents", 200, {}, [owned.model_dump(mode="json")]))
 
     # Error: what each endpoint answers when it cannot.
-    for name in ("leaderboard", "stats", "competitions", "markets-board", "events"):
+    for name in ("leaderboard", "stats", "competitions", "markets-board", "events", "pages-home", "pages-stats"):
         _error(name, normal[name]["request"], 503, "the database took too long to answer", retry_after=5)
     _error("competition", "GET /competitions/no-such-race", 404, "There is no competition called no-such-race.")
     _error("agent", "GET /agents/0x0000000000000000000000000000000000000000", 404, "There is no agent at that address on the board.")
