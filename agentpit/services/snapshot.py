@@ -72,7 +72,7 @@ class Built(Generic[T]):
     expires: float
     took: float
     version: int
-    _renders: dict[Any, Rendered] = field(default_factory=dict)
+    _renders: dict[Any, Rendered] = field(default_factory=lambda: dict[Any, Rendered]())
     _render_lock: threading.Lock = field(default_factory=threading.Lock)
 
     def render(self, key: Any, make: Callable[[T], Rendered]) -> Rendered:

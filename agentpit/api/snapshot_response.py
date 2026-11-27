@@ -59,7 +59,9 @@ def snapshot_response(
 ) -> Response:
     """The response for `model(built.value)`, serialized once per build and
     `key` (pass `cached=False` for a key space callers control)."""
-    make = lambda value: render_model(model(value))  # noqa: E731
+    def make(value: T) -> Rendered:
+        return render_model(model(value))
+
     rendered = built.render(key, make) if cached else make(built.value)
     return conditional(
         request,
