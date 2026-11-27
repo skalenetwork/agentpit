@@ -413,6 +413,16 @@ class Settings(BaseSettings):
         default=80.0, ge=0, validation_alias="AGENTPIT_SHUTDOWN_DEADLINE_SECONDS"
     )
 
+    # Boot schema DDL: each lock wait gives up after this many ms, logs who
+    # holds the lock and retries, for at most boot_lock_wait_seconds before
+    # the api exits (agentpit/ops/boot.py).
+    boot_lock_timeout_ms: int = Field(
+        default=5_000, ge=0, validation_alias="AGENTPIT_BOOT_LOCK_TIMEOUT_MS"
+    )
+    boot_lock_wait_seconds: float = Field(
+        default=900.0, ge=0, validation_alias="AGENTPIT_BOOT_LOCK_WAIT_SECONDS"
+    )
+
     # Polymarket feed kill switch: when the mirror has heard nothing from
     # Polymarket for this long, new orders are refused (503 `trading_paused`)
     # and the sweeper fills nothing, because every price would be stale.

@@ -68,7 +68,7 @@ from agentpit.services.leaderboard_service import BOARD, LeaderboardService, dra
 from agentpit.services.market_service import ChainTask, sweep
 from agentpit.services.order_service import OrderService
 from agentpit.services import product_events
-from agentpit.ops import lifecycle, logs, sentry, wiring
+from agentpit.ops import boot, lifecycle, logs, sentry, wiring
 
 log = logging.getLogger(__name__)
 
@@ -479,15 +479,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         admin_key = _claim_admin_key(
             settings.database_url, onchain_admin.oracle_address
         )
-        with db_session.write() as conn:
-            # Schema changes may index or rewrite a large table; they get no
-            # statement timeout. SET LOCAL ends with this transaction.
-            conn.execute("SET LOCAL statement_timeout = 0")
+        def _schema(conn) -> None:
             TableCreate.create_all_tables(conn)
             TableCreate.migrate_markets(conn, onchain_admin.oracle_address)
             for workos_id in TableRead.unnamed_owners(conn):
                 TableWrite.ensure_owner(conn, workos_id)
             CompetitionService.sync(conn, FOLDER, int(time.time()))
+
+        # Bounded lock waits, retried with a loud log: a backup's pg_dump
+        # must not turn a deploy into a silent hang (agentpit/ops/boot.py).
+        await asyncio.to_thread(
+            boot.run_boot_ddl,
+            db_session,
+            _schema,
+            lock_timeout_ms=settings.boot_lock_timeout_ms,
+            max_wait_seconds=settings.boot_lock_wait_seconds,
+        )
         try:
             wrapped = EventService(db_session).ensure_singleton_events_for_orphans()
             if wrapped:
