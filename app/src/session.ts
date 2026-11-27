@@ -133,9 +133,11 @@ export const createSession = (env: Env) => {
     if (key === null || key === ACCESS || key === REFRESH) sync();
   };
 
+  /** Set when a token fresh from the server already reads as expired: this device's clock is off, so expiry is left to the server's 401. */
+  let skewed = false;
   const expired = (token: string) => {
     const exp = claims(token)?.exp;
-    return typeof exp === "number" && exp - SKEW <= env.now() / 1000;
+    return !skewed && typeof exp === "number" && exp - SKEW <= env.now() / 1000;
   };
 
   const send = async (path: string, method: string, body: unknown, token: string | null, signal: AbortSignal | undefined) => {
@@ -196,6 +198,7 @@ export const createSession = (env: Env) => {
           return theirs;
         }
         start(session);
+        if (expired(session.access_token)) skewed = true;
         return session.access_token;
       } catch (error) {
         if (ended(error) && get(REFRESH) === null) throw error;

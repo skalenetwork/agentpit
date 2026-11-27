@@ -164,6 +164,17 @@ describe("renewing", () => {
     ]);
   });
 
+  test("a clock so far ahead that fresh tokens read as expired falls back to the server's 401 instead of renewing every call", async () => {
+    const w = signedInWorld(jwt("u1", PAST));
+    w.reply("/auth/refresh", json(200, { access_token: jwt("u1", PAST + 5, "a2"), refresh_token: "r1" }));
+    w.reply("/me", json(200, {}));
+    const tab = w.tab();
+    await tab.request<unknown>("/me");
+    await tab.request<unknown>("/me");
+    await tab.request<unknown>("/me");
+    expect(w.refreshes()).toHaveLength(1);
+  });
+
   test("a refresh token alone (access token lost) is enough to carry on", async () => {
     const w = world();
     w.storage.setItem("agentpit.refresh_token", "r1");
