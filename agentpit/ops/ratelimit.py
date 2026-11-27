@@ -7,6 +7,7 @@ scope          what                                         key
 =============  ===========================================  ================
 order          POST/DELETE on the order routes              the credential
 mcp            POST /mcp                                    the credential
+mcp_ip         POST /mcp, whatever the credential           client address
 user_order     order placements, REST and MCP together      the account
 ip_read        every GET/HEAD                               client address
 auth_fail      401 answers to requests that carried a       client address
@@ -114,6 +115,20 @@ class Buckets:
         with self._lock:
             self._state.clear()
 
+    def __contains__(self, key: str) -> bool:
+        with self._lock:
+            return key in self._state
+
+    def adopt(self, key: str, other: "Buckets") -> None:
+        """Move `key`'s bucket, as it stands, from `other` into this store."""
+        with other._lock:
+            state = other._state.pop(key, None)
+        if state is None:
+            return
+        with self._lock:
+            if key not in self._state:
+                self._put(key, *state)
+
     def __len__(self) -> int:
         return len(self._state)
 
@@ -131,7 +146,19 @@ class RateLimits:
         self.mode = s.rate_limit_mode
         self.public_mode = s.rate_limit_public_mode
         self.order = Buckets(s.rate_limit_order_rate, s.rate_limit_order_burst, clock=clock)
+        # Two stores for MCP credentials: one for tokens that have been
+        # accepted at least once, one for the rest. A flood of random bearer
+        # tokens fills (and evicts within) the second only, so it can never
+        # push a real agent's bucket out and hand it a fresh burst.
         self.mcp = Buckets(s.rate_limit_mcp_rate, s.rate_limit_mcp_burst, clock=clock)
+        self.mcp_unverified = Buckets(
+            s.rate_limit_mcp_rate, s.rate_limit_mcp_burst, max_keys=10_000, clock=clock
+        )
+        # Every POST /mcp per address, whatever token it carries: a fresh
+        # random token per request must not mean a fresh bucket per request.
+        # Sized for hosted MCP clients, which reach us from a few shared
+        # egress addresses on behalf of many users.
+        self.mcp_ip = Buckets(s.rate_limit_mcp_ip_rate, s.rate_limit_mcp_ip_burst, clock=clock)
         self.read = Buckets(s.rate_limit_read_rate, s.rate_limit_read_burst, clock=clock)
         self.auth_fail = Buckets(
             s.rate_limit_auth_fail_rate, s.rate_limit_auth_fail_burst, clock=clock
@@ -173,7 +200,10 @@ class RateLimits:
         return wait if mode == "enforce" else 0.0
 
     def clear(self) -> None:
-        for b in (self.order, self.mcp, self.read, self.auth_fail, self.user_order):
+        for b in (
+            self.order, self.mcp, self.mcp_unverified, self.mcp_ip,
+            self.read, self.auth_fail, self.user_order,
+        ):
             b.clear()
 
 
@@ -224,6 +254,7 @@ def _guessable(scope: Scope) -> bool:
 _MESSAGES = {
     "order": "too many order requests for this key — slow down",
     "mcp": "too many MCP requests for this key — slow down",
+    "mcp_ip": "too many MCP requests from this address — slow down",
     "ip_read": "too many requests from this address — slow down",
     "auth_fail": "too many failed authentications from this address — wait before retrying",
 }
@@ -263,6 +294,7 @@ class RateLimitMiddleware:
         # one egress out of MCP. /mcp has its own per-credential bucket.
         is_mcp = bool(self.mcp_path) and path == self.mcp_path
         refused: tuple[str, float] | None = None
+        mcp_key: str | None = None  # an unverified MCP credential to promote if accepted
         if guessable and ip and not exempt and not is_mcp and limits.mode != "off":
             wait = limits.auth_fail.peek(ip)
             if wait:
@@ -274,10 +306,16 @@ class RateLimitMiddleware:
                 wait = limits.check("order", limits.order, credential_key(cred), limits.mode)
                 refused = ("order", wait) if wait else None
             elif is_mcp and method == "POST":
-                key = credential_key(cred) if cred is not None else f"ip:{ip}"
-                if cred is not None or not exempt:
-                    wait = limits.check("mcp", limits.mcp, key, limits.mode)
+                if ip and not exempt:
+                    wait = limits.check("mcp_ip", limits.mcp_ip, ip, limits.mode)
+                    refused = ("mcp_ip", wait) if wait else None
+                if refused is None and cred is not None:
+                    key = credential_key(cred)
+                    store = limits.mcp if key in limits.mcp else limits.mcp_unverified
+                    wait = limits.check("mcp", store, key, limits.mode)
                     refused = ("mcp", wait) if wait else None
+                    if refused is None and store is limits.mcp_unverified:
+                        mcp_key = key
             # Every read counts per address, credential or not: public reads
             # never check a credential, so a junk X-API-Key must not buy a
             # way around this limit.
@@ -296,6 +334,15 @@ class RateLimitMiddleware:
 
         # Only a 401 to a request that CARRIED a credential is a failed
         # guess; one without is a client asking what auth to use.
+        if mcp_key is not None:
+            async def promote_on_success(message: Message) -> None:
+                if message["type"] == "http.response.start" and message["status"] < 400:
+                    limits.mcp.adopt(mcp_key, limits.mcp_unverified)
+                await send(message)
+
+            await self.app(scope, receive, promote_on_success)
+            return
+
         if ip is None or exempt or is_mcp or not guessable or limits.mode == "off":
             await self.app(scope, receive, send)
             return

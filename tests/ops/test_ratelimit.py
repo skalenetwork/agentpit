@@ -62,9 +62,11 @@ def test_exempt_networks():
 def limits():
     """The app's own limits, with small buckets the test can exhaust."""
     real: RateLimits = app.state.rate_limits
-    saved = (real.mode, real.public_mode, real.order, real.mcp, real.read, real.auth_fail)
+    saved = (real.mode, real.public_mode, real.order, real.mcp, real.read, real.auth_fail,
+             real.mcp_ip, real.mcp_unverified)
     yield real
-    real.mode, real.public_mode, real.order, real.mcp, real.read, real.auth_fail = saved
+    (real.mode, real.public_mode, real.order, real.mcp, real.read, real.auth_fail,
+     real.mcp_ip, real.mcp_unverified) = saved
 
 
 def test_order_routes_are_limited_per_credential_with_the_envelope(limits):
@@ -287,3 +289,54 @@ def test_a_client_that_is_the_proxy_itself_is_never_limited_per_address(limits, 
         app.state.rate_limits = saved
         app.middleware_stack = None
     assert metrics.UNATTRIBUTED._value.get() == before + 3
+
+
+def _mcp_middleware(limits: RateLimits, accept: set[str]):
+    """The limiter in front of a stand-in /mcp that accepts only `accept`."""
+    import asyncio
+
+    async def inner(scope, receive, send):
+        auth = dict(scope["headers"]).get(b"authorization", b"").decode()
+        status = 200 if auth.removeprefix("Bearer ") in accept else 401
+        await send({"type": "http.response.start", "status": status, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = ratelimit.RateLimitMiddleware(app=inner, limits=limits, mcp_path="/mcp")
+
+    def post(token: str, ip: str = "203.0.113.9") -> int:
+        out: list[int] = []
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                out.append(message["status"])
+
+        scope = {"type": "http", "path": "/mcp", "method": "POST", "client": (ip, 1),
+                 "headers": [(b"authorization", f"Bearer {token}".encode())]}
+        asyncio.run(mw(scope, None, send))
+        return out[0]
+
+    return post
+
+
+def test_fresh_random_mcp_tokens_still_hit_the_per_address_limit():
+    limits = RateLimits(Settings(rate_limit_mcp_ip_rate=0.01, rate_limit_mcp_ip_burst=3))
+    post = _mcp_middleware(limits, accept=set())
+    codes = [post(f"random-{i}") for i in range(5)]
+    assert codes == [401, 401, 401, 429, 429]
+    # another address is unaffected
+    assert post("random-x", ip="198.51.100.4") == 401
+
+
+def test_a_flood_of_unverified_tokens_cannot_evict_a_verified_bucket():
+    limits = RateLimits(Settings(rate_limit_mcp_rate=0.01, rate_limit_mcp_burst=2,
+                                 rate_limit_mcp_ip_rate=1000, rate_limit_mcp_ip_burst=100000))
+    limits.mcp_unverified = Buckets(rate=0.01, burst=2, max_keys=5)
+    post = _mcp_middleware(limits, accept={"good"})
+    assert post("good") == 200                       # accepted: promoted
+    key = ratelimit.credential_key("good")
+    assert key in limits.mcp and key not in limits.mcp_unverified
+    for i in range(50):                              # far past the unverified store's size
+        post(f"junk-{i}")
+    assert key in limits.mcp
+    assert post("good") == 200
+    assert post("good") == 429                       # its own (spent) bucket survived, no fresh burst

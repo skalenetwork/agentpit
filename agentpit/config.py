@@ -1,8 +1,12 @@
+import ipaddress
+import json
 import logging
+import re
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 log = logging.getLogger(__name__)
 
@@ -463,8 +467,10 @@ class Settings(BaseSettings):
     rate_limit_public_mode: str = Field(
         default="observe", validation_alias="AGENTPIT_RATE_LIMIT_PUBLIC_MODE"
     )
-    # Client networks no per-address limit applies to (CIDR list, JSON).
-    rate_limit_exempt_cidrs: list[str] = Field(
+    # Client networks no per-address limit applies to. A JSON list
+    # (["10.0.0.0/8","2001:db8::/32"]) or the same separated by commas or
+    # spaces. A malformed entry is logged and skipped, never fatal.
+    rate_limit_exempt_cidrs: Annotated[list[str], NoDecode] = Field(
         default=[], validation_alias="AGENTPIT_RATE_LIMIT_EXEMPT_CIDRS"
     )
     # POST/DELETE on the order routes, per credential (API key or bearer).
@@ -476,7 +482,11 @@ class Settings(BaseSettings):
     # POST /mcp, per credential.
     rate_limit_mcp_rate: float = Field(default=10.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_MCP_RATE")
     rate_limit_mcp_burst: int = Field(default=60, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_MCP_BURST")
-    # Unauthenticated GETs, per client address.
+    # POST /mcp per client address, whatever token it carries. High on
+    # purpose: hosted MCP clients share a few egress addresses.
+    rate_limit_mcp_ip_rate: float = Field(default=50.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_MCP_IP_RATE")
+    rate_limit_mcp_ip_burst: int = Field(default=300, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_MCP_IP_BURST")
+    # Every GET/HEAD, per client address.
     rate_limit_read_rate: float = Field(default=20.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_READ_RATE")
     rate_limit_read_burst: int = Field(default=200, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_READ_BURST")
     # 401 answers per client address. Once spent, requests from that address
@@ -484,6 +494,39 @@ class Settings(BaseSettings):
     # costs time.
     rate_limit_auth_fail_rate: float = Field(default=0.5, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_AUTH_FAIL_RATE")
     rate_limit_auth_fail_burst: int = Field(default=30, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_AUTH_FAIL_BURST")
+
+    @field_validator("rate_limit_exempt_cidrs", mode="before")
+    @classmethod
+    def _exempt_cidrs(cls, value: object) -> list[str]:
+        # Never raises: a typo here must not crash-loop the api.
+        if value is None or value == "":
+            return []
+        if isinstance(value, (list, tuple)):
+            items = [str(v) for v in value]
+        else:
+            text = str(value).strip()
+            items = []
+            if text.startswith("["):
+                try:
+                    parsed = json.loads(text)
+                    items = [str(v) for v in parsed] if isinstance(parsed, list) else []
+                except ValueError:
+                    items = []
+                if not items:
+                    text = text.strip("[]")
+            if not items:
+                items = [p.strip().strip('"').strip("'") for p in re.split(r"[,\s]+", text)]
+        kept = []
+        for item in (i.strip() for i in items):
+            if not item:
+                continue
+            try:
+                ipaddress.ip_network(item, strict=False)
+            except ValueError:
+                log.error("AGENTPIT_RATE_LIMIT_EXEMPT_CIDRS: %r is not a network; skipped", item)
+                continue
+            kept.append(item)
+        return kept
 
     @field_validator("rate_limit_mode", "rate_limit_public_mode", mode="after")
     @classmethod
