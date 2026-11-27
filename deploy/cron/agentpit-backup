@@ -1,8 +1,11 @@
 # /etc/cron.d/agentpit-backup -- install with:
+#   install -m 0755 deploy/backup.sh /usr/local/sbin/agentpit-backup
 #   install -m 0644 deploy/cron/agentpit-backup /etc/cron.d/agentpit-backup
-# Every 6 hours, at a minute nothing else runs. Settings come from
-# /etc/agentpit/backup.env (see deploy/backup.sh). flock keeps a slow run
-# from overlapping the next one.
+# It runs the INSTALLED script, so checking out an older commit (a rollback)
+# never changes how backups are made. Every 6 hours, at a minute nothing
+# else runs; settings come from /etc/agentpit/backup.env. The flock keeps a
+# slow run from overlapping the next, and deploys take the same lock so
+# they never start while a dump holds its table locks (deploy/README.md).
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-17 */6 * * * root flock -n /run/agentpit-backup.lock /root/dev/agentpit/deploy/backup.sh >> /var/log/agentpit-backup.log 2>&1
+17 */6 * * * root flock -n /run/agentpit-backup.lock /usr/local/sbin/agentpit-backup >> /var/log/agentpit-backup.log 2>&1

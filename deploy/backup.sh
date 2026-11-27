@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Encrypted, rotated, off-box backup of the AgentPit database.
 #
-#   deploy/backup.sh                 # one backup now (what cron runs)
-#   deploy/backup.sh --check         # verify the tools and settings, write nothing
+#   agentpit-backup                  # one backup now (what cron runs)
+#   agentpit-backup --check          # verify the tools and settings, write nothing
+#
+# Cron runs an INSTALLED copy (/usr/local/sbin/agentpit-backup), not this
+# file in the checkout: rolling the checkout back must never roll the backup
+# back to an older version. Reinstall after changing this file; setup and
+# upgrade steps are in deploy/README.md.
 #
 # What a run does:
 #   1. pg_dump inside the running Postgres container, streamed through
@@ -36,10 +41,12 @@
 #   BACKUP_KEEP_LOCAL_DAYS  default 3
 #   BACKUP_KEEP_REMOTE_DAYS default 30; 0 leaves remote pruning to the
 #                           bucket's own lifecycle rules (recommended with a
-#                           write-only key, see the runbook)
+#                           write-only key, see deploy/README.md)
 #   BACKUP_PG_CONTAINER     default agentpit-db
 #   BACKUP_PG_USER / BACKUP_PG_DB   default agentpit / agentpit
-#   BACKUP_DEPLOYMENT_JSON  default <repo>/deployments/local.json
+#   BACKUP_DEPLOYMENT_JSON  required for the installed copy: the clone's
+#                           deployments/local.json (run from a checkout it
+#                           defaults to <repo>/deployments/local.json)
 #   BACKUP_HEARTBEAT_URL    optional, fetched with GET after success
 #   BACKUP_LOCAL_ONLY=1     skip the upload (tests, first setup)
 #
@@ -49,7 +56,7 @@
 set -euo pipefail
 umask 077
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"  # meaningful only when run from a checkout
 ENV_FILE="${BACKUP_ENV_FILE:-/etc/agentpit/backup.env}"
 if [ -f "$ENV_FILE" ]; then
   # shellcheck disable=SC1090
@@ -87,7 +94,7 @@ check() {
   [ "$LOCAL_ONLY" = 1 ] || [ -n "$REMOTE" ] || die "BACKUP_RCLONE_REMOTE is not set (or set BACKUP_LOCAL_ONLY=1)"
   docker inspect -f '{{.State.Running}}' "$PG_CONTAINER" 2>/dev/null | grep -qx true \
     || die "container $PG_CONTAINER is not running"
-  [ -f "$DEPLOYMENT_JSON" ] || die "$DEPLOYMENT_JSON not found"
+  [ -f "$DEPLOYMENT_JSON" ] || die "$DEPLOYMENT_JSON not found (set BACKUP_DEPLOYMENT_JSON in $ENV_FILE)"
 }
 
 recipients() {
