@@ -75,6 +75,10 @@ os.environ.setdefault("LIQUIDITY_ENGINE", "false")
 # make every TestClient(app) lifespan start ticking it.
 os.environ.setdefault("AGENTPIT_LEADERBOARD_ENABLED", "false")
 os.environ.setdefault("AGENTPIT_BOARD_TTL_SECONDS", "0")
+# The snapshot refresher would rebuild the board, races and /stats behind
+# every TestClient lifespan; tests read them inline instead (and the snapshot
+# tests turn serve-stale on themselves).
+os.environ.setdefault("AGENTPIT_SNAPSHOT_REFRESH", "false")
 os.environ.setdefault("JWT_SECRET", "test-only-secret")
 # The $1 minimum order (AGENTPIT_MIN_ORDER_NOTIONAL_MICRO) would reject the
 # small orders much of the suite places; guard tests set it explicitly.
@@ -190,10 +194,11 @@ def _isolated_db_session():
     from agentpit.api import og_card as _og_card
 
     _og_card._cards.clear()
-    # And /stats: its 30 s slot would serve a previous test's days.
-    from agentpit.api.routes import leaderboard as _leaderboard_route
+    # And every snapshot (board, races, /stats, markets board): a build from a
+    # previous test's rows would be served to the next.
+    from agentpit.services import snapshot as _snapshot
 
-    _leaderboard_route._stats_cache = None
+    _snapshot.reset_all()
     # Same reason as the events cache above: holdings, touched accounts, book
     # waits and the peer cursor left by a previous test would leak into the
     # next one.
@@ -210,7 +215,6 @@ def _isolated_db_session():
     _competition_service._overdue.clear()
     _competition_service._series.clear()
     _competition_service._archived.clear()
-    _competition_service._races = None
     # Same reason again: a claim backoff left by a previous test would make
     # the next test's auto-redeem pass skip a holder it should claim for.
     from agentpit.services import market_service as _market_service

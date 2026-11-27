@@ -1,4 +1,3 @@
-import dataclasses
 import hashlib
 import time
 import uuid
@@ -37,7 +36,7 @@ class _NoChain:
 
 @pytest.fixture(autouse=True)
 def _board():
-    board_service._snapshot = None
+    board_service.SNAPSHOT.reset()
     chain = app.dependency_overrides[get_onchain_admin]
     app.dependency_overrides[get_onchain_admin] = lambda: _NoChain()
     yield
@@ -385,7 +384,7 @@ def test_tabs_count_live_events_and_trending_follows_volume(house_book):
     with TestClient(app) as client:
         resp = client.get("/markets/board")
         body = resp.json()
-    assert resp.headers["cache-control"] == "public, max-age=30"
+    assert resp.headers["cache-control"] == "public, max-age=30, stale-while-revalidate=60"
     assert [
         (t["key"], t["label"], t["count"], t["category"]) for t in body["tabs"]
     ] == [
@@ -457,10 +456,9 @@ def test_an_expired_board_is_served_at_once_and_rebuilt_in_the_background(house_
     with TestClient(app) as client:
         assert [c["slug"] for c in _get(client)["cards"]] == ["old"]
         _market(house_book, conn, _event(conn, "new", "New question?", "Politics"), "new", "New question?", book=(100_000, 120_000))
-        board_service._snapshot = dataclasses.replace(board_service._snapshot, built_at=time.monotonic() - board_service.TTL)
+        board_service.SNAPSHOT.expire()
         assert [c["slug"] for c in _get(client)["cards"]] == ["old"]
-        with board_service._lock:
-            pass
+        board_service.SNAPSHOT.settle()
         assert sorted(c["slug"] for c in _get(client)["cards"]) == ["new", "old"]
     conn.close()
 

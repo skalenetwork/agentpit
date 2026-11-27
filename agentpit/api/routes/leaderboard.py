@@ -1,16 +1,18 @@
 """The public board, agent profiles and platform stats, from the database and the latest valuations."""
-import time
 from datetime import UTC, date, datetime
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
 from agentpit.api.deps import LeaderboardServiceDep, SessionDep
+from agentpit.api.snapshot_response import snapshot_response
+from agentpit.db.session import DbSession
 from agentpit.db.table_read import TableRead
 from agentpit.liquidity import feed
 from agentpit.domain.runner import Runner, runner_for
 from agentpit.services.agent_profile import AgentProfile, build_profile
 from agentpit.services.leaderboard_service import SORTS, LeaderboardRow, compute_return_pct, rank_rows
+from agentpit.services.snapshot import Snapshot
 
 router = APIRouter(tags=["leaderboard"])
 
@@ -65,6 +67,8 @@ class LeaderboardEntry(BaseModel):
 class LeaderboardResponse(BaseModel):
     sort: str
     entries: "list[LeaderboardEntry]"
+    #: Unix second the board was assembled; also the `X-As-Of` header.
+    asOf: int
 
 
 class OwnerMoney(BaseModel):
@@ -91,13 +95,16 @@ class StatsDay(BaseModel):
 
 class StatsResponse(BaseModel):
     days: "list[StatsDay]"
+    #: Unix second the days were read; also the `X-As-Of` header.
+    asOf: int
 
 
 @router.get("/leaderboard", response_model=LeaderboardResponse)
 def get_leaderboard(
+    request: Request,
     service: LeaderboardServiceDep,
     sort: str = Query(default="return"),
-) -> LeaderboardResponse:
+) -> Response:
     """Every account that has traded, except one that moved apUSD wallet to wallet.
 
     `sort` is one of return, earned, capital, trades; anything else falls back
@@ -108,8 +115,18 @@ def get_leaderboard(
     this payload under any sort.
     """
     key = sort if sort in SORTS else "return"
-    entries = [LeaderboardEntry.of(row) for row in rank_rows(service.build_board(), key)]
-    return LeaderboardResponse(sort=key, entries=entries)
+    built = service.board_snapshot()
+    return snapshot_response(
+        request,
+        built,
+        ("leaderboard", key),
+        lambda rows: LeaderboardResponse(
+            sort=key,
+            entries=[LeaderboardEntry.of(row) for row in rank_rows(rows, key)],
+            asOf=int(built.as_of),
+        ),
+        max_age=5,
+    )
 
 
 @router.get("/agents/{address}", response_model=AgentProfile)
@@ -152,28 +169,25 @@ def get_owner_page(name: str, service: LeaderboardServiceDep) -> OwnerPage | Res
 
 
 # /stats changes only when a trade settles, and every view of the landing's
-# stats page asks for it: one read per 30 s serves them all. The UTC day is
-# part of the slot, so the first request after midnight reads the new day.
-_STATS_TTL_S = 30.0
-_stats_cache: tuple[float, date, StatsResponse] | None = None
+# stats page asks for it: one read per 30 s serves them all, rebuilt by the
+# refresher loop rather than by a visitor, and at UTC midnight for the new day.
+STATS: "Snapshot[list[StatsDay]]" = Snapshot("stats", max_age=30.0, daily=True)
+
+
+def build_stats(db: DbSession) -> "list[StatsDay]":
+    with db.read() as conn:
+        activity = TableRead.daily_activity(conn, datetime.now(UTC).date())
+    return [StatsDay(day=a.day, agents=a.agents, active=a.active, trades=a.trades, volume=str(a.volume)) for a in activity]
+
+
+def refresh_stats(db: DbSession) -> None:
+    STATS.refresh(lambda: build_stats(db))
 
 
 @router.get("/stats", response_model=StatsResponse)
-def get_stats(db: SessionDep) -> StatsResponse:
+def get_stats(request: Request, db: SessionDep) -> Response:
     """Agents, trades and paper volume per UTC day, from the first trade to today."""
-    global _stats_cache
-    now = time.monotonic()
-    today = datetime.now(UTC).date()
-    hit = _stats_cache
-    if hit is not None and hit[1] == today and now - hit[0] < _STATS_TTL_S:
-        return hit[2]
-    with db.read() as conn:
-        activity = TableRead.daily_activity(conn, today)
-    result = StatsResponse(
-        days=[
-            StatsDay(day=a.day, agents=a.agents, active=a.active, trades=a.trades, volume=str(a.volume))
-            for a in activity
-        ]
+    built = STATS.get(lambda: build_stats(db))
+    return snapshot_response(
+        request, built, "stats", lambda days: StatsResponse(days=days, asOf=int(built.as_of)), max_age=30, stale_while_revalidate=300
     )
-    _stats_cache = (now, today, result)
-    return result

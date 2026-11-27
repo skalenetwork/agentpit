@@ -2,6 +2,7 @@ import asyncio
 import itertools
 import logging
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager, nullcontext
 from urllib.parse import urlsplit
 
@@ -22,6 +23,7 @@ from agentpit.api.deps import (
 )
 from agentpit.api.exception_handlers import register_exception_handlers
 from agentpit.api.mcp_server import McpEndpoint
+from agentpit.api.routes import leaderboard as leaderboard_routes
 from agentpit.api.routes import (
     admin,
     agents,
@@ -76,7 +78,10 @@ from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.auth_service import AuthService
 from agentpit.services.competition_service import FOLDER, CompetitionService
 from agentpit.services.event_service import EventService
-from agentpit.services.leaderboard_service import LeaderboardService, drain
+from agentpit.services.board_service import SNAPSHOT as MARKETS_BOARD
+from agentpit.services.board_service import BoardService
+from agentpit.services.competition_service import RACES
+from agentpit.services.leaderboard_service import BOARD, LeaderboardService, drain
 from agentpit.services.market_service import ChainTask, sweep
 from agentpit.services.order_service import OrderService
 from agentpit.services import product_events
@@ -276,6 +281,50 @@ async def _leaderboard_loop(service: LeaderboardService, settings: Settings) -> 
         except Exception:
             log.exception("Leaderboard tick failed")
         await asyncio.sleep(_LEADERBOARD_TICK_SECONDS)
+
+
+#: How often the snapshot loop looks for a due snapshot. Each refresh is a
+#: no-op until its snapshot is due, so this bounds how late past its expiry
+#: (or a race's phase turn) a rebuild starts.
+_SNAPSHOT_POLL_SECONDS = 1.0
+
+
+async def _snapshot_loop(jobs: "list[tuple[str, Callable[[], None]]]") -> None:
+    """Keep every public snapshot fresh, one rebuild at a time: the first
+    pass is the pre-warm, later ones rebuild whatever came due. One failing
+    leaves the others running and its previous build served."""
+    while True:
+        for name, refresh in jobs:
+            try:
+                await asyncio.to_thread(refresh)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Refreshing the %s snapshot failed", name)
+        await asyncio.sleep(_SNAPSHOT_POLL_SECONDS)
+
+
+def _start_snapshot_refresh(
+    db_session: DbSession, onchain_admin: OnchainAdmin, settings: Settings
+) -> asyncio.Task | None:
+    """Pre-warm the public snapshots and keep them fresh, and switch their
+    reads to serve-stale: from here no GET rebuilds one inline."""
+    if not settings.snapshot_refresh_enabled:
+        log.warning("Snapshot refresh is OFF: an expired board, race or /stats rebuilds inside a request")
+        return None
+    accounts = AccountService(db_session, onchain_admin, min_claim_micro=settings.min_claim_micro)
+    board = LeaderboardService(db_session, onchain_admin, accounts, settings)
+    races = CompetitionService(db_session, accounts, settings)
+    markets = BoardService(db_session, board, settings)
+    jobs: list[tuple[str, Callable[[], None]]] = [
+        ("leaderboard", board.refresh_board),
+        ("stats", lambda: leaderboard_routes.refresh_stats(db_session)),
+        ("races", races.refresh_races),
+        ("markets board", markets.refresh),
+    ]
+    for snapshot in (BOARD, RACES, leaderboard_routes.STATS, MARKETS_BOARD):
+        snapshot.serve_stale()
+    return asyncio.create_task(supervise("snapshots", lambda: _snapshot_loop(jobs)))
 
 
 async def _competition_loop(service: CompetitionService) -> None:
@@ -568,6 +617,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             supervise("order cleanup", lambda: _order_cleanup_loop(db_session, settings))
         )
         live_task = asyncio.create_task(supervise("live", live.run))
+        snapshot_task = _start_snapshot_refresh(db_session, onchain_admin, settings)
         analytics_task = _start_product_events(db_session, settings)
 
         # Started after house provisioning on purpose: provisioning is a run of
@@ -580,6 +630,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
         finally:
             for task in (
+                snapshot_task,
                 *leaderboard_tasks,
                 order_cleanup_task,
                 live_task,
@@ -596,6 +647,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except asyncio.CancelledError:
                     pass
             feed.HOUSE = None
+            for snapshot in (BOARD, RACES, leaderboard_routes.STATS):
+                snapshot.serve_stale(False)
             admin_key.close()
             # The pool is intentionally NOT closed here: a psycopg pool is
             # terminal once closed, and tests reuse the singleton app across
@@ -617,6 +670,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Readable by the landing and the console: the snapshot a response
+        # came from (X-As-Of) and its validator for conditional requests.
+        expose_headers=["ETag", "X-As-Of", "Retry-After"],
     )
 
     register_exception_handlers(app)

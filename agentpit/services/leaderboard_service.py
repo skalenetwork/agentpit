@@ -18,6 +18,7 @@ from agentpit.liquidity import feed
 from agentpit.onchain.admin import OnchainAdmin
 from agentpit.services.account_service import AccountService
 from agentpit.services.deployment_reset import reconcile_deployment
+from agentpit.services.snapshot import Built, Snapshot
 
 log = logging.getLogger(__name__)
 
@@ -105,8 +106,10 @@ class Holdings:
 _holdings: dict[str, Holdings] = {}
 _refused_since: dict[str, int] = {}
 _peer_next_block = 0
-_board_lock = threading.Lock()
-_board: "tuple[float, list[LeaderboardRow]] | None" = None
+#: The assembled board every reader shares. Its max age is the setting
+#: `board_ttl_seconds`, passed on each read; daily because `tradesToday` and
+#: `rankChange` turn over at UTC midnight.
+BOARD: "Snapshot[list[LeaderboardRow]]" = Snapshot("leaderboard", max_age=5.0, daily=True)
 _dirty: set[str] = set()
 _dirty_lock = threading.Lock()
 
@@ -397,13 +400,18 @@ class LeaderboardService:
             return TableWrite.thin_account_snapshots(conn, now - DENSE_WINDOW)
 
     def build_board(self) -> "list[LeaderboardRow]":
-        """The assembled board, shared by every caller for `board_ttl_seconds`."""
-        global _board
-        with _board_lock:
-            started = time.monotonic()
-            if _board is None or started - _board[0] >= self._settings.board_ttl_seconds:
-                _board = (started, self._assemble_board())
-            return _board[1]
+        """The assembled board, shared by every caller for `board_ttl_seconds`
+        (see `snapshot` for when a read can still build it)."""
+        return self.board_snapshot().value
+
+    def board_snapshot(self) -> "Built[list[LeaderboardRow]]":
+        """The board with when it was built, for responses that say how fresh they are."""
+        return BOARD.get(self._assemble_board, max_age=self._settings.board_ttl_seconds)
+
+    def refresh_board(self) -> None:
+        """Rebuild the board if it is due; the refresher loop's job."""
+        BOARD.max_age = self._settings.board_ttl_seconds
+        BOARD.refresh(self._assemble_board)
 
     def _assemble_board(self) -> "list[LeaderboardRow]":
         """Assemble the board from the latest snapshot of each account, with each

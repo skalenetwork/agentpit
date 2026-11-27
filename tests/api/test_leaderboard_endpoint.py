@@ -280,7 +280,7 @@ def test_rank_has_the_floor_and_moves_against_yesterdays_close():
 
 def test_stats_on_an_empty_platform_is_an_empty_list():
     with TestClient(app) as client:
-        assert client.get("/stats").json() == {"days": []}
+        assert client.get("/stats").json()["days"] == []
 
 
 def _cte_scan_loops(node: dict) -> list[int]:

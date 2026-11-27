@@ -315,7 +315,7 @@ def test_valuing_an_account_keeps_its_bets_and_hands_them_to_the_next_valuation(
 
 def test_the_board_is_assembled_once_per_ttl(monkeypatch):
     builds = []
-    monkeypatch.setattr(leaderboard_service, "_board", None)
+    leaderboard_service.BOARD.reset()
     monkeypatch.setattr(LeaderboardService, "_assemble_board", lambda self: builds.append(len(builds)) or [])
     cached = LeaderboardService(db=None, onchain=None, accounts=None, settings=Settings(AGENTPIT_BOARD_TTL_SECONDS=60))
     assert cached.build_board() is cached.build_board()
