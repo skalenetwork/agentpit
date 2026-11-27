@@ -112,3 +112,13 @@ test("the add page notices a new agent within seconds", async ({ page, request }
   await mock(request, { agents: 2 });
   await expect(page.getByText(/is connected/)).toBeVisible({ timeout: 8000 });
 });
+
+test("an API that never answers times out, says so, and recovers without a reload", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await signIn(page, request);
+  await mock(request, { mode: "slow" });
+  await page.goto("/account");
+  await expect(page.getByRole("alert")).toContainText("taking too long", { timeout: 40_000 });
+  await mock(request, { mode: "ok" });
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible({ timeout: 40_000 });
+});

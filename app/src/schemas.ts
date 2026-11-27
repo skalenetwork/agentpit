@@ -36,7 +36,7 @@ export const agents = z.array(
   }),
 );
 
-export const orders = z.array(z.looseObject({ id: text, title: text, side: z.enum(["BUY", "SELL"]), outcome: text, price: text, original_size: text }));
+export const orders = z.array(z.looseObject({ id: text, title: text, side: text, outcome: text, price: text, original_size: text }));
 
 const raceHead = z.looseObject({ slug: text, title: text, startsAt: num, endsAt: num, phase: text, prizes: z.array(z.looseObject({})), line: text });
 

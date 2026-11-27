@@ -90,6 +90,6 @@ test("a response of another shape fails loudly, by name, and is not retried", ()
 test("the account and other key shapes are checked", () => {
   expect(() => schemas.check(schemas.me, "account", { user_id: "u", email: null, created_at: 1, show_owner: false, owner_name: null })).not.toThrow();
   expect(() => schemas.check(schemas.me, "account", { user_id: "u" })).toThrow(ApiError);
-  expect(() => schemas.check(schemas.orders, "orders", [{ id: "1", title: "t", side: "HOLD", outcome: "Yes", price: "0.5", original_size: "1" }])).toThrow(ApiError);
+  expect(() => schemas.check(schemas.orders, "orders", [{ id: "1", title: "t", side: "BUY", outcome: "Yes", price: "0.5" }])).toThrow(ApiError);
   expect(() => schemas.check(schemas.competitions, "competitions", { competitions: [] })).not.toThrow();
 });

@@ -24,7 +24,10 @@ export default defineConfig({
   webServer: [
     { command: `node e2e/mock-api.ts`, url: `http://localhost:${API}/__mock`, env: { MOCK_PORT: String(API) }, reuseExistingServer: false },
     {
-      command: `node node_modules/vite/bin/vite.js --port ${APP} --strictPort`,
+      // The production build by default, so split chunks load as they do live; E2E_DEV=1 for the dev server.
+      command: process.env.E2E_DEV
+        ? `node node_modules/vite/bin/vite.js --port ${APP} --strictPort`
+        : `node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js preview --port ${APP} --strictPort`,
       url: `http://localhost:${APP}`,
       env: { VITE_API_BASE_URL: `http://localhost:${API}` },
       reuseExistingServer: false,
