@@ -253,3 +253,52 @@ def test_a_garbage_sentry_dsn_is_logged_and_never_raises(caplog):
     with caplog.at_level(logging.ERROR, logger="agentpit.ops.sentry"):
         assert sentry.init(Settings(sentry_dsn="not a dsn")) is False
     assert any("Sentry is OFF" in r.getMessage() for r in caplog.records)
+
+
+def test_sentry_never_sends_frame_locals():
+    """A local named `key` holding a secret must not reach Sentry, through
+    the real SDK path (event built from a live exception, then before_send)."""
+    import sentry_sdk
+
+    from agentpit.config import Settings
+
+    sent: list[dict] = []
+
+    class _Capture(sentry_sdk.transport.Transport):
+        def capture_envelope(self, envelope):
+            for item in envelope.items:
+                if item.type == "event":
+                    sent.append(item.payload.json)
+
+    try:
+        assert sentry.init(Settings(sentry_dsn="https://public@o0.ingest.example.invalid/1"))
+        client = sentry_sdk.get_client()
+        assert client.options["include_local_variables"] is False
+        client.transport = _Capture(client.options)
+
+        def leaky():
+            # Built at runtime: a literal would also appear in the source
+            # context lines Sentry sends, which are not what this tests.
+            key = "-".join(["0xprivatekey", "zq81", "vx"])  # noqa: F841
+            raise RuntimeError("boom")
+
+        try:
+            leaky()
+        except RuntimeError:
+            sentry_sdk.capture_exception()
+        sentry_sdk.flush(2)
+    finally:
+        sentry_sdk.init(dsn=None)
+    assert sent, "the event was not captured"
+    blob = json.dumps(sent)
+    assert "0xprivatekey-zq81-vx" not in blob
+    frames = sent[0]["exception"]["values"][0]["stacktrace"]["frames"]
+    assert frames and all("vars" not in f for f in frames)
+
+
+def test_scrub_drops_vars_even_if_the_sdk_sent_them():
+    event = {"exception": {"values": [{"stacktrace": {"frames": [{"function": "f", "vars": {"key": "s"}}]}}]},
+             "threads": {"values": [{"stacktrace": {"frames": [{"vars": {"row": "s"}}]}}]}}
+    out = sentry.scrub(event)
+    assert "vars" not in out["exception"]["values"][0]["stacktrace"]["frames"][0]
+    assert "vars" not in out["threads"]["values"][0]["stacktrace"]["frames"][0]

@@ -134,6 +134,7 @@ class HealthProbe:
         # RPC for minutes) holds only its own worker. A check whose previous
         # run has not returned is reported, not started again.
         self._pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="health")
+        self._snapshot_errors: dict[str, str | None] = {}
         self._pending: dict[str, Future] = {}
 
     # --- probing (background) ---------------------------------------
@@ -254,16 +255,30 @@ class HealthProbe:
         status = DEGRADED if oldest is not None and oldest > SETTLEMENT_STUCK_SECONDS else OK
         return Check(status, {"pending": pending, "oldest_age_seconds": oldest})
 
+    def _log_snapshot_error(self, name: str, error: str | None) -> None:
+        """The full text goes to the server log, once per change."""
+        if self._snapshot_errors.get(name) == error:
+            return
+        self._snapshot_errors[name] = error
+        if error:
+            log.warning("snapshot %s refresh failing: %s", name, error)
+        else:
+            log.info("snapshot %s refreshing again", name)
+
     def _check_snapshots(self) -> Check:
         items: dict[str, dict] = {}
         worst = OK
         for name, snap in sorted((_snapshot_layer() or {}).items()):
             stale = not snap.get("warm") or bool(snap.get("stale"))
+            error = snap.get("last_error")
+            self._log_snapshot_error(name, error)
             items[name] = {
                 "status": DEGRADED if stale else OK,
                 "age_seconds": _round(snap.get("age_s")),
                 "max_age_seconds": snap.get("max_age_s"),
-                **({"last_error": snap["last_error"]} if snap.get("last_error") else {}),
+                # /readyz is public: whether the last refresh failed, never
+                # the exception text (it can name tables, hosts, values).
+                **({"refresh_failing": True} if error else {}),
             }
             if stale:
                 worst = DEGRADED

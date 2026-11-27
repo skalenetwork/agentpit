@@ -4,7 +4,9 @@ What leaves the box is scrubbed first. Requests here carry long-lived
 secrets -- `X-API-Key` never expires -- and the custodial design means a
 leaked key is a drained account, so `before_send` drops every credential
 header, cookies and request bodies (an order body is harmless, but a
-sign-in body holds a one-time code), and `send_default_pii` stays off.
+sign-in body holds a one-time code), stack-frame locals are never sent
+(a local named `key` may hold a custodial private key), and
+`send_default_pii` stays off.
 
 Every event is tagged with the request id, so a Sentry issue leads straight
 to the matching JSON log lines.
@@ -22,7 +24,17 @@ SCRUBBED_HEADERS = frozenset(
 _FILTERED = "[Filtered]"
 
 
+def _drop_frame_vars(event: dict) -> None:
+    """Belt and braces with include_local_variables=False: no frame of any
+    exception or thread in the event carries its locals."""
+    for section in ("exception", "threads"):
+        for item in (event.get(section) or {}).get("values") or []:
+            for frame in (item.get("stacktrace") or {}).get("frames") or []:
+                frame.pop("vars", None)
+
+
 def scrub(event: dict, _hint: dict | None = None) -> dict:
+    _drop_frame_vars(event)
     request = event.get("request")
     if isinstance(request, dict):
         headers = request.get("headers")
@@ -72,6 +84,9 @@ def _start(sentry_sdk, LoggingIntegration, settings: Settings, dsn: str, release
         release=release,
         traces_sample_rate=settings.sentry_traces_sample_rate,
         send_default_pii=False,
+        # Stack-frame locals hold API keys and custodial private keys under
+        # names no scrubber can guess (`key`, `row`, `user`): never send them.
+        include_local_variables=False,
         max_request_body_size="never",
         before_send=scrub,
         # ERROR log lines become events (the background loops report their

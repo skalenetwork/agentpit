@@ -3,6 +3,7 @@
 The probe is driven by hand (`refresh()`) wherever a test needs a known
 state: the background loop the lifespan starts would race the assertions.
 """
+import json
 import time
 from types import SimpleNamespace
 
@@ -238,7 +239,8 @@ def test_the_snapshot_layer_report_is_read_when_present(ready_process, monkeypat
     assert ready and body["checks"]["snapshots"]["status"] == "degraded"
     assert items["leaderboard"] == {"status": "ok", "age_seconds": 3.1, "max_age_seconds": 5.0}
     assert items["races"]["status"] == "degraded"
-    assert items["stats"] == {"status": "degraded", "age_seconds": 400.0, "max_age_seconds": 30.0, "last_error": "boom"}
+    assert items["stats"] == {"status": "degraded", "age_seconds": 400.0, "max_age_seconds": 30.0, "refresh_failing": True}
+    assert "boom" not in json.dumps(body)
 
 
 def test_a_hanging_chain_rpc_degrades_its_check_and_never_stalls_the_probe(ready_process, monkeypatch):
