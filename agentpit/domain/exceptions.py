@@ -246,3 +246,27 @@ class TransactionInProgressError(DomainError):
         message: str = "another transaction for this account is in progress — try again in a moment",
     ):
         super().__init__(message)
+
+
+class RateLimitedError(DomainError):
+    """A rate limit or the in-flight order cap refused the request: 429 in the
+    error envelope, `code` says which (`rate_limited`,
+    `too_many_inflight_orders`)."""
+
+    def __init__(self, code: str, message: str, retry_after: float):
+        super().__init__(message)
+        self.code = code
+        self.retry_after = retry_after
+
+
+class TradingPausedError(DomainError):
+    """The Polymarket feed has gone quiet, so every mirrored price is stale
+    and no order is accepted until it is back. 503, `code=trading_paused`:
+    our outage, not the caller's mistake, and retrying later works."""
+
+    def __init__(self, retry_after: float = 30):
+        super().__init__(
+            "trading is paused: the Polymarket price feed is stale, so no order can "
+            "be priced. Cancels still work. Retry shortly."
+        )
+        self.retry_after = retry_after

@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 import httpx
 import psycopg
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 from agentpit.api.deps import (
     get_agent_accounts,
@@ -69,6 +68,7 @@ from agentpit.services.leaderboard_service import BOARD, LeaderboardService, dra
 from agentpit.services.market_service import ChainTask, sweep
 from agentpit.services.order_service import OrderService
 from agentpit.services import product_events
+from agentpit.ops import lifecycle, logs, sentry, wiring
 
 log = logging.getLogger(__name__)
 
@@ -77,15 +77,9 @@ _CATALOG_SECONDS = 30
 _FULL_WALK_EVERY = 20
 
 
-def _configure_root_logging() -> None:
-    root = logging.getLogger()
-    root.setLevel(logging.INFO)
-    handler = logging.StreamHandler()
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-    )
-    root.handlers.clear()
-    root.addHandler(handler)
+def _configure_root_logging(settings: Settings) -> None:
+    logs.configure(settings.log_format)
+    sentry.init(settings)
 
 
 async def _admin_gas_loop(admin: OnchainAdmin, settings: Settings) -> None:
@@ -392,7 +386,7 @@ def _claim_admin_key(database_url: str, admin_address: str) -> psycopg.Connectio
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    _configure_root_logging()
+    _configure_root_logging(settings)
 
     db_session = DbSession(
         settings.database_url,
@@ -479,6 +473,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        # First, so /readyz answers 503 "starting" (not a dead socket) and a
+        # SIGTERM during the slow boot below is seen.
+        health_task, restore_signals = wiring.start_background(health_probe)
         admin_key = _claim_admin_key(
             settings.database_url, onchain_admin.oracle_address
         )
@@ -611,9 +608,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             async with mcp_endpoint.running() if mcp_endpoint else nullcontext():
+                wiring.mark_started()
                 yield
         finally:
+            # Draining already started on SIGTERM; this covers a shutdown that
+            # came another way (a TestClient exit, a lifespan error).
+            lifecycle.start_draining("lifespan shutdown")
             for task in (
+                health_task,
                 snapshot_task,
                 *leaderboard_tasks,
                 order_cleanup_task,
@@ -634,6 +636,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for snapshot in (BOARD, RACES, leaderboard_routes.STATS):
                 snapshot.serve_stale(False)
             admin_key.close()
+            restore_signals()
+            lifecycle.reset()
             # The pool is intentionally NOT closed here: a psycopg pool is
             # terminal once closed, and tests reuse the singleton app across
             # many TestClient lifespans. The pool is released by the test
@@ -649,19 +653,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.dependency_overrides[get_current_user] = current_user_fn
     app.dependency_overrides[get_agent_accounts] = lambda: accounts
 
-    # Inside CORS, so a 304 still carries the CORS headers.
+    # Innermost (added first): every middleware wiring.install adds wraps
+    # it, so a 304 still carries CORS headers, a request id and metrics.
     app.add_middleware(HttpCacheMiddleware)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        # Readable by the landing and the console: the snapshot a response
-        # came from (X-As-Of) and its validator for conditional requests.
-        expose_headers=["ETag", "X-As-Of", "Retry-After"],
-    )
-
     register_exception_handlers(app)
+    # Middleware (request ids, metrics, CORS, rate limits), the 429/503
+    # handlers and /healthz, /readyz, /metrics: agentpit/ops/wiring.py.
+    health_probe = wiring.install(
+        app,
+        settings,
+        db=db_session,
+        admin=onchain_admin,
+        mcp_path=urlsplit(settings.mcp_url).path if mcp_endpoint else None,
+    )
 
     include_routers(app)
     if mcp_endpoint:

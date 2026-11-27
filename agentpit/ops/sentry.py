@@ -1,0 +1,71 @@
+"""Error reporting to Sentry, opt-in: nothing happens unless SENTRY_DSN is set.
+
+What leaves the box is scrubbed first. Requests here carry long-lived
+secrets -- `X-API-Key` never expires -- and the custodial design means a
+leaked key is a drained account, so `before_send` drops every credential
+header, cookies and request bodies (an order body is harmless, but a
+sign-in body holds a one-time code), and `send_default_pii` stays off.
+
+Every event is tagged with the request id, so a Sentry issue leads straight
+to the matching JSON log lines.
+"""
+import logging
+
+from agentpit.config import Settings
+from agentpit.ops import logs
+
+log = logging.getLogger(__name__)
+
+SCRUBBED_HEADERS = frozenset(
+    {"authorization", "x-api-key", "cookie", "set-cookie", "x-admin-token", "proxy-authorization"}
+)
+_FILTERED = "[Filtered]"
+
+
+def scrub(event: dict, _hint: dict | None = None) -> dict:
+    request = event.get("request")
+    if isinstance(request, dict):
+        headers = request.get("headers")
+        if isinstance(headers, dict):
+            request["headers"] = {
+                k: (_FILTERED if k.lower() in SCRUBBED_HEADERS or "token" in k.lower() else v)
+                for k, v in headers.items()
+            }
+        request.pop("cookies", None)
+        if "data" in request:
+            request["data"] = _FILTERED
+        qs = request.get("query_string")
+        if isinstance(qs, str) and ("key" in qs.lower() or "token" in qs.lower()):
+            request["query_string"] = _FILTERED
+    rid = logs.request_id.get()
+    if rid:
+        event.setdefault("tags", {})["request_id"] = rid
+    return event
+
+
+def init(settings: Settings, release: str | None = None) -> bool:
+    """Start the SDK when configured. True when it is running."""
+    dsn = settings.sentry_dsn.strip()
+    if not dsn:
+        return False
+    try:
+        import sentry_sdk
+        from sentry_sdk.integrations.logging import LoggingIntegration
+    except ImportError:
+        log.error("SENTRY_DSN is set but sentry-sdk is not installed; errors are not reported")
+        return False
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=settings.sentry_environment,
+        release=release,
+        traces_sample_rate=settings.sentry_traces_sample_rate,
+        send_default_pii=False,
+        max_request_body_size="never",
+        before_send=scrub,
+        # ERROR log lines become events (the background loops report their
+        # failures by logging, not raising); INFO and up ride along as
+        # breadcrumbs.
+        integrations=[LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)],
+    )
+    log.info("Sentry error reporting on (environment=%s)", settings.sentry_environment)
+    return True

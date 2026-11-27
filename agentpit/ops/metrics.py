@@ -1,0 +1,146 @@
+"""Prometheus metrics: one registry for the process, served at GET /metrics.
+
+Request metrics are labelled by the matched ROUTE TEMPLATE (`/markets/{id}`),
+never the raw path: a raw path turns every market id into its own series and
+the registry grows without bound. Requests no route matched share the label
+`unmatched`.
+
+The gauges about the system (feed age, chain head, gas, backlog, snapshots)
+are set by the health probe (`agentpit.ops.health`), so a scrape never does
+I/O of its own.
+
+Alert rules live in deploy/prometheus/alerts.yml and read these names; rename
+one here and the rule silently stops firing, so change both together.
+"""
+from prometheus_client import (
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
+from prometheus_client import CONTENT_TYPE_LATEST
+
+REGISTRY = CollectorRegistry(auto_describe=True)
+
+# Buckets reach 60 s on purpose: an order waiting on the chain is exactly the
+# slow tail we need to see, and the default 10 s top would hide it.
+_LATENCY_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60)
+
+REQUESTS = Counter(
+    "agentpit_http_requests_total",
+    "HTTP requests answered, by route template, method and status class.",
+    ["route", "method", "status"],
+    registry=REGISTRY,
+)
+LATENCY = Histogram(
+    "agentpit_http_request_duration_seconds",
+    "Time to the response's first byte, by route template and method.",
+    ["route", "method"],
+    buckets=_LATENCY_BUCKETS,
+    registry=REGISTRY,
+)
+SERVER_ERRORS = Counter(
+    "agentpit_http_5xx_total",
+    "Responses with a 5xx status, by route template.",
+    ["route"],
+    registry=REGISTRY,
+)
+IN_FLIGHT = Gauge(
+    "agentpit_http_requests_in_flight",
+    "Requests being handled right now (streams included).",
+    registry=REGISTRY,
+)
+RATE_LIMITED = Counter(
+    "agentpit_rate_limited_total",
+    "Requests over a rate limit. mode=observe ones were let through.",
+    ["scope", "mode"],
+    registry=REGISTRY,
+)
+INFLIGHT_ORDER_REFUSED = Counter(
+    "agentpit_inflight_orders_refused_total",
+    "Orders refused because the account already had too many in flight.",
+    registry=REGISTRY,
+)
+ORDER_SETTLEMENT = Counter(
+    "agentpit_order_settlement_total",
+    "Fills by how settlement stood when the order answered: confirmed, "
+    "pending (left to the settlement check) or failed.",
+    ["outcome"],
+    registry=REGISTRY,
+)
+TRADING_PAUSED = Counter(
+    "agentpit_trading_paused_refusals_total",
+    "Orders refused by the Polymarket-feed kill switch.",
+    registry=REGISTRY,
+)
+
+FEED_AGE = Gauge(
+    "agentpit_feed_age_seconds",
+    "Seconds since the Polymarket feed last delivered an event (-1: never, "
+    "or the mirror is off).",
+    registry=REGISTRY,
+)
+FEED_STALLED = Gauge(
+    "agentpit_feed_stalled",
+    "1 while the feed kill switch is refusing orders.",
+    registry=REGISTRY,
+)
+CHAIN_HEAD_AGE = Gauge(
+    "agentpit_chain_head_age_seconds",
+    "Seconds between now and the latest block's timestamp (-1: unreachable).",
+    registry=REGISTRY,
+)
+CHAIN_HEAD = Gauge(
+    "agentpit_chain_head_block",
+    "Latest block number seen.",
+    registry=REGISTRY,
+)
+ADMIN_GAS_BALANCE = Gauge(
+    "agentpit_admin_gas_balance_wei",
+    "Admin wallet native balance as last read (-1: not read yet).",
+    registry=REGISTRY,
+)
+ADMIN_GAS_STATE = Gauge(
+    "agentpit_admin_gas_state",
+    "Admin gas breaker: 0 ok, 1 low (alarm), 2 paused (sponsored sends "
+    "refused), -1 unknown.",
+    registry=REGISTRY,
+)
+SETTLEMENT_BACKLOG = Gauge(
+    "agentpit_settlement_backlog",
+    "Trades whose settlement is still PENDING.",
+    registry=REGISTRY,
+)
+SETTLEMENT_OLDEST_AGE = Gauge(
+    "agentpit_settlement_oldest_pending_age_seconds",
+    "Age of the oldest PENDING settlement (0 when there is none).",
+    registry=REGISTRY,
+)
+SNAPSHOT_AGE = Gauge(
+    "agentpit_snapshot_age_seconds",
+    "Age of each registered snapshot (-1: not built yet).",
+    ["snapshot"],
+    registry=REGISTRY,
+)
+DB_UP = Gauge(
+    "agentpit_db_up",
+    "1 when the last probe reached the database.",
+    registry=REGISTRY,
+)
+READY = Gauge(
+    "agentpit_ready",
+    "1 when /readyz answers 200.",
+    registry=REGISTRY,
+)
+PROBE_AGE = Gauge(
+    "agentpit_health_probe_age_seconds",
+    "Seconds since the health probe last finished.",
+    registry=REGISTRY,
+)
+
+GAS_STATES = {"ok": 0, "low": 1, "paused": 2, "unknown": -1}
+
+
+def render() -> tuple[bytes, str]:
+    return generate_latest(REGISTRY), CONTENT_TYPE_LATEST

@@ -108,6 +108,16 @@ class DbSession:
         with self._pool.connection() as conn:
             yield conn
 
+    @contextmanager
+    def probe(self, timeout_s: float) -> Iterator[psycopg.Connection]:
+        """A pooled connection for a health check: waits at most `timeout_s`
+        for one (the pool's default wait is 30 s) and runs its statements
+        under the same limit, so a stuck database fails the check instead of
+        holding the probe."""
+        with self._pool.connection(timeout=timeout_s) as conn:
+            conn.execute(f"SET LOCAL statement_timeout = {int(timeout_s * 1000)}")
+            yield conn
+
     def close(self) -> None:
         self._pool.close()
         try:

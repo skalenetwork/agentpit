@@ -31,6 +31,34 @@ RECONNECT_MIN_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 60.0
 BOOK_GRACE = 600
 _STARTED = time.monotonic()
+# When any connection last received an event from Polymarket (monotonic), or
+# None before the first. One clock for the whole feed, not one per book: a
+# quiet market legitimately goes minutes without an event, while ~1000
+# mirrored books together never fall silent unless the feed itself has.
+_last_event: float | None = None
+
+
+def note_event() -> None:
+    global _last_event
+    _last_event = time.monotonic()
+
+
+def age_seconds() -> float | None:
+    """Seconds since the feed last heard from Polymarket; None if never."""
+    last = _last_event
+    return None if last is None else time.monotonic() - last
+
+
+def stalled(threshold: float) -> bool:
+    """Whether the mirror's prices are too old to trade on: the house is up
+    and nothing has arrived for `threshold` seconds (counted from process
+    start when nothing ever has). Off when `threshold` is 0 or no house is
+    installed -- then there is no mirror to be stale, and `quote` matches
+    nothing anyway."""
+    if threshold <= 0 or HOUSE is None:
+        return False
+    last = _last_event if _last_event is not None else _STARTED
+    return time.monotonic() - last > threshold
 
 
 @dataclass(frozen=True)
@@ -230,6 +258,7 @@ class FeedConnection:
                         events = parse_events(raw)
                         if events:
                             last_event = loop.time()
+                            note_event()
                         for ev in events:
                             self.state.handle_event(ev)
                             if ev.get("event_type") == "book":
