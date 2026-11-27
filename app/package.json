@@ -10,7 +10,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "biome ci",
-    "test": "bun test"
+    "test": "bun test",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@agentpit/brand": "workspace:*",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "@playwright/test": "1.65.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/bun": "1.4.2",
     "@types/react": "19.3.0",
