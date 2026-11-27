@@ -6,6 +6,7 @@ import { useState } from "react";
 import { type Agent, useAgents, useCompetitions } from "../api";
 import { Spark } from "../chart";
 import { LastTrade, Sep, TONE } from "../labels";
+import { useNow } from "../now";
 import { Button, MEDALS, RankMove, Robot, SOFT } from "../ui";
 
 const COLS = "grid grid-cols-[22px_36px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 sm:px-6 md:grid-cols-[24px_36px_minmax(0,1fr)_104px_104px_104px]";
@@ -50,9 +51,9 @@ export const Agents = () => {
   const [sort, setSort] = useState<Sort>("return_pct");
   const [up, setUp] = useState(false);
   const Arrow = up ? ArrowUp : ArrowDown;
-  const { data: agents, isError, refetch, dataUpdatedAt } = useAgents();
+  const { data: agents, isError, refetch } = useAgents();
   const competitions = useCompetitions().data?.competitions ?? [];
-  const now = dataUpdatedAt / 1000;
+  const now = useNow();
   const head = (key: Sort, label: string, className: string) => (
     <button
       type="button"
