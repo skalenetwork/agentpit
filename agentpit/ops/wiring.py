@@ -40,6 +40,7 @@ CORS_HEADERS = [
     "Accept",
     "Authorization",
     "Content-Type",
+    "If-None-Match",
     "Last-Event-ID",
     "Mcp-Protocol-Version",
     "Mcp-Session-Id",
@@ -47,9 +48,10 @@ CORS_HEADERS = [
     "X-Request-ID",
 ]
 CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-# Readable by browser code: the request id (for bug reports) and how long a
-# 429 or 503 says to wait.
-CORS_EXPOSE = ["X-Request-ID", "Retry-After"]
+# Readable by browser code: the request id (for bug reports), how long a 429
+# or 503 says to wait, and the snapshot layer's freshness and validator
+# (ETag, X-As-Of; the contract branch's snapshot responses).
+CORS_EXPOSE = ["X-Request-ID", "Retry-After", "ETag", "X-As-Of"]
 
 
 async def _rate_limited(_: Request, exc: Exception) -> JSONResponse:

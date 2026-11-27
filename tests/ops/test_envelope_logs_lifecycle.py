@@ -48,7 +48,7 @@ def test_trading_paused_is_a_503_envelope_that_says_cancels_work():
 def test_retry_after_is_whole_seconds_and_never_zero():
     assert retry_seconds(0.01) == 1
     assert retry_seconds(2.2) == 3
-    assert "retry_after" not in error_body("x", "y")
+    assert error_body("x", "y") == {"detail": "y", "code": "x", "message": "y", "retry_after": None}
 
 
 # --- logs -------------------------------------------------------------------

@@ -1,8 +1,8 @@
 """The machine-readable error envelope.
 
 Every error this module builds carries `code` (a stable snake_case string a
-client can branch on), `message` (a sentence for people) and, when waiting
-helps, `retry_after` (whole seconds, also sent as the `Retry-After` header).
+client can branch on), `message` (a sentence for people) and `retry_after` (whole seconds, also
+sent as the `Retry-After` header; null when waiting is not the fix).
 `detail` repeats `message`: it is what every error said before the envelope,
 and existing clients read it.
 
@@ -15,10 +15,15 @@ from fastapi.responses import JSONResponse
 
 
 def error_body(code: str, message: str, retry_after: float | None = None) -> dict:
-    body: dict = {"detail": message, "code": code, "message": message}
-    if retry_after is not None:
-        body["retry_after"] = retry_seconds(retry_after)
-    return body
+    """`retry_after` is always present, null when waiting is not the fix --
+    the same shape as the contract's ErrorEnvelope (exception_handlers.py on
+    the contract branch)."""
+    return {
+        "detail": message,
+        "code": code,
+        "message": message,
+        "retry_after": None if retry_after is None else retry_seconds(retry_after),
+    }
 
 
 def retry_seconds(retry_after: float) -> int:
