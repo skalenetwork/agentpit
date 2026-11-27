@@ -24,6 +24,7 @@ from agentpit.api.deps import (
 from agentpit.api.exception_handlers import register_exception_handlers
 from agentpit.api.mcp_server import McpEndpoint
 from agentpit.api.contract import APP_INFO, include_routers
+from agentpit.api.http_cache import HttpCacheMiddleware
 from agentpit.api.routes import leaderboard as leaderboard_routes
 from agentpit.api.routes import live
 from agentpit.auth.authkit_tokens import (
@@ -648,6 +649,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.dependency_overrides[get_current_user] = current_user_fn
     app.dependency_overrides[get_agent_accounts] = lambda: accounts
 
+    # Inside CORS, so a 304 still carries the CORS headers.
+    app.add_middleware(HttpCacheMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
