@@ -475,7 +475,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(_: FastAPI):
         # First, so /readyz answers 503 "starting" (not a dead socket) and a
         # SIGTERM during the slow boot below is seen.
-        health_task, restore_signals = wiring.start_background(health_probe)
+        health_task, restore_signals = wiring.start_background(health_probe, settings)
         admin_key = _claim_admin_key(
             settings.database_url, onchain_admin.oracle_address
         )

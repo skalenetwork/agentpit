@@ -204,3 +204,28 @@ def test_the_hook_is_a_no_op_off_the_main_thread(fresh_lifecycle):
     t.join()
     out[0]()  # restore is callable and harmless
     assert not lifecycle.draining()
+
+
+def test_the_shutdown_deadline_names_stuck_threads_and_exits(monkeypatch, caplog):
+    stuck = threading.Event()
+    worker = threading.Thread(target=lambda: stuck.wait(5), name="leaderboard pass")
+    worker.start()
+    exits: list[int] = []
+    monkeypatch.setattr(lifecycle.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(lifecycle.os, "_exit", exits.append)
+    try:
+        with caplog.at_level(logging.ERROR, logger="agentpit.ops.lifecycle"):
+            lifecycle._exit_at_deadline(80)
+    finally:
+        stuck.set()
+        worker.join()
+    assert exits == [1]
+    assert any("abandoning thread leaderboard pass" in r.getMessage() for r in caplog.records)
+
+
+def test_no_deadline_thread_without_the_hook(fresh_lifecycle, monkeypatch):
+    started = []
+    monkeypatch.setattr(lifecycle, "_exit_at_deadline", lambda s: started.append(s))
+    monkeypatch.setattr(lifecycle, "_deadline", None)
+    lifecycle.start_draining("test")
+    assert started == []

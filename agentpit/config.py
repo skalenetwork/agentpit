@@ -400,6 +400,15 @@ class Settings(BaseSettings):
         default=8, ge=0, validation_alias="AGENTPIT_MAX_INFLIGHT_ORDERS_PER_USER"
     )
 
+    # From SIGTERM to a forced exit, in seconds. uvicorn drains requests for
+    # up to 60 s (deploy/Dockerfile.api), then the lifespan cancels the
+    # loops; a thread one of them started may still be running, and this
+    # bounds the wait for it below compose's 90 s stop_grace_period, with a
+    # log line naming it instead of a silent SIGKILL. 0 = no deadline.
+    shutdown_deadline_seconds: float = Field(
+        default=80.0, ge=0, validation_alias="AGENTPIT_SHUTDOWN_DEADLINE_SECONDS"
+    )
+
     # Polymarket feed kill switch: when the mirror has heard nothing from
     # Polymarket for this long, new orders are refused (503 `trading_paused`)
     # and the sweeper fills nothing, because every price would be stale.

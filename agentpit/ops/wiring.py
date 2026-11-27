@@ -96,11 +96,11 @@ def install(
     return probe
 
 
-def start_background(probe: HealthProbe) -> tuple[asyncio.Task, Callable[[], None]]:
+def start_background(probe: HealthProbe, settings: Settings) -> tuple[asyncio.Task, Callable[[], None]]:
     """From the lifespan startup: the drain hook and the probe loop.
     Returns the probe task and the hook's undo."""
     lifecycle.reset()
-    restore = lifecycle.install_drain_hook()
+    restore = lifecycle.install_drain_hook(settings.shutdown_deadline_seconds)
     task = asyncio.create_task(probe.run(), name="health probe")
     return task, restore
 
