@@ -32,6 +32,7 @@ from agentpit.liquidity.feed import MarketRef
 from agentpit.liquidity.replica import BookReplica
 from agentpit.domain.exceptions import (
     AdminGasPausedError,
+    TradingPausedError,
     BusinessRuleError,
     GasBudgetExceededError,
     InsufficientBalanceError,
@@ -49,6 +50,8 @@ from agentpit.polymarket.format import decimal_str_to_size_micro, price_to_decim
 from agentpit.polymarket.resolve import ResolvedOutcome, resolve_by_token_id
 from agentpit.services.leaderboard_service import touch
 from agentpit.services.market_service import market_lock
+from agentpit.ops import metrics
+from agentpit.ops.ratelimit import order_admission
 
 log = logging.getLogger(__name__)
 
@@ -56,8 +59,9 @@ _USDC_DECIMALS = 6
 _USDC_SCALE = Decimal(10**_USDC_DECIMALS)
 _PRICE_ONE = 10**_USDC_DECIMALS  # stored PRICE units that equal $1.00
 _ZERO_ADDR = "0x0000000000000000000000000000000000000000"
-_SETTLE_TIMEOUT_S = 60
 _RECEIPT_CHECK_AFTER_S = 5
+# Trade STATUS -> the order response's `settlement`.
+_SETTLEMENT = {"CONFIRMED": "confirmed", "PENDING": "pending", "FAILED": "failed"}
 
 # The CTFExchange decides crossing on the EXACT order amounts, not our rounded
 # stored PRICE: price = makerAmount*1e18/takerAmount (BUY) or
@@ -134,6 +138,26 @@ class OrderService:
                 existing = TableRead.get_idempotency_order_id(conn, user.api_key, coid)
                 if existing is not None:
                     return self._build_replay_response(conn, existing)
+        # After the replay, so a client retrying an order that already went
+        # through gets its answer even while the feed is down or it is at its cap.
+        if self._feed_stalled():
+            metrics.TRADING_PAUSED.inc()
+            raise TradingPausedError()
+        if user.is_bot:
+            return self._place(user, payload, coid)
+        with order_admission(user.user_id, self._settings):
+            return self._place(user, payload, coid)
+
+    def _feed_stalled(self) -> bool:
+        """The kill switch: the mirror's prices are older than
+        `feed_stale_seconds`, so nothing can be priced honestly."""
+        return self._settings.liquidity_engine_enabled and feed.stalled(
+            self._settings.feed_stale_seconds
+        )
+
+    def _place(
+        self, user: User, payload: PlaceOrderRequest, coid: str | None
+    ) -> OrderResponse:
         resolved = self._resolve_token(payload)
         token_id_int = int(resolved.token_id)
         size_micro = decimal_str_to_size_micro(str(payload.size))
@@ -250,6 +274,11 @@ class OrderService:
 
         with self._db.read() as conn:
             row = self._get_order_row(conn, order_id)
+            settlement = (
+                None if match is None else self._settlement_of(conn, [match.trade_id])
+            )
+        if settlement is not None:
+            metrics.ORDER_SETTLEMENT.labels(settlement).inc()
         making_amount, taking_amount = (
             ("", "")
             if settled is None
@@ -269,10 +298,33 @@ class OrderService:
             takingAmount=taking_amount,
             makingAmount=making_amount,
             tradeIDs=[settled.trade_id] if settled is not None else [],
+            settlement=settlement,
         )
+
+    @staticmethod
+    def _settlement_of(conn, trade_ids: list[str]) -> str | None:
+        """How the fills' settlement stands: `pending` while any is, `failed`
+        when all did, else `confirmed`; None without a fill."""
+        if not trade_ids:
+            return None
+        rows = conn.execute(
+            "SELECT STATUS FROM trades WHERE TRADE_ID = ANY(%s)", (trade_ids,)
+        ).fetchall()
+        statuses = {r["STATUS"] for r in rows}
+        if not statuses:
+            return None
+        if "PENDING" in statuses:
+            return "pending"
+        if statuses == {"FAILED"}:
+            return "failed"
+        return "confirmed"
 
     def sweep(self) -> None:
         if feed.HOUSE is None:
+            return
+        if self._feed_stalled():
+            # Resting orders stay resting: filling them on a book that stopped
+            # updating would fill at prices Polymarket no longer shows.
             return
         now = int(time.time())
         budget = self._settings.daily_sponsored_gas_per_account
@@ -669,6 +721,7 @@ class OrderService:
             takingAmount=taking_amount,
             makingAmount=making_amount,
             tradeIDs=[t["TRADE_ID"] for t in settled],
+            settlement=self._settlement_of(conn, [t["TRADE_ID"] for t in trades]),
         )
 
     @staticmethod
@@ -1067,7 +1120,11 @@ class OrderService:
                 [match.house_amount],
             )
             try:
-                tx = sender.submit(call, essential=True)
+                tx = sender.submit(
+                    call,
+                    essential=True,
+                    slot_timeout=self._settings.order_slot_wait_seconds,
+                )
             except TxUnknown as unknown:
                 tx = unknown.pending
             tx_hash = "0x" + tx.tx_hash.hex()
@@ -1075,7 +1132,10 @@ class OrderService:
                 TableWrite.settle_trades(conn, [match.trade_id], "PENDING", tx_hash)
             if not wait:
                 return "", tx_hash
-            receipt = sender.wait(tx, timeout=_SETTLE_TIMEOUT_S)
+            # Short on purpose (P0-6): past it the fill answers
+            # `settlement: "pending"` and `settle_pending` (the mirror's
+            # settlement check) reads the receipt later.
+            receipt = sender.wait(tx, timeout=self._settings.order_settle_wait_seconds)
         except Exception as exc:
             lost = tx_hash is None or isinstance(exc, TxDropped)
             status = "FAILED" if lost else "PENDING"

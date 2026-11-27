@@ -1,0 +1,200 @@
+"""P0-6 and the feed kill switch on the order path.
+
+* A fill whose receipt is not in within `order_settle_wait_seconds` answers
+  `settlement: "pending"` instead of holding the request, and the settlement
+  check finishes it later.
+* Orders past the account's in-flight cap get 429; a replay of an order that
+  already went through does not count against it.
+* A stale Polymarket feed refuses new orders and stops the sweeper; cancels
+  and replays still work.
+"""
+import threading
+import time
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from agentpit.config import Settings
+from agentpit.datastructures.place_order_request import PlaceOrderRequest
+from agentpit.domain.exceptions import RateLimitedError, TradingPausedError
+from agentpit.liquidity import feed
+from agentpit.onchain.deployment import Deployment
+from agentpit.ops import ratelimit
+from agentpit.services import order_service
+from agentpit.services.order_service import OrderService
+from tests.db_helpers import fresh_test_db
+from tests.fake_skaled import FakeFn, FakeSkaled, make_sender
+from tests.services.test_house_fills import _ask, _place, _world
+
+_ADDR = "0x00000000000000000000000000000000000000a1"
+
+
+def _service(db, chain: FakeSkaled, *, mine: bool = True, **settings) -> OrderService:
+    sender, _, _ = make_sender(chain, mine_on_sleep=mine)
+    deployment = Deployment(
+        chain_id=1, rpc_url="", admin=_ADDR, usd=_ADDR, faucet=_ADDR, ctf=_ADDR,
+        proxy_factory=_ADDR, safe_factory=_ADDR, exchange=_ADDR, signup_grant_raw=0,
+    )
+    onchain = SimpleNamespace(
+        _client=SimpleNamespace(admin_sender=sender, web3=None, deployment=deployment),
+        _contracts=SimpleNamespace(
+            exchange=SimpleNamespace(functions=SimpleNamespace(matchOrders=lambda *_: FakeFn()))
+        ),
+        usd_balance=lambda _address: 10**15,
+        ctf_balance=lambda _address, _token: 10**15,
+        check_sponsored=lambda: None,
+    )
+    return OrderService(db, onchain, Settings(**settings))  # type: ignore[arg-type]
+
+
+def _trade_status(db, order_id: str) -> str:
+    with db.read() as conn:
+        return conn.execute(
+            "SELECT STATUS FROM trades WHERE TAKER_ORDER_ID = %s", (order_id,)
+        ).fetchone()["STATUS"]
+
+
+def test_a_confirmed_fill_says_so(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "20"),))
+    placed = _place(_service(db, FakeSkaled()), agent, "101", "BUY", "0.65", "10")
+    assert placed.success and placed.settlement == "confirmed"
+
+
+def test_a_slow_receipt_answers_pending_and_the_settlement_check_finishes_it(
+    house_book, monkeypatch
+):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "20"),))
+    chain = FakeSkaled()
+    svc = _service(db, chain, mine=False, order_settle_wait_seconds=2)
+
+    placed = _place(svc, agent, "101", "BUY", "0.65", "10")
+
+    # The fill stands, its transaction is out, nothing is mined yet.
+    assert placed.success and placed.status == "matched"
+    assert placed.settlement == "pending"
+    assert len(placed.transactionsHashes) == 1
+    assert _trade_status(db, placed.orderID) == "PENDING"
+
+    chain.mine()
+    monkeypatch.setattr(order_service, "Web3ChainRpc", lambda _web3: chain)
+    svc.settle_pending(int(time.time()) + 60)
+    assert _trade_status(db, placed.orderID) == "CONFIRMED"
+
+
+def test_a_replay_reports_the_settlement_as_it_now_stands(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "20"),))
+    chain = FakeSkaled()
+    svc = _service(db, chain, mine=False, order_settle_wait_seconds=1)
+    request = PlaceOrderRequest(
+        token_id="101", side="BUY", price=Decimal("0.65"), size=Decimal("10"),
+        order_type="FAK", client_order_id="coid-1",
+    )
+    first = svc.place_order(agent, request)
+    assert first.settlement == "pending"
+    with db.write() as conn:
+        conn.execute("UPDATE trades SET STATUS = 'CONFIRMED'")
+    again = svc.place_order(agent, request)
+    assert again.orderID == first.orderID and again.settlement == "confirmed"
+
+
+def test_an_order_with_no_fill_has_no_settlement(house_book):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.9", "20"),))
+    placed = _place(_service(db, FakeSkaled()), agent, "101", "BUY", "0.5", "10", kind="GTC")
+    assert placed.status == "live" and placed.settlement is None
+
+
+def test_the_inflight_cap_applies_to_place_order_and_spares_replays(house_book, monkeypatch):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "20"),))
+    svc = _service(db, FakeSkaled(), max_inflight_orders_per_user=1)
+    request = PlaceOrderRequest(
+        token_id="101", side="BUY", price=Decimal("0.65"), size=Decimal("1"),
+        order_type="FAK", client_order_id="done-before",
+    )
+    done = svc.place_order(agent, request)
+
+    inside, release = threading.Event(), threading.Event()
+    real = svc._place
+
+    def slow_place(*args):
+        inside.set()
+        release.wait(5)
+        return real(*args)
+
+    monkeypatch.setattr(svc, "_place", slow_place)
+    worker = threading.Thread(target=lambda: _place(svc, agent, "101", "BUY", "0.65", "1"))
+    worker.start()
+    try:
+        assert inside.wait(5)
+        with pytest.raises(RateLimitedError) as refused:
+            _place(svc, agent, "101", "BUY", "0.65", "1")
+        assert refused.value.code == "too_many_inflight_orders"
+        # a retry of an order that already went through is answered
+        assert svc.place_order(agent, request).orderID == done.orderID
+    finally:
+        release.set()
+        worker.join(5)
+    assert ratelimit.inflight(agent.user_id) == 0
+
+
+def test_a_stale_feed_pauses_new_orders_but_not_replays_or_cancels(house_book, monkeypatch):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "20"),))
+    svc = _service(db, FakeSkaled(), liquidity_engine_enabled=True, feed_stale_seconds=60)
+    monkeypatch.setattr(feed, "_last_event", time.monotonic())
+    request = PlaceOrderRequest(
+        token_id="101", side="BUY", price=Decimal("0.5"), size=Decimal("1"),
+        order_type="GTC", client_order_id="resting",
+    )
+    resting = svc.place_order(agent, request)
+    assert resting.status == "live"
+
+    monkeypatch.setattr(feed, "_last_event", time.monotonic() - 61)
+    with pytest.raises(TradingPausedError):
+        _place(svc, agent, "101", "BUY", "0.65", "1")
+    assert svc.place_order(agent, request).orderID == resting.orderID
+    cancelled = svc.cancel_orders(agent, [resting.orderID])
+    assert cancelled.canceled == [resting.orderID]
+
+
+def test_the_kill_switch_is_inert_with_the_mirror_off(house_book, monkeypatch):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    house_book("101", asks=(("0.6", "20"),))
+    monkeypatch.setattr(feed, "_last_event", None)
+    svc = _service(db, FakeSkaled(), liquidity_engine_enabled=False, feed_stale_seconds=1)
+    assert _place(svc, agent, "101", "BUY", "0.65", "1").success
+
+
+def test_a_stale_feed_stops_the_sweeper(house_book, monkeypatch):
+    db = fresh_test_db()
+    _, agent = _world(db)
+    book = house_book("101", asks=(("0.9", "20"),))
+    svc = _service(db, FakeSkaled(), liquidity_engine_enabled=True, feed_stale_seconds=60)
+    monkeypatch.setattr(feed, "_last_event", time.monotonic())
+    resting = _place(svc, agent, "101", "BUY", "0.6", "4", kind="GTC")
+    _ask(book, "0.5", "20")
+
+    monkeypatch.setattr(feed, "_last_event", time.monotonic() - 61)
+    svc.sweep()
+    with db.read() as conn:
+        assert conn.execute("SELECT COUNT(*) AS n FROM trades").fetchone()["n"] == 0
+
+    monkeypatch.setattr(feed, "_last_event", time.monotonic())
+    svc.sweep()
+    with db.read() as conn:
+        status = conn.execute(
+            "SELECT STATUS FROM orders WHERE ORDER_ID = %s", (resting.orderID,)
+        ).fetchone()["STATUS"]
+    assert status == "matched"
