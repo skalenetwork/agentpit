@@ -45,6 +45,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -129,6 +130,11 @@ class HealthProbe:
         self._finished_at: float | None = None
         self._lock = threading.Lock()
         self._running = threading.Lock()
+        # One worker per check, so a check stuck in I/O (web3 retries a slow
+        # RPC for minutes) holds only its own worker. A check whose previous
+        # run has not returned is reported, not started again.
+        self._pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="health")
+        self._pending: dict[str, Future] = {}
 
     # --- probing (background) ---------------------------------------
 
@@ -150,15 +156,30 @@ class HealthProbe:
             log.exception("health probe failed")
 
     def refresh(self) -> None:
+        """Run every check in parallel, each bounded by the step timeout, so
+        a refresh always finishes: one slow dependency degrades its own
+        check and never makes the whole probe look hung."""
+        steps = {
+            "database": self._check_db,
+            "chain": self._check_chain,
+            "feed": self._check_feed,
+            "admin_gas": self._check_gas,
+            "settlement": self._check_settlement,
+            "snapshots": self._check_snapshots,
+        }
         with self._running:
-            checks = {
-                "database": self._step(self._check_db),
-                "chain": self._step(self._check_chain),
-                "feed": self._step(self._check_feed),
-                "admin_gas": self._step(self._check_gas),
-                "settlement": self._step(self._check_settlement),
-                "snapshots": self._step(self._check_snapshots),
-            }
+            for name, fn in steps.items():
+                running = self._pending.get(name)
+                if running is None or running.done():
+                    self._pending[name] = self._pool.submit(self._step, fn)
+            deadline = time.monotonic() + _STEP_TIMEOUT_SECONDS + 1
+            checks: dict[str, Check] = {}
+            for name, future in self._pending.items():
+                try:
+                    checks[name] = future.result(timeout=max(0.0, deadline - time.monotonic()))
+                except TimeoutError:
+                    log.warning("health check %s did not answer in time", name)
+                    checks[name] = Check(FAIL, {"error": "timeout"})
             with self._lock:
                 self._checks = checks
                 self._finished_at = self._clock()

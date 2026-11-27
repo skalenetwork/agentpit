@@ -60,8 +60,6 @@ _USDC_SCALE = Decimal(10**_USDC_DECIMALS)
 _PRICE_ONE = 10**_USDC_DECIMALS  # stored PRICE units that equal $1.00
 _ZERO_ADDR = "0x0000000000000000000000000000000000000000"
 _RECEIPT_CHECK_AFTER_S = 5
-# Trade STATUS -> the order response's `settlement`.
-_SETTLEMENT = {"CONFIRMED": "confirmed", "PENDING": "pending", "FAILED": "failed"}
 
 # The CTFExchange decides crossing on the EXACT order amounts, not our rounded
 # stored PRICE: price = makerAmount*1e18/takerAmount (BUY) or
@@ -1120,10 +1118,12 @@ class OrderService:
                 [match.house_amount],
             )
             try:
+                # The shorter slot wait is for the request path only: the
+                # sweeper runs in the background and keeps the sender's own.
                 tx = sender.submit(
                     call,
                     essential=True,
-                    slot_timeout=self._settings.order_slot_wait_seconds,
+                    slot_timeout=self._settings.order_slot_wait_seconds if wait else None,
                 )
             except TxUnknown as unknown:
                 tx = unknown.pending

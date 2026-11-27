@@ -237,3 +237,24 @@ def test_the_snapshot_layer_report_is_read_when_present(ready_process, monkeypat
     assert items["leaderboard"] == {"status": "ok", "age_seconds": 3.1, "max_age_seconds": 5.0}
     assert items["races"]["status"] == "degraded"
     assert items["stats"] == {"status": "degraded", "age_seconds": 400.0, "max_age_seconds": 30.0, "last_error": "boom"}
+
+
+def test_a_hanging_chain_rpc_degrades_its_check_and_never_stalls_the_probe(ready_process, monkeypatch):
+    import threading as _t
+
+    release = _t.Event()
+    admin = _admin(head_ts=1_000_000.0)
+    admin._client.web3.eth.get_block = lambda _tag: release.wait(10) and {}
+    monkeypatch.setattr(health, "_STEP_TIMEOUT_SECONDS", 0.2)
+    probe = _probe(admin=admin)
+    try:
+        started = time.monotonic()
+        probe.refresh()
+        probe.refresh()  # the stuck call is not started a second time
+        assert time.monotonic() - started < 3
+        ready, body = probe.report()
+        assert ready, body
+        assert body["checks"]["chain"] == {"status": "fail", "error": "timeout"}
+        assert body["checks"]["database"]["status"] == "ok"
+    finally:
+        release.set()
