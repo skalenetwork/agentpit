@@ -219,6 +219,28 @@ describe("renewing", () => {
     expect(w.tokens()).toEqual([w.access, "r1"]);
   });
 
+  test("a /auth/refresh that never answers times out and is retried, then reported as `session` with the session kept", async () => {
+    const w = signedInWorld();
+    w.reply("/me", json(401));
+    w.reply(
+      "/auth/refresh",
+      (init) =>
+        new Promise<Response>((_, reject) => {
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+        }),
+    );
+    const error = (await caught(w.tab().request<unknown>("/me"))) as ApiError;
+    expect([error.kind, ended(error)]).toEqual(["session", false]);
+    expect(w.refreshes()).toHaveLength(RETRIES);
+    expect(w.tokens()).toEqual([w.access, "r1"]);
+  });
+
+  test("a failure that is not about the network stays what it is", async () => {
+    const w = signedInWorld();
+    w.reply("/me", new RangeError("bug"));
+    expect(await caught(w.tab().request<unknown>("/me"))).toBeInstanceOf(RangeError);
+  });
+
   test("a 5xx from /auth/refresh is retried and a later success carries on", async () => {
     const w = signedInWorld();
     const fresh = jwt("u1", LATER, "a2");

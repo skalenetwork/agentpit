@@ -95,6 +95,18 @@ export interface Options {
   readonly signal?: AbortSignal;
 }
 
+/** Aborts when either does. `AbortSignal.any` is missing before Firefox 124 and Safari 17.4. */
+const either = (a: AbortSignal, b: AbortSignal) => {
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([a, b]);
+  const both = new AbortController();
+  const stop = (source: AbortSignal) => () => both.abort(source.reason);
+  for (const source of [a, b]) {
+    if (source.aborted) both.abort(source.reason);
+    else source.addEventListener("abort", stop(source), { once: true });
+  }
+  return both.signal;
+};
+
 export const createSession = (env: Env) => {
   const changes = new EventTarget();
   const get = (key: string) => env.storage().getItem(key);
@@ -140,20 +152,23 @@ export const createSession = (env: Env) => {
     return !skewed && typeof exp === "number" && exp - SKEW <= env.now() / 1000;
   };
 
-  const send = async (path: string, method: string, body: unknown, token: string | null, signal: AbortSignal | undefined) => {
-    const timer = method === "GET" ? AbortSignal.timeout(env.timeout) : undefined;
-    const signals = [signal, timer].filter((candidate): candidate is AbortSignal => candidate !== undefined);
+  /** `deadline`: fail as `timeout` after `env.timeout`. Only for calls that are safe to repeat. */
+  const send = async (path: string, method: string, body: unknown, token: string | null, signal: AbortSignal | undefined, deadline = method === "GET") => {
+    const timer = deadline ? AbortSignal.timeout(env.timeout) : undefined;
+    const combined = signal && timer ? either(signal, timer) : (signal ?? timer);
     try {
       return await env.fetch(`${env.base}${path}`, {
         method,
         headers: { Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }), ...(token && { Authorization: `Bearer ${token}` }) },
         ...(body !== undefined && { body: JSON.stringify(body) }),
-        ...(signals.length && { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) }),
+        ...(combined && { signal: combined }),
       });
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timer?.aborted) throw new ApiError(0, null, "timeout");
-      throw new ApiError(0, null, "network");
+      // fetch reports "no answer" as a TypeError in every browser; anything else is a bug and stays one.
+      if (error instanceof TypeError) throw new ApiError(0, null, "network");
+      throw error;
     }
   };
 
@@ -189,7 +204,8 @@ export const createSession = (env: Env) => {
     }
     for (let attempt = 0; ; attempt++) {
       try {
-        const session = await open<Session>("/auth/refresh", "POST", { refresh_token: refresh });
+        // Safe to give up on and repeat: a refresh that never answers must not hold every tab's lock forever.
+        const session = await parse<Session>(await send("/auth/refresh", "POST", { refresh_token: refresh }, null, undefined, true));
         const now = get(REFRESH);
         if (now !== refresh) {
           // Signed out, or renewed by a tab that had no lock, while this one was asking.
@@ -246,7 +262,22 @@ export const createSession = (env: Env) => {
   return { subscribe, signedIn, start, end, open, request, renew, onStorage, identity };
 };
 
-const webLock = <T>(name: string, task: () => Promise<T>): Promise<T> => (typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request(name, task) : task());
+/** How long a tab waits for another tab's refresh before refreshing on its own (safe: a tab adopts a token rotated under it). */
+const LOCK_WAIT = 20_000;
+
+const webLock = async <T>(name: string, task: () => Promise<T>): Promise<T> => {
+  if (typeof navigator === "undefined" || !navigator.locks) return task();
+  let started = false;
+  try {
+    return await navigator.locks.request(name, { signal: AbortSignal.timeout(LOCK_WAIT) }, () => {
+      started = true;
+      return task();
+    });
+  } catch (error) {
+    if (started) throw error;
+    return task();
+  }
+};
 
 /** Where tokens live when the browser offers no `localStorage` (tests, some locked-down browsers): this tab only. */
 export const memoryStore = (): Store => {
