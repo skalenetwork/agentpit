@@ -51,6 +51,7 @@ def _private_direct(request: Request) -> bool:
     try:
         addr = ipaddress.ip_address(host)
     except ValueError:
+        # Not an address: only Starlette's TestClient sends a bare name.
         return host == "testclient"
     return addr.is_private or addr.is_loopback
 
