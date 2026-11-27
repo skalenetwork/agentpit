@@ -1,12 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * End-to-end smoke against the mock API (`e2e/mock-api.ts`). Run inside the
- * Playwright image that matches the pinned version, from the repo root:
+ * End-to-end smoke against the mock API (`e2e/mock-api.ts`). From any OS:
  *
- *   docker run --rm -v "$PWD":/w -w /w/app mcr.microsoft.com/playwright:v1.65.0-noble npx playwright test
+ *   bun run e2e        (sh e2e/run.sh: Linux container with the matching browsers)
  *
- * (`bun install` first so node_modules exists.)
+ * In CI it runs in the Playwright image directly (`console-e2e` in ci.yml).
  */
 const API = 8100;
 const APP = 5180;

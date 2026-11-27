@@ -122,3 +122,29 @@ test("an API that never answers times out, says so, and recovers without a reloa
   await mock(request, { mode: "ok" });
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible({ timeout: 40_000 });
 });
+
+test("a route chunk gone after a deploy reloads the page once into the new build", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+  let refused = 0;
+  // The first ask for the agent page's chunk gets the 404 Caddy now answers for a missing asset.
+  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => (refused++ === 0 ? route.fulfill({ status: 404, headers: { "Cache-Control": "no-store" }, body: "" }) : route.continue()));
+  const reloaded = page.waitForEvent("load");
+  await page.getByRole("link", { name: /ivenster/ }).click();
+  await reloaded;
+  await expect(page.getByText("Will FC Twente win on 2026-10-22?")).toBeVisible();
+});
+
+test("a route chunk that stays gone after that reload offers a reload instead of looping", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/");
+  await page.getByRole("link", { name: /ivenster/ }).click();
+  await expect(page.getByRole("alert")).toContainText("AgentPit was updated", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  const loads: number[] = [];
+  page.on("load", () => loads.push(Date.now()));
+  await page.waitForTimeout(3000);
+  expect(loads).toEqual([]);
+});

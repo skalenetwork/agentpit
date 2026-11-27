@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome ci",
     "test": "bun test",
-    "e2e": "playwright test"
+    "e2e": "sh e2e/run.sh"
   },
   "dependencies": {
     "@agentpit/brand": "workspace:*",
