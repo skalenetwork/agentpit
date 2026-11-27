@@ -19,10 +19,30 @@
 app.agentpit.dev {
 	encode gzip
 
+	root * /srv
+
 	# Vite puts a content hash in every file name under /assets, so a name never
-	# comes back with different bytes and a year is safe.
-	@assets path /assets/*
+	# comes back with different bytes and a year is safe -- for a file that
+	# exists. The `file` matcher keeps the header off anything else.
+	@assets {
+		path /assets/*
+		file
+	}
 	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# A missing asset is a 404, never the SPA fallback. The console loads route
+	# chunks lazily, so a tab opened before a deploy asks for chunks the new
+	# image no longer has. Answered with index.html (200, text/html) and the
+	# year-long header above, that broken answer would be cached for a year;
+	# answered 404 with no-store, the console reloads once into the new build.
+	@missing_asset {
+		path /assets/*
+		not file
+	}
+	handle @missing_asset {
+		header Cache-Control "no-store"
+		respond 404
+	}
 
 	# Everything else is index.html -- directly or through the SPA fallback --
 	# and index.html names the current bundle. With no Cache-Control a browser
@@ -33,7 +53,6 @@ app.agentpit.dev {
 	header @app Cache-Control "no-cache"
 
 	handle {
-		root * /srv
 		try_files {path} /index.html
 		file_server
 	}

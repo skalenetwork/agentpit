@@ -8,6 +8,7 @@ import { ErrorBoundary, Loading, RouteError } from "./fallback";
 import { retry, retryDelay } from "./freshness";
 import { Agents } from "./pages/agents";
 import { SignIn } from "./pages/sign-in";
+import { reloadOnce } from "./reload";
 import { end, ended, signedIn, subscribe } from "./session";
 import { Shell } from "./shell";
 import "./styles.css";
@@ -99,6 +100,11 @@ declare module "@tanstack/react-router" {
     router: typeof router;
   }
 }
+
+// A stylesheet or chunk preload from before a deploy failed: reload into the new build once; if that already happened, let the error reach the route's error state.
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadOnce()) event.preventDefault();
+});
 
 // Someone signed in, signed out, or a different person signed in (here or in another tab).
 subscribe(() => {

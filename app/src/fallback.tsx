@@ -1,7 +1,8 @@
 import { QueryErrorResetBoundary, useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
-import { Component, type ReactNode } from "react";
-import { describe } from "./errors";
+import { Component, type ReactNode, useEffect, useState } from "react";
+import { describe, stale } from "./errors";
+import { reloading, reloadOnce } from "./reload";
 
 /*
  * Loading, failure and crash states with no styling of their own: the design
@@ -17,6 +18,12 @@ export const Loading = ({ label = "Loading" }: { label?: string }) => (
 
 export const Failure = ({ error, onRetry }: { error: unknown; onRetry?: () => void }) => {
   const { text, action } = describe(error);
+  // A chunk from before a deploy is gone: reload into the new build once, and only offer the button if that already happened.
+  const [updating, setUpdating] = useState(() => stale(error) && reloading());
+  useEffect(() => {
+    if (stale(error)) setUpdating(reloadOnce());
+  }, [error]);
+  if (updating) return <Loading label="Updating AgentPit" />;
   return (
     <div data-state="error" role="alert">
       <p>{text}</p>
