@@ -30,11 +30,18 @@ export const Failure = ({ error, onRetry }: { error: unknown; onRetry?: () => vo
 interface Pendingish {
   readonly isError: boolean;
   readonly error: unknown;
+  readonly failureCount: number;
+  readonly failureReason: unknown;
   readonly refetch: () => unknown;
 }
 
-/** What a screen shows while its main data is not there yet: loading, or why not with a way to retry. Never nothing. */
-export const Pending = ({ query, label }: { query: Pendingish; label?: string }) => (query.isError ? <Failure error={query.error} onRetry={() => void query.refetch()} /> : <Loading label={label} />);
+/**
+ * What a screen shows while its main data is not there yet: loading; or, as
+ * soon as an attempt fails (even while it is still being retried), why, with a
+ * way to try now. Never nothing.
+ */
+export const Pending = ({ query, label }: { query: Pendingish; label?: string }) =>
+  query.isError || query.failureCount > 0 ? <Failure error={query.isError ? query.error : query.failureReason} onRetry={() => void query.refetch()} /> : <Loading label={label} />;
 
 /** For a route that failed to load or render: retrying resets failed queries and runs the route again. */
 export const RouteError = ({ error, reset }: ErrorComponentProps) => {
