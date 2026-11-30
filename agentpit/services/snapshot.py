@@ -28,6 +28,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable
 from concurrent.futures import Executor, ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
@@ -81,6 +82,10 @@ class Built(Generic[T]):
     version: int
     _renders: dict[Any, Rendered] = field(default_factory=lambda: dict[Any, Rendered]())
     _render_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @property
+    def renders(self) -> dict[Any, Rendered]:
+        return self._renders
 
     def render(self, key: Any, make: Callable[[T], Rendered]) -> Rendered:
         """The body for `key`, made from this build once and reused by every
@@ -144,6 +149,20 @@ class Snapshot(Generic[T]):
             # A max age of 0 means "always fresh" inline; served stale it
             # would start a rebuild on every read.
             max_age = max(max_age, MIN_STALE_AGE_S)
+        built = self._get(build, now, max_age)
+        if (reads := _reads.get()) is not None:
+            reads.append(Read(self, built.version, max_age, built.renders))
+        return built
+
+    def fresh(self, version: int, max_age: float | None, now: float | None = None) -> bool:
+        """Whether build `version` is still the current one and not yet due,
+        at the max age it was read with: a read now would return it unchanged."""
+        cur = self._current
+        return cur is not None and cur.version == version and not self._due(
+            cur, time.time() if now is None else now, max_age
+        )
+
+    def _get(self, build: Callable[[], T], now: float, max_age: float | None) -> Built[T]:
         cur = self._current
         if cur is not None and not self._due(cur, now, max_age):
             timing.record_snapshot("hit")
@@ -343,6 +362,42 @@ class SnapshotMap(Generic[T]):
         with self._lock:
             self._entries.clear()
             self._serve_stale = False
+
+
+@dataclass(frozen=True)
+class Read:
+    """One snapshot read during a request: which build was served and the
+    max age it was read with (see `track_reads`). Holds the build's version,
+    not the build, so keeping a Read keeps no old build alive."""
+
+    snapshot: "Snapshot[Any]"
+    version: int
+    max_age: float | None
+    renders: "dict[Any, Rendered]"
+
+    def fresh(self, now: float | None = None) -> bool:
+        return self.snapshot.fresh(self.version, self.max_age, now)
+
+    def keeps(self, rendered: Rendered) -> bool:
+        """Whether the build keeps this exact body (one of its renders)."""
+        return any(r is rendered for r in self.renders.values())
+
+
+_reads: ContextVar["list[Read] | None"] = ContextVar("agentpit_snapshot_reads", default=None)
+
+
+def track_reads() -> "list[Read]":
+    """Record every snapshot read from here to the end of the current
+    context (one request) in the returned list. Worker threads the request
+    runs on share the list, since they run in a copy of its context."""
+    reads: list[Read] = []
+    _reads.set(reads)
+    return reads
+
+
+def reads() -> "list[Read] | None":
+    """The snapshot reads of the current request, None outside `track_reads`."""
+    return _reads.get()
 
 
 _REGISTRY: dict[str, Snapshot[Any]] = {}

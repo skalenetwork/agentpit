@@ -24,6 +24,7 @@ from agentpit.api.exception_handlers import register_exception_handlers
 from agentpit.api.mcp_server import McpEndpoint
 from agentpit.api.contract import APP_INFO, include_routers
 from agentpit.api.http_cache import HttpCacheMiddleware
+from agentpit.api.snapshot_fastpath import SnapshotFastPathMiddleware
 from agentpit.api.routes import leaderboard as leaderboard_routes
 from agentpit.api.routes import live
 from agentpit.auth.authkit_tokens import (
@@ -664,6 +665,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Innermost (added first): every middleware wiring.install adds wraps
     # it, so a 304 still carries CORS headers, a request id and metrics.
     app.add_middleware(HttpCacheMiddleware)
+    # Inside everything wiring.install adds, like the cache layer: a repeated
+    # snapshot GET is answered here without a worker thread.
+    app.add_middleware(SnapshotFastPathMiddleware)
     register_exception_handlers(app)
     # Middleware (request ids, metrics, CORS, rate limits), the 429/503
     # handlers and /healthz, /readyz, /metrics: agentpit/ops/wiring.py.
