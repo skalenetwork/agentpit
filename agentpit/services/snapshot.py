@@ -25,7 +25,9 @@ import hashlib
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections import OrderedDict
+from collections.abc import Callable, Hashable
+from concurrent.futures import Executor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
@@ -102,11 +104,16 @@ class Snapshot(Generic[T]):
         deadline: Callable[[T], float | None] | None = None,
         daily: bool = False,
         always_serve_stale: bool = False,
+        register: bool = True,
+        executor: Executor | None = None,
     ) -> None:
         """`max_age` seconds after a build it is due for a rebuild, or sooner
         at `deadline(value)` (a wall-clock time the value itself says it turns
         wrong at), or at the next UTC midnight when `daily`.
-        `always_serve_stale` starts (and resets) it in serve-stale mode."""
+        `always_serve_stale` starts (and resets) it in serve-stale mode.
+        `register=False` keeps it out of `snapshot_health` (one of many in a
+        `SnapshotMap`); `executor` runs its background rebuilds instead of a
+        thread of their own, which bounds how many run at once."""
         self.name = name
         self.max_age = max_age
         self._deadline = deadline
@@ -119,7 +126,9 @@ class Snapshot(Generic[T]):
         self.last_error: str | None = None
         self.last_error_at: float | None = None
         self.builds = 0
-        _REGISTRY[name] = self
+        self._executor = executor
+        if register:
+            _REGISTRY[name] = self
 
     # -- reads -------------------------------------------------------------
 
@@ -170,7 +179,10 @@ class Snapshot(Generic[T]):
                 self._lock.release()
 
         try:
-            threading.Thread(target=run, name=f"{self.name}-refresh", daemon=True).start()
+            if self._executor is not None:
+                self._executor.submit(run)
+            else:
+                threading.Thread(target=run, name=f"{self.name}-refresh", daemon=True).start()
         except BaseException:
             self._lock.release()
             raise
@@ -267,7 +279,74 @@ class Snapshot(Generic[T]):
         }
 
 
+class SnapshotMap(Generic[T]):
+    """One snapshot per key (an agent's address), at most `capacity` of them:
+    adding one past that forgets the least recently read. Each behaves like a
+    `Snapshot` and the map switches them to serve-stale together. Background
+    rebuilds share `workers` threads, so a crawl over many keys queues its
+    rebuilds instead of taking a database connection each.
+
+    Only keys a caller has checked exist should be read: the map stores
+    whatever it is asked for, and a key whose first build fails is never
+    stored. Not in `snapshot_health`: an entry nobody reads again is not
+    the refresher falling behind."""
+
+    def __init__(self, name: str, max_age: float, *, capacity: int, workers: int = 2) -> None:
+        self.name = name
+        self.max_age = max_age
+        self.capacity = capacity
+        self._entries: OrderedDict[Hashable, Snapshot[T]] = OrderedDict()
+        self._lock = threading.Lock()
+        self._serve_stale = False
+        self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=f"{name}-refresh")
+        _MAPS[name] = self
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def entry(self, key: Hashable) -> Snapshot[T]:
+        with self._lock:
+            snap = self._entries.get(key)
+            if snap is None:
+                snap = Snapshot[T](
+                    f"{self.name}:{key}",
+                    self.max_age,
+                    register=False,
+                    always_serve_stale=self._serve_stale,
+                    executor=self._executor,
+                )
+                self._entries[key] = snap
+                while len(self._entries) > self.capacity:
+                    self._entries.popitem(last=False)
+            else:
+                self._entries.move_to_end(key)
+            return snap
+
+    def get(self, key: Hashable, build: Callable[[], T], *, max_age: float | None = None) -> Built[T]:
+        snap = self.entry(key)
+        try:
+            return snap.get(build, max_age=max_age)
+        except Exception:
+            # Nothing to serve and the build failed: do not keep the key.
+            with self._lock:
+                if snap.current is None and self._entries.get(key) is snap:
+                    del self._entries[key]
+            raise
+
+    def serve_stale(self, on: bool = True) -> None:
+        with self._lock:
+            self._serve_stale = on
+            for snap in self._entries.values():
+                snap.serve_stale(on)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._entries.clear()
+            self._serve_stale = False
+
+
 _REGISTRY: dict[str, Snapshot[Any]] = {}
+_MAPS: dict[str, SnapshotMap[Any]] = {}
 
 
 def snapshot_health(now: float | None = None) -> dict[str, dict[str, Any]]:
@@ -280,3 +359,5 @@ def snapshot_health(now: float | None = None) -> dict[str, dict[str, Any]]:
 def reset_all() -> None:
     for snap in _REGISTRY.values():
         snap.reset()
+    for keyed in _MAPS.values():
+        keyed.reset()

@@ -193,6 +193,22 @@ def tops(tokens: list[str]) -> dict[str, tuple[int | None, int | None]]:
     return out
 
 
+class _TwoSided:
+    """`token in TWO_SIDED`: the same answer as `token in sided()` for a
+    market's YES token, from that one book instead of a copy of every book.
+    `sided()` snapshots and sorts each mirrored book, which a request
+    needing a handful of them paid for in full."""
+
+    def __contains__(self, token: object) -> bool:
+        if not isinstance(token, str):
+            return False
+        snap = book(token)
+        return snap is not None and bool(snap.bids) and bool(snap.asks)
+
+
+TWO_SIDED = _TwoSided()
+
+
 def sided() -> list[str]:
     house = HOUSE
     if house is None:

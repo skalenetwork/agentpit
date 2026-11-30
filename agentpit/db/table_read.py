@@ -1,6 +1,6 @@
 import json
 import time
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from datetime import date
 from typing import NamedTuple
 
@@ -1506,7 +1506,7 @@ class TableRead:
 
     @staticmethod
     def market_contexts(
-        db: psycopg.Connection, condition_ids: "list[str]", sided: "list[str]"
+        db: psycopg.Connection, condition_ids: "list[str]", sided: "Container[str]"
     ) -> "dict[str, MarketContext]":
         """The event title only when the event groups several markets and reads
         differently; the winner is the only paid outcome's label."""
@@ -1519,7 +1519,7 @@ class TableRead:
             (condition_ids,),
         ).fetchall()
         kickoffs = TableRead.kickoffs_by_condition_id(db, condition_ids)
-        open_books = set(sided)
+        open_books = set(sided) if isinstance(sided, list) else sided
         return {
             str(r["CONDITION_ID"]): MarketContext(
                 eventTitle=r["EVENT_TITLE"], endDate=r["END_DATE"], resolvedAt=r["RESOLVED_AT"], winner=r["WINNER"],

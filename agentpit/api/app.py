@@ -58,6 +58,7 @@ from agentpit.polymarket.polymarket_sync import (
 from agentpit.services.account_service import AccountService
 from agentpit.services.agent_accounts import AgentAccounts
 from agentpit.services.agent_desk import AgentDesk
+from agentpit.services.agent_profile import PROFILES
 from agentpit.services.auth_service import AuthService
 from agentpit.services.competition_service import FOLDER, CompetitionService
 from agentpit.services.event_service import EventService
@@ -300,7 +301,7 @@ def _start_snapshot_refresh(
         ("races", races.refresh_races),
         ("markets board", markets.refresh),
     ]
-    for snapshot in (BOARD, RACES, leaderboard_routes.STATS, MARKETS_BOARD):
+    for snapshot in (BOARD, RACES, leaderboard_routes.STATS, MARKETS_BOARD, PROFILES):
         snapshot.serve_stale()
     return asyncio.create_task(supervise("snapshots", lambda: _snapshot_loop(jobs)))
 
@@ -640,7 +641,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except asyncio.CancelledError:
                     pass
             feed.HOUSE = None
-            for snapshot in (BOARD, RACES, leaderboard_routes.STATS):
+            for snapshot in (BOARD, RACES, leaderboard_routes.STATS, PROFILES):
                 snapshot.serve_stale(False)
             admin_key.close()
             restore_signals()
