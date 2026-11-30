@@ -99,6 +99,16 @@ test("two tabs with an expired token renew it once between them", async ({ conte
   expect((await counters(request)).refreshes).toBe(1);
 });
 
+test("the agents show without waiting for the account", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.route(`${MOCK}/me`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible({ timeout: 5000 });
+});
+
 test("a return visit shows the last agents at once, marked as refreshing until the API answers", async ({ page, request }) => {
   await signIn(page, request);
   await page.goto("/");

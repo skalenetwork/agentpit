@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Navigate, Outlet, RouterProvider, redirect } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -15,7 +15,15 @@ import { Shell } from "./shell";
 import "./styles.css";
 
 // Kept as long as the saved copy is, or restored entries would be dropped minutes after a reload.
-const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay, gcTime: MAX_AGE } } });
+const client = new QueryClient({
+  defaultOptions: { queries: { retry, retryDelay, gcTime: MAX_AGE } },
+  queryCache: new QueryCache({
+    // A refusal that left the tokens in place (a replayed call refused while another tab renewed): the session is over all the same.
+    onError: (error) => {
+      if (ended(error) && signedIn()) end();
+    },
+  }),
+});
 
 const persistence = createPersistence({ storage: () => localStorage, build: import.meta.env.VITE_BUILD_ID ?? "dev", identity });
 addEventListener("pagehide", persistence.flush);
@@ -33,22 +41,15 @@ const console = createRoute({
   id: "console",
   component: Shell,
   /**
-   * Holds a session, not just a token: the person is looked up (once, then
-   * from cache) before any console page renders. A refused session is cleared
-   * and goes to sign-in; an API that does not answer lets the page render and
-   * recover on its own, since the session may well be fine.
+   * Needs a session, checked without the network so a page renders at once.
+   * The person and the agents are fetched alongside; a session the server
+   * refuses is cleared wherever that shows up (the query cache's `onError`
+   * below and `session.ts`), which sends the person to sign-in.
    */
-  beforeLoad: async ({ location, context }) => {
+  beforeLoad: ({ location, context }) => {
     if (!signedIn()) throw toSignIn(location.href);
     void context.queries.prefetchQuery(queries.agents());
-    try {
-      await context.queries.ensureQueryData({ ...queries.me(), retry: false });
-    } catch (error) {
-      if (ended(error) || !signedIn()) {
-        if (signedIn()) end();
-        throw toSignIn(location.href);
-      }
-    }
+    void context.queries.prefetchQuery({ ...queries.me(), retry: false });
   },
 });
 
