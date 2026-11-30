@@ -57,8 +57,9 @@ Each file is `{"request", "status", "headers", "body"}`. Four states per endpoin
 
 ## Freshness
 
-`/leaderboard`, `/stats`, `/competitions`, `/competitions/{slug}`, `/markets/board` and `/pages/*` are served from
-snapshots the API rebuilds in the background. Each answer says when its data was built:
+`/leaderboard`, `/stats`, `/competitions`, `/competitions/{slug}`, `/markets/board`, `/pages/*` and
+`/agents/{address}` are served from snapshots the API rebuilds in the background. Each answer says when its data was
+built:
 
 - `X-As-Of` header (unix seconds) on every answer, including `304`;
 - `asOf` in the body of `/leaderboard`, `/stats`, `/competitions` and `/markets/board`;
@@ -69,13 +70,19 @@ snapshots the API rebuilds in the background. Each answer says when its data was
   so the console never shows a race from before its own entry;
 - `CDN-Cache-Control: public, max-age=<refresh interval>, stale-while-revalidate=<n>` for the edge.
 
-Other public reads (`/events`, `/markets`, `/tags`, `/agents/{address}`, `/owners/{name}`) carry a weak ETag of their
+Other public reads (`/events`, `/markets`, `/tags`, `/owners/{name}`) carry a weak ETag of their
 body, `Cache-Control: public, no-cache` and `CDN-Cache-Control: public, max-age=5, stale-while-revalidate=60` (`/tags`
 30 / 300); reads that depend on the caller (`/me…`, `/data/…`, `/balance-allowance`) are `private, no-store`.
 
-A normal answer is at most a few seconds old (leaderboard 5 s, races 15 s or the next phase turn, stats 30 s, markets
-board 30 s). Treat one older than three intervals as stale: the refresher is behind or failing, and the data is the
+A normal answer is at most a few seconds old (leaderboard and agent pages 5 s, races 15 s or the next phase turn,
+stats 30 s, markets board 30 s). Treat one older than three intervals as stale: the refresher is behind or failing, and the data is the
 last good build.
+
+## Timing
+
+Every answer carries `Server-Timing` (readable cross-origin): `app` is the whole request up to its first byte, `pool`
+and `db` the database connection wait and hold time, and `snap;desc=hit|stale|wait|build` how a snapshot read was
+served. Only these labels and durations in milliseconds; never a path, query or user. For debugging, not for logic.
 
 ## Errors
 

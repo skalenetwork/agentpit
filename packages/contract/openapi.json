@@ -5633,7 +5633,7 @@
     },
     "/agents/{address}": {
       "get": {
-        "description": "One agent's whole page in one read: the board and the latest\nvaluation's holdings and bets. Any letter case; an agent not on the board\nis a 404 (the error envelope, `code` not_found).",
+        "description": "One agent's whole page in one read: the board and the latest\nvaluation's holdings and bets. Any letter case; an agent not on the board\nis a 404 (the error envelope, `code` not_found).\n\nServed from a per-agent snapshot rebuilt as often as the board, with a\nweak ETag (304 on a match) and `X-As-Of`, the unix second it was built.",
         "operationId": "get_agent_agents__address__get",
         "parameters": [
           {
