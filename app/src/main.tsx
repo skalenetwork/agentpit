@@ -2,16 +2,17 @@ import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-qu
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Navigate, Outlet, RouterProvider, redirect } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { queries } from "./api";
+import { type Agent, KEYS, queries } from "./api";
 import { safeRedirect } from "./auth";
 import { ErrorBoundary, Loading, RouteError } from "./fallback";
 import { retry, retryDelay } from "./freshness";
 import { Agents } from "./pages/agents";
 import { SignIn } from "./pages/sign-in";
 import { createPersistence, MAX_AGE } from "./persist";
-import { reloadOnce } from "./reload";
+import { quiet, reloadOnce } from "./reload";
 import { end, ended, identity, signedIn, subscribe } from "./session";
 import { Shell } from "./shell";
+import { createWarmer } from "./warm";
 import "./styles.css";
 
 // Kept as long as the saved copy is, or restored entries would be dropped minutes after a reload.
@@ -108,8 +109,15 @@ declare module "@tanstack/react-router" {
 }
 
 // A stylesheet or chunk preload from before a deploy failed: reload into the new build once; if that already happened, let the error reach the route's error state.
+// A chunk loaded ahead of need (`warm.ts`) fails quietly instead: the click that needs it handles that.
 window.addEventListener("vite:preloadError", (event) => {
-  if (reloadOnce()) event.preventDefault();
+  if (!quiet() && reloadOnce()) event.preventDefault();
+});
+
+const warm = createWarmer({ prefetch: (address) => void client.prefetchQuery(queries.profile(address)), chunk: () => import("./pages/agent") });
+client.getQueryCache().subscribe((event) => {
+  if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === KEYS.agents[0] && event.query.queryKey.length === 1)
+    warm((event.query.state.data as Agent[] | undefined) ?? []);
 });
 
 // Someone signed in, signed out, or a different person signed in (here or in another tab).

@@ -35,3 +35,24 @@ export const reloadOnce = (storage: Store | undefined = globalThis.sessionStorag
   reload();
   return true;
 };
+
+let background = 0;
+
+/** Whether a load nobody is waiting on is under way (`quietly`): its failure is no reason to reload. */
+export const quiet = () => background > 0;
+
+/**
+ * Loads a chunk ahead of need. A failure stays silent: whoever needs that
+ * chunk later meets the same failure and handles it as usual.
+ */
+export const quietly = async (load: () => Promise<unknown>) => {
+  background++;
+  try {
+    await load();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    background--;
+  }
+};

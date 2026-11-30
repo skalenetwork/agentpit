@@ -187,14 +187,34 @@ test("an API that never answers times out, says so, and recovers without a reloa
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible({ timeout: 40_000 });
 });
 
-test("a route chunk gone after a deploy reloads the page once into the new build", async ({ page, request }) => {
+test("the agent page is fetched ahead of the click, and a chunk that fails then reloads nothing", async ({ page, request }) => {
   await signIn(page, request);
+  let refused = 0;
+  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => (refused++ === 0 ? route.fulfill({ status: 404, body: "" }) : route.continue()));
+  const loads: number[] = [];
+  page.on("load", () => loads.push(Date.now()));
   await page.goto("/");
   await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
-  let refused = 0;
-  // The first ask for the agent page's chunk gets the 404 Caddy now answers for a missing asset.
-  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => (refused++ === 0 ? route.fulfill({ status: 404, headers: { "Cache-Control": "no-store" }, body: "" }) : route.continue()));
+  // Idle time asks for the chunk and the profile with no click.
+  await expect.poll(() => refused).toBeGreaterThan(0);
+  await expect.poll(async () => (await counters(request)).hits[`GET /agents/${ADDRESS}`] ?? 0).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  expect(loads).toHaveLength(1);
+});
+
+test("a route chunk gone after a deploy reloads the page once into the new build", async ({ page, request }) => {
+  await signIn(page, request);
+  // Gone until the page reloads; the quiet fetch ahead of the click finds it gone too.
+  let gone = true;
+  let clicked = false;
+  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => (gone ? route.fulfill({ status: 404, headers: { "Cache-Control": "no-store" }, body: "" }) : route.continue()));
+  page.on("request", (sent) => {
+    if (clicked && sent.isNavigationRequest()) gone = false;
+  });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
   const reloaded = page.waitForEvent("load");
+  clicked = true;
   await page.getByRole("link", { name: /ivenster/ }).click();
   await reloaded;
   await expect(page.getByText("Will FC Twente win on 2026-10-22?")).toBeVisible();
