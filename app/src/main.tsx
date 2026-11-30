@@ -19,9 +19,9 @@ import "./styles.css";
 const client = new QueryClient({
   defaultOptions: { queries: { retry, retryDelay, gcTime: MAX_AGE } },
   queryCache: new QueryCache({
-    // A refusal that left the tokens in place (a replayed call refused while another tab renewed): the session is over all the same.
-    onError: (error) => {
-      if (ended(error) && signedIn()) end();
+    // The account lookup refused while tokens are still stored: the session is over. Only for /me, as before; other calls leave that to `session.ts`.
+    onError: (error, query) => {
+      if (query.queryKey[0] === KEYS.me[0] && ended(error) && signedIn()) end();
     },
   }),
 });

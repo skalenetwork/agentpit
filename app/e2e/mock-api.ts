@@ -12,7 +12,7 @@
  *   { "refresh": "ok" | "refuse" | "5xx" }       how /auth/refresh answers
  *   { "ttl": 5 }                                  access token lifetime in seconds for tokens issued from now
  *   { "expire": true }                            every access token issued so far is refused from now
- *   { "writes": "ok" | "slow" | "refuse" }        renames: slow waits 3 s, refuse answers 409 after 3 s
+ *   { "writes": "ok" | "slow" | "refuse" }        renames and deletes: slow waits 3 s, refuse answers 409 after 3 s
  *   { "reset": true }                             back to the start
  *
  * GET /__mock returns the counters (requests per path, refreshes).
@@ -193,6 +193,14 @@ const server = createServer(async (req, res) => {
   if (key === "GET /me") return send(res, 200, me);
   if (key === "GET /me/agents") return send(res, 200, agents());
   if (req.method === "GET" && /^\/me\/agents\/0x[0-9a-fA-F]{40}\/orders$/.test(path)) return send(res, 200, []);
+  const deleted = req.method === "DELETE" && /^\/me\/agents\/(0x[0-9a-fA-F]{40})$/.exec(path)?.[1];
+  if (deleted) {
+    if (state.writes !== "ok") await sleep(3000);
+    if (state.writes === "refuse") return send(res, 409, { detail: "Not now." });
+    // Only the second agent can go: the list is the first `state.agents` of two.
+    if (deleted.toLowerCase() === FRESH.toLowerCase()) state.agents = 1;
+    return send(res, 204);
+  }
   const renamed = req.method === "PATCH" && /^\/me\/agents\/(0x[0-9a-fA-F]{40})$/.exec(path)?.[1];
   if (renamed) {
     const { handle } = await read(req);

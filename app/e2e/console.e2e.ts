@@ -3,6 +3,7 @@ import { API } from "../playwright.config";
 
 const MOCK = `http://localhost:${API}`;
 const ADDRESS = "0xD3298AEeb7A637e892E9357453DEC14BE1677C13";
+const FRESH = "0x1111111111111111111111111111111111111111";
 
 const mock = (request: APIRequestContext, change: Record<string, unknown>) => request.post(`${MOCK}/__mock`, { data: change });
 const counters = async (request: APIRequestContext) => (await (await request.get(`${MOCK}/__mock`)).json()) as { refreshes: number; hits: Record<string, number> };
@@ -33,7 +34,7 @@ test("sign in, see the agents, open one", async ({ page, request }) => {
   const agent = page.getByRole("link", { name: /ivenster/ });
   await expect(agent).toBeVisible();
 
-  // Hovering starts the agent page's reads before the click.
+  // Idle time, or else hovering, starts the agent page's reads before the click.
   await agent.hover();
   await expect.poll(async () => (await counters(request)).hits[`GET /agents/${ADDRESS}`] ?? 0).toBeGreaterThan(0);
   await agent.click();
@@ -122,6 +123,37 @@ test("a return visit shows the last agents at once, marked as refreshing until t
 
   await mock(request, { mode: "ok" });
   await expect(page.locator("[data-refreshing]")).toHaveCount(0, { timeout: 40_000 });
+});
+
+test("a return visit to an agent shows its last numbers at once, marked as refreshing", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto(`/agents/${ADDRESS}`);
+  await expect(page.getByText("Will FC Twente win on 2026-10-22?")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("agentpit.cache")?.includes('"profile"') ?? false)).toBe(true);
+
+  await mock(request, { mode: "slow" });
+  await page.reload();
+  await expect(page.getByText("Will FC Twente win on 2026-10-22?")).toBeVisible({ timeout: 3000 });
+  await expect(page.locator("header[data-refreshing]")).toBeVisible();
+  await mock(request, { mode: "ok" });
+});
+
+test("a deleted agent leaves at once and comes back if the server refuses", async ({ page, request }) => {
+  await signIn(page, request);
+  const newbie = page.getByRole("link", { name: /newbie/ });
+  for (const writes of ["refuse", "slow"] as const) {
+    await page.goto(`/agents/${FRESH}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("newbie");
+    await mock(request, { writes });
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete agent" }).click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 1000 });
+    await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+    await expect(newbie).toHaveCount(0, { timeout: 1000 });
+    if (writes === "refuse") await expect(newbie).toBeVisible({ timeout: 8000 });
+  }
+  await page.waitForTimeout(4000);
+  await expect(newbie).toHaveCount(0);
 });
 
 test("signing out forgets the saved agents", async ({ page, request }) => {
