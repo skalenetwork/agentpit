@@ -12,6 +12,7 @@
  *   { "refresh": "ok" | "refuse" | "5xx" }       how /auth/refresh answers
  *   { "ttl": 5 }                                  access token lifetime in seconds for tokens issued from now
  *   { "expire": true }                            every access token issued so far is refused from now
+ *   { "writes": "ok" | "slow" | "refuse" }        renames: slow waits 3 s, refuse answers 409 after 3 s
  *   { "reset": true }                             back to the start
  *
  * GET /__mock returns the counters (requests per path, refreshes).
@@ -32,9 +33,11 @@ interface State {
   hits: Record<string, number>;
   refreshes: number;
   agents: number;
+  writes: "ok" | "slow" | "refuse";
+  handles: Record<string, string>;
 }
 
-const initial = (): State => ({ mode: "ok", refresh: "ok", ttl: 300, revokedBefore: 0, serial: 0, hits: {}, refreshes: 0, agents: 2 });
+const initial = (): State => ({ mode: "ok", refresh: "ok", ttl: 300, revokedBefore: 0, serial: 0, hits: {}, refreshes: 0, agents: 2, writes: "ok", handles: {} });
 let state = initial();
 
 const now = () => Date.now() / 1000;
@@ -73,7 +76,8 @@ const wireAgent = (address: string, name: string | null, trades: number, runner 
   next_top_up_at: 0,
 });
 
-const agents = () => [wireAgent(ADDRESS, "ivenster", 120), wireAgent(FRESH, "newbie", 0, { slug: "chatgpt", label: "ChatGPT", host: null })].slice(0, state.agents);
+const agents = () =>
+  [wireAgent(ADDRESS, state.handles[ADDRESS] ?? "ivenster", 120), wireAgent(FRESH, state.handles[FRESH] ?? "newbie", 0, { slug: "chatgpt", label: "ChatGPT", host: null })].slice(0, state.agents);
 
 const bet = {
   id: "7311",
@@ -159,6 +163,7 @@ const server = createServer(async (req, res) => {
     if (typeof change.ttl === "number") state.ttl = change.ttl;
     if (typeof change.agents === "number") state.agents = change.agents;
     if (change.expire) state.revokedBefore = now();
+    if (change.writes) state.writes = change.writes as State["writes"];
     return send(res, 200, state);
   }
 
@@ -188,6 +193,14 @@ const server = createServer(async (req, res) => {
   if (key === "GET /me") return send(res, 200, me);
   if (key === "GET /me/agents") return send(res, 200, agents());
   if (req.method === "GET" && /^\/me\/agents\/0x[0-9a-fA-F]{40}\/orders$/.test(path)) return send(res, 200, []);
+  const renamed = req.method === "PATCH" && /^\/me\/agents\/(0x[0-9a-fA-F]{40})$/.exec(path)?.[1];
+  if (renamed) {
+    const { handle } = await read(req);
+    if (state.writes !== "ok") await sleep(3000);
+    if (state.writes === "refuse") return send(res, 409, { detail: "That name is taken." });
+    state.handles[[ADDRESS, FRESH].find((known) => known.toLowerCase() === renamed.toLowerCase()) ?? renamed] = String(handle);
+    return send(res, 200, {});
+  }
   return send(res, 404, { detail: "Not Found" });
 });
 

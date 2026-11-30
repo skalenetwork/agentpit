@@ -136,6 +136,28 @@ test("signing out forgets the saved agents", async ({ page, request }) => {
   expect(await page.evaluate(() => localStorage.getItem("agentpit.cache"))).toBeNull();
 });
 
+test("a rename shows at once and is undone if the server refuses it", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto(`/agents/${ADDRESS}`);
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("ivenster");
+
+  await mock(request, { writes: "slow" });
+  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Scout");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(title).toHaveText("Scout", { timeout: 1000 });
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0, { timeout: 6000 });
+
+  await mock(request, { writes: "refuse" });
+  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Taken");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(title).toHaveText("Taken", { timeout: 1000 });
+  await expect(page.getByText("That name is taken.")).toBeVisible({ timeout: 6000 });
+  await expect(title).toHaveText("Scout");
+});
+
 test("signing out in one tab signs out the other", async ({ context, page, request }) => {
   await signIn(page, request);
   const other = await context.newPage();

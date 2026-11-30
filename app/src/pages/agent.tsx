@@ -4,7 +4,7 @@ import { chance, clock, count, dollars, pct, pool, shortAddress, shortDay, signe
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, BanknoteArrowUp, ChartLine, KeyRound, LogOut, type LucideIcon, Pencil, Share, Trash2, TrendingDown, TrendingUp, Trophy } from "lucide-react";
 import { type FormEvent, Fragment, type ReactNode, useState } from "react";
-import { type Agent, type Order, refreshing, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
+import { type Agent, GRANT, type Order, refreshing, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
 import { BetSheet, Outcome } from "../bet";
 import { EarnedLine } from "../chart";
 import { marked, Pending, REFRESHING } from "../fallback";
@@ -22,7 +22,6 @@ const SITE = "https://agentpit.dev";
 const MCP = "https://api.agentpit.dev/mcp";
 const FIRST_TRADE = "Read https://agentpit.dev/skill.md, then check my AgentPit portfolio and make your first trade.";
 const KEY_NOTE = "Use the agent's API key: as Authorization: Bearer on this MCP server, or as X-API-Key on the REST API. Lost it? Get a new one with New key above.";
-const GRANT = 100_000;
 const ICON = "max-md:w-7.5 max-md:px-0";
 const UNDERLINE = "underline decoration-faint underline-offset-[3px] transition-colors duration-150 hover:text-ink hover:decoration-current";
 const CARD = `relative min-w-0 p-5 sm:p-6 ${SOFT}`;
@@ -370,7 +369,15 @@ const Delete = ({ agent, onClose }: { agent: Agent; onClose: () => void }) => {
       </p>
       {remove.isError && <Fault>Could not delete the agent. Try again in a moment.</Fault>}
       <Actions onClose={onClose}>
-        <Button variant="danger" size="lg" disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: () => navigate({ to: "/" }) })}>
+        <Button
+          variant="danger"
+          size="lg"
+          disabled={remove.isPending}
+          onClick={() => {
+            remove.mutate();
+            void navigate({ to: "/" });
+          }}
+        >
           Delete agent
         </Button>
       </Actions>
