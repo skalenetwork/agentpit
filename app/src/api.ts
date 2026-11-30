@@ -1,6 +1,7 @@
 import { profile, type RaceHead, type Runner, raceEntries, usd, type WireProfile, type WireRaceEntry } from "@agentpit/brand/api";
 import { type QueryKey, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Cadence, freshness } from "./freshness";
+import { restored } from "./persist";
 import * as schemas from "./schemas";
 import { ApiError, end, type Me, open, request } from "./session";
 
@@ -98,6 +99,9 @@ export const queries = {
       ...freshness("slow"),
     }),
 };
+
+/** Data saved from an earlier visit that no fetch has replaced yet: show it, marked as refreshing (`marked` in `fallback.tsx`). */
+export const refreshing = ({ data, dataUpdatedAt }: { readonly data: unknown; readonly dataUpdatedAt: number }) => data !== undefined && restored(dataUpdatedAt);
 
 export const useMe = () => useQuery(queries.me());
 

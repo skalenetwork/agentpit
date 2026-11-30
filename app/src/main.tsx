@@ -8,12 +8,17 @@ import { ErrorBoundary, Loading, RouteError } from "./fallback";
 import { retry, retryDelay } from "./freshness";
 import { Agents } from "./pages/agents";
 import { SignIn } from "./pages/sign-in";
+import { createPersistence, MAX_AGE } from "./persist";
 import { reloadOnce } from "./reload";
-import { end, ended, signedIn, subscribe } from "./session";
+import { end, ended, identity, signedIn, subscribe } from "./session";
 import { Shell } from "./shell";
 import "./styles.css";
 
-const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay } } });
+// Kept as long as the saved copy is, or restored entries would be dropped minutes after a reload.
+const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay, gcTime: MAX_AGE } } });
+
+const persistence = createPersistence({ storage: () => localStorage, build: import.meta.env.VITE_BUILD_ID ?? "dev", identity });
+addEventListener("pagehide", persistence.flush);
 
 interface Context {
   readonly queries: QueryClient;
@@ -108,9 +113,12 @@ window.addEventListener("vite:preloadError", (event) => {
 
 // Someone signed in, signed out, or a different person signed in (here or in another tab).
 subscribe(() => {
-  client.clear();
+  persistence.reset(client);
   void router.invalidate();
 });
+
+// Restoring reads localStorage synchronously, so this waits a microtask, not the network.
+await persistence.start(client);
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

@@ -69,6 +69,9 @@ test("an expired token is renewed once and the page carries on", async ({ page, 
   await mock(request, { expire: true });
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  // A saved copy of the account can show before the renewed call lands.
+  await expect.poll(async () => (await counters(request)).refreshes).toBe(1);
+  await page.waitForTimeout(1000);
   expect((await counters(request)).refreshes).toBe(1);
 });
 
@@ -91,7 +94,36 @@ test("two tabs with an expired token renew it once between them", async ({ conte
   await Promise.all([page.goto("/account"), other.goto("/account")]);
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
   await expect(other.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await expect.poll(async () => (await counters(request)).refreshes).toBe(1);
+  await page.waitForTimeout(1000);
   expect((await counters(request)).refreshes).toBe(1);
+});
+
+test("a return visit shows the last agents at once, marked as refreshing until the API answers", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("agentpit.cache")?.includes("ivenster") ?? false)).toBe(true);
+
+  await mock(request, { mode: "slow" });
+  await page.reload();
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible({ timeout: 3000 });
+  await expect(page.locator("[data-refreshing]").first()).toBeVisible();
+
+  await mock(request, { mode: "ok" });
+  await expect(page.locator("[data-refreshing]")).toHaveCount(0, { timeout: 40_000 });
+});
+
+test("signing out forgets the saved agents", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("agentpit.cache") !== null)).toBe(true);
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => localStorage.getItem("agentpit.cache"))).toBeNull();
 });
 
 test("signing out in one tab signs out the other", async ({ context, page, request }) => {
