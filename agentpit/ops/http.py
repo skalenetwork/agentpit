@@ -18,6 +18,10 @@ Access log
     uvicorn's access log, carrying the request id, route, status and
     duration. Probes (/healthz, /readyz, /metrics) are not logged.
 
+Server-Timing
+    Where the request's time went (agentpit/ops/timing.py): total, the wait
+    before the handler, database pool and query time, the snapshot outcome.
+
 Security headers
     On every response: nosniff, no referrer, no framing, HSTS (the .dev TLD
     is HSTS-preloaded anyway), and a CSP that forbids everything for the
@@ -31,7 +35,7 @@ import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from agentpit.ops import logs, metrics
+from agentpit.ops import logs, metrics, timing
 
 access_log = logging.getLogger("agentpit.access")
 
@@ -86,6 +90,8 @@ class RequestContextMiddleware:
             return
         rid = _incoming_id(scope) or new_request_id()
         token = logs.request_id.set(rid)
+        timings = timing.Timings()
+        timings_token = timing.current.set(timings)
         scope.setdefault("state", {})["request_id"] = rid
         started = time.perf_counter()
         status_holder: dict[str, float | int] = {}
@@ -98,6 +104,8 @@ class RequestContextMiddleware:
                 headers = list(message.get("headers") or [])
                 present = {k.lower() for k, _ in headers}
                 headers.append((b"x-request-id", rid.encode()))
+                if b"server-timing" not in present:
+                    headers.append((b"server-timing", timings.header().encode()))
                 if self.security_headers:
                     html = any(
                         k.lower() == b"content-type" and v.lower().startswith(b"text/html")
@@ -121,6 +129,7 @@ class RequestContextMiddleware:
         finally:
             metrics.IN_FLIGHT.dec()
             self._record(scope, rid, started, status_holder)
+            timing.current.reset(timings_token)
             logs.request_id.reset(token)
 
     @staticmethod

@@ -29,6 +29,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
+from agentpit.ops import timing
+
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -135,15 +137,22 @@ class Snapshot(Generic[T]):
             max_age = max(max_age, MIN_STALE_AGE_S)
         cur = self._current
         if cur is not None and not self._due(cur, now, max_age):
+            timing.record_snapshot("hit")
             return cur
         if cur is not None and self._serve_stale:
             self._kick(build)
+            timing.record_snapshot("stale")
             return cur
+        asked = time.perf_counter()
         with self._lock:
             cur = self._current
             if cur is not None and not self._due(cur, now, max_age):
+                timing.record_snapshot("wait", time.perf_counter() - asked)
                 return cur
-            return self._build_locked(build, now, max_age, raise_errors=cur is None)
+            try:
+                return self._build_locked(build, now, max_age, raise_errors=cur is None)
+            finally:
+                timing.record_snapshot("build", time.perf_counter() - asked)
 
     def _due(self, cur: Built[T], now: float, max_age: float | None) -> bool:
         age_limit = self.max_age if max_age is None else max_age
