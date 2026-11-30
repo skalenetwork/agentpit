@@ -100,6 +100,8 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   defaultErrorComponent: RouteError,
   defaultPendingComponent: () => <Loading />,
+  // Back and forward return to where the person was on the page; a new page starts at the top.
+  scrollRestoration: true,
 });
 
 declare module "@tanstack/react-router" {
@@ -127,14 +129,15 @@ subscribe(() => {
 });
 
 // Restoring reads localStorage synchronously, so this waits a microtask, not the network.
-await persistence.start(client);
-
-createRoot(document.getElementById("root") as HTMLElement).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </ErrorBoundary>
-  </StrictMode>,
+// (Not a top-level await: that would keep shared code out of the entry chunk.)
+void persistence.start(client).then(() =>
+  createRoot(document.getElementById("root") as HTMLElement).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <QueryClientProvider client={client}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </StrictMode>,
+  ),
 );
