@@ -57,6 +57,8 @@ def test_cors_preflight_is_explicit():
         )
         assert ok.status_code == 200
         assert ok.headers["access-control-allow-origin"] == origin
+        # Two hours, Chromium's ceiling: one preflight per URL per session.
+        assert ok.headers["access-control-max-age"] == "7200"
         refused = client.options(
             "/order",
             headers={
@@ -75,6 +77,7 @@ def test_cors_preflight_is_explicit():
         simple = client.get("/", headers={"Origin": origin})
         exposed = simple.headers["access-control-expose-headers"].lower()
         assert "x-request-id" in exposed and "retry-after" in exposed
+        assert "server-timing" in exposed
 
 
 def test_metrics_answers_a_direct_private_caller_with_route_templates(client):
