@@ -232,3 +232,8 @@ test("a route chunk that stays gone after that reload offers a reload instead of
   await page.waitForTimeout(3000);
   expect(loads).toEqual([]);
 });
+
+test("the page opens its connection to the API before the app's code runs", async ({ page }) => {
+  await page.goto("/sign-in");
+  expect(await page.locator('head link[rel="preconnect"]').getAttribute("href")).toBe(MOCK);
+});
