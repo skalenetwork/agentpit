@@ -106,7 +106,9 @@ def install(
         allow_methods=CORS_METHODS,
         allow_headers=CORS_HEADERS,
         expose_headers=CORS_EXPOSE,
-        max_age=600,
+        # Two hours, the most Chromium honours (Firefox allows a day): a
+        # console session preflights each URL once instead of every 10 min.
+        max_age=7200,
     )
     app.add_middleware(RequestContextMiddleware)
     return probe
