@@ -4,10 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
+from agentpit.api import paging
 from agentpit.api.deps import EventServiceDep
 from agentpit.datastructures.event_sort import EventSort
 from agentpit.datastructures.event_with_markets import ListEventCategoriesResponse
-from agentpit.datastructures.gamma_market import GammaEvent
+from agentpit.datastructures.gamma_market import GammaEvent, lean_event
 
 router = APIRouter(tags=["events"])
 
@@ -110,11 +111,19 @@ def list_events(
     subtag: Annotated[list[str] | None, Query()] = None,
     sort: str | None = None,
     closed: bool | None = None,
+    lean: Annotated[
+        bool,
+        Query(description="Leave out the long text: every `description`, the event's and its markets', is empty."),
+    ] = False,
 ) -> list[GammaEvent]:
-    return _list_events_cached(
+    """A page of events with their markets. `lean=true` for a list view: the
+    descriptions are about two thirds of the bytes."""
+    events = _list_events_cached(
         service,
-        limit=limit,
-        offset=offset,
+        # Clamped before the cache key is made, so out-of-range values share
+        # the entry of the page they are clamped to.
+        limit=paging.limit(limit),
+        offset=paging.offset(offset),
         category=category,
         tag=tag,
         subtags=subtag,
@@ -122,6 +131,7 @@ def list_events(
         closed=closed,
         now=time.monotonic(),
     )
+    return [lean_event(e) for e in events] if lean else events
 
 
 # NOTE: declaration order is load-bearing. FastAPI matches routes in the order

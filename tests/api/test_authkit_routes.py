@@ -12,7 +12,6 @@ from agentpit.auth.workos_client import (
     WorkOsUnavailableError,
 )
 from agentpit.config import Settings
-from agentpit.db.session import DbSession
 from tests.db_helpers import fresh_test_conn
 
 

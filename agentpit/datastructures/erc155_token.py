@@ -1,6 +1,4 @@
-from dataclasses import dataclass
-from agentpit.utils.parse import is_hex256
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel
 from agentpit.common import check_state
 
 

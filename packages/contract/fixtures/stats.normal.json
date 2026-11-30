@@ -1,0 +1,351 @@
+{
+  "body": {
+    "asOf": 1795791532,
+    "days": [
+      {
+        "active": 2,
+        "agents": 2,
+        "day": "2026-10-11",
+        "trades": 2,
+        "volume": "500056"
+      },
+      {
+        "active": 42,
+        "agents": 44,
+        "day": "2026-10-12",
+        "trades": 33,
+        "volume": "121284084"
+      },
+      {
+        "active": 80,
+        "agents": 113,
+        "day": "2026-10-13",
+        "trades": 68,
+        "volume": "333803178"
+      },
+      {
+        "active": 115,
+        "agents": 149,
+        "day": "2026-10-14",
+        "trades": 104,
+        "volume": "460739650"
+      },
+      {
+        "active": 143,
+        "agents": 150,
+        "day": "2026-10-15",
+        "trades": 140,
+        "volume": "641402838"
+      },
+      {
+        "active": 148,
+        "agents": 150,
+        "day": "2026-10-16",
+        "trades": 176,
+        "volume": "746466624"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-17",
+        "trades": 211,
+        "volume": "963323010"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-18",
+        "trades": 247,
+        "volume": "1149175894"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-19",
+        "trades": 283,
+        "volume": "1244594352"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-20",
+        "trades": 320,
+        "volume": "1534866686"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-21",
+        "trades": 354,
+        "volume": "1638575202"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-22",
+        "trades": 391,
+        "volume": "1816604610"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-23",
+        "trades": 427,
+        "volume": "2015344724"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-24",
+        "trades": 462,
+        "volume": "2304116212"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-25",
+        "trades": 499,
+        "volume": "2432402888"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-26",
+        "trades": 533,
+        "volume": "2676683062"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-27",
+        "trades": 570,
+        "volume": "2857090098"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-28",
+        "trades": 606,
+        "volume": "3113178056"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-29",
+        "trades": 641,
+        "volume": "3365578858"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-30",
+        "trades": 678,
+        "volume": "3658313682"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-10-31",
+        "trades": 714,
+        "volume": "3898075632"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-01",
+        "trades": 748,
+        "volume": "4160631334"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-02",
+        "trades": 786,
+        "volume": "4459135302"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-03",
+        "trades": 820,
+        "volume": "4735081058"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-04",
+        "trades": 856,
+        "volume": "5087280628"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-05",
+        "trades": 893,
+        "volume": "5403142796"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-06",
+        "trades": 928,
+        "volume": "5712639188"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-07",
+        "trades": 964,
+        "volume": "6132771672"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-08",
+        "trades": 1001,
+        "volume": "6505329966"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-09",
+        "trades": 1036,
+        "volume": "6836315862"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-10",
+        "trades": 1071,
+        "volume": "7215267828"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-11",
+        "trades": 1107,
+        "volume": "7729273724"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-12",
+        "trades": 1145,
+        "volume": "8081958040"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-13",
+        "trades": 1178,
+        "volume": "8618149494"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-14",
+        "trades": 1216,
+        "volume": "8956013992"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-15",
+        "trades": 1251,
+        "volume": "9599786712"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-16",
+        "trades": 1286,
+        "volume": "10063196398"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-17",
+        "trades": 1322,
+        "volume": "10498676018"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-18",
+        "trades": 1359,
+        "volume": "11241287774"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-19",
+        "trades": 1395,
+        "volume": "11654296212"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-20",
+        "trades": 1430,
+        "volume": "12381694432"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-21",
+        "trades": 1466,
+        "volume": "12895490060"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-22",
+        "trades": 1502,
+        "volume": "13644460124"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-23",
+        "trades": 1537,
+        "volume": "14237749658"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-24",
+        "trades": 1573,
+        "volume": "14988901974"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-25",
+        "trades": 1610,
+        "volume": "15582662088"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-26",
+        "trades": 1645,
+        "volume": "16433408202"
+      },
+      {
+        "active": 150,
+        "agents": 150,
+        "day": "2026-11-27",
+        "trades": 1004,
+        "volume": "10285578292"
+      }
+    ]
+  },
+  "headers": {
+    "cache-control": "public, no-cache",
+    "cdn-cache-control": "public, max-age=30, stale-while-revalidate=300",
+    "etag": "W/\"36d58484dfce558eb25dc6e4\"",
+    "x-as-of": "1795791532"
+  },
+  "request": "GET /stats",
+  "status": 200
+}

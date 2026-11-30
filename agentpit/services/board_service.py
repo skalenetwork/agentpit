@@ -1,7 +1,6 @@
 """The public markets board: every tab and the Sports section, rebuilt from the database and the latest valuations at most every 30 s per process, in the background, so a read never waits on a rebuild once the first one exists."""
 import logging
 import math
-import threading
 import time
 from collections import Counter
 from collections.abc import Iterable
@@ -31,6 +30,7 @@ from agentpit.domain.sports import SPORTS, League, league_of
 from agentpit.liquidity import feed
 from agentpit.polymarket.pricing import MarketPrices, compute_market_prices
 from agentpit.services.leaderboard_service import LeaderboardService, all_holdings
+from agentpit.services.snapshot import Built, Snapshot
 
 BOARD_PAGE = 48
 TTL = 30
@@ -66,8 +66,7 @@ class _Scope:
 
 
 @dataclass(frozen=True)
-class _Snapshot:
-    built_at: float
+class BoardSnapshot:
     as_of: int
     live_markets: int
     tabs: list[BoardTab]
@@ -120,8 +119,9 @@ class _Entry:
         return (self.event.start_time if self.game else self.end_date) or 0
 
 
-_snapshot: _Snapshot | None = None
-_lock = threading.Lock()
+#: Served stale from the start: a read never waits on a rebuild once a first
+#: build exists, refresher loop or not.
+SNAPSHOT: "Snapshot[BoardSnapshot]" = Snapshot("markets_board", max_age=TTL, always_serve_stale=True)
 
 
 def _rank(price: float | None) -> float:
@@ -362,7 +362,17 @@ class BoardService:
         self._settings = settings
 
     def board(self, tab: str, q: str | None, page: int, sport: str) -> WireBoard | None:
-        snap = self._snapshot()
+        return self.board_from(self.board_snapshot().value, tab, q, page, sport)
+
+    def board_snapshot(self) -> "Built[BoardSnapshot]":
+        return SNAPSHOT.get(self._build)
+
+    def refresh(self) -> None:
+        """Rebuild the board if it is due; the refresher loop's job."""
+        SNAPSHOT.refresh(self._build)
+
+    @staticmethod
+    def board_from(snap: BoardSnapshot, tab: str, q: str | None, page: int, sport: str) -> WireBoard | None:
         needle = q.casefold() if q else None
         sports = None
         cards: list[WireCard] = []
@@ -405,28 +415,7 @@ class BoardService:
             sports=sports,
         )
 
-    def _snapshot(self) -> _Snapshot:
-        global _snapshot
-        snap = _snapshot
-        if snap is None:
-            with _lock:
-                if _snapshot is None:
-                    _snapshot = self._build()
-                return _snapshot
-        if time.monotonic() - snap.built_at >= TTL and _lock.acquire(blocking=False):
-            threading.Thread(target=self._refresh, name="board-refresh", daemon=True).start()
-        return snap
-
-    def _refresh(self) -> None:
-        global _snapshot
-        try:
-            _snapshot = self._build()
-        except Exception:
-            log.exception("board rebuild failed; serving the previous snapshot")
-        finally:
-            _lock.release()
-
-    def _build(self) -> _Snapshot:
+    def _build(self) -> BoardSnapshot:
         now = int(time.time())
         since = now - WEEK
         excluded = {"excluded_categories": self._settings.excluded_categories, "excluded_tags": self._settings.excluded_tags}
@@ -506,8 +495,7 @@ class BoardService:
             lists[key] = [i for i in trending if i.card.category == category]
             tabs.append(BoardTab(key=key, label=category, count=count, category=True))
         views, sport_list, scopes, games = _sports(sports, since)
-        return _Snapshot(
-            built_at=time.monotonic(),
+        return BoardSnapshot(
             as_of=now,
             live_markets=live_markets,
             tabs=tabs,

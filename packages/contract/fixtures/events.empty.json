@@ -1,0 +1,6 @@
+{
+  "body": [],
+  "headers": {},
+  "request": "GET /events?limit=3",
+  "status": 200
+}

@@ -1,4 +1,22 @@
 {
-  "venvPath": ".",
-  "venv": ".venv"
+  "include": ["agentpit"],
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "basic",
+  "strict": [
+    "agentpit/api/contract.py",
+    "agentpit/api/paging.py",
+    "agentpit/api/snapshot_response.py",
+    "agentpit/services/snapshot.py"
+  ],
+  "reportArgumentType": "warning",
+  "reportCallIssue": "warning",
+  "reportOptionalSubscript": "warning",
+  "reportReturnType": "warning",
+  "reportGeneralTypeIssues": "warning",
+  "reportOptionalMemberAccess": "warning",
+  "reportIncompatibleMethodOverride": "warning",
+  "reportPrivateImportUsage": "warning",
+  "reportAttributeAccessIssue": "warning",
+  "reportTypedDictNotRequiredAccess": "warning",
+  "reportAssignmentType": "warning"
 }

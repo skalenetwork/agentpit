@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "not_found",
+    "detail": "There is no agent at that address on the board.",
+    "message": "There is no agent at that address on the board.",
+    "retry_after": null
+  },
+  "headers": {},
+  "request": "GET /agents/0x0000000000000000000000000000000000000000",
+  "status": 404
+}

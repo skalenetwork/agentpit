@@ -1,11 +1,9 @@
-from typing import Optional, Any
-from pydantic import BaseModel, field_validator
+from typing import Optional
+from pydantic import BaseModel
 
 from agentpit.common import check_state
 from agentpit.datastructures.condition_id import ConditionId
 from agentpit.db.table_create import MarketState
-from agentpit.polymarket.conditional_token_framework import ConditionalTokenFramework
-from agentpit.utils.parse import is_hex256
 
 Payouts = tuple[int, int]
 

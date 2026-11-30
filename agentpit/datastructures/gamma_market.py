@@ -59,3 +59,13 @@ class GammaEvent(BaseModel):
     #: How contested the odds are, 0..1, stringified. "0" when never synced.
     competitive: str = "0"
     markets: list[GammaMarket]
+
+
+def lean_market(market: GammaMarket) -> GammaMarket:
+    """The market without its long text: `description` empty."""
+    return market.model_copy(update={"description": ""})
+
+
+def lean_event(event: GammaEvent) -> GammaEvent:
+    """The event and its markets without their long text: every `description` empty."""
+    return event.model_copy(update={"description": "", "markets": [lean_market(m) for m in event.markets]})

@@ -1,0 +1,9 @@
+{
+  "body": {
+    "asOf": 1795791537,
+    "days": []
+  },
+  "headers": {},
+  "request": "GET /stats",
+  "status": 200
+}

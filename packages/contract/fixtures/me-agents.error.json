@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "unauthorized",
+    "detail": "invalid session",
+    "message": "invalid session",
+    "retry_after": null
+  },
+  "headers": {},
+  "request": "GET /me/agents",
+  "status": 401
+}
