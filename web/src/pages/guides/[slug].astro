@@ -1,24 +1,49 @@
 ---
+/**
+ * /guides/<slug>: one app's how-to, answer first, from the design system. The guide's Markdown is the one source
+ * (content/guides; lib/site/guide reads it into blocks, and the FAQ schema reads its questions), drawn as a reading
+ * column: the head (the breadcrumb back to Start, the title, how long it takes when the guide says, when it was
+ * updated, and the answer-first lead), then one Card per section, its blocks in order: steps on the numbered rail, with
+ * the URL and the sentence to copy first when the steps name them; a tool list two across; paragraphs; code in a code
+ * well; the questions as question-and-answer pairs. A reading page, so no lit top; the Send card closes it. Built
+ * ahead, one page per guide.
+ */
 import type { MarkdownInstance } from "astro";
-import Legal from "../../components/Legal.astro";
+import { BookOpen, CircleQuestionMark, ListOrdered, Repeat, Terminal, Wrench } from "@lucide/astro";
+import { shortDay } from "@agentpit/brand/format";
+import Card from "../../components/system/Card.astro";
+import IconTile from "../../components/system/IconTile.astro";
+import Input from "../../components/system/Input.astro";
+import Page from "../../components/system/Page.astro";
+import PageHead from "../../components/system/PageHead.astro";
+import { sentence } from "../../content/start";
 import { canonical, identity, site } from "../../content/site";
 import { article, breadcrumbs, faq, questions } from "../../lib/seo";
+import Runs from "../../components/site/Runs.astro";
+import Send from "../../components/site/Send.astro";
+import Steps from "../../components/site/Steps.astro";
+import { parse, plain, type Run } from "../../lib/site/guide";
 
 type Doc = MarkdownInstance<Record<string, string>>;
 
-/** One answer-first how-to per chat app. The Markdown is the one source: the FAQ pairs are read out of it. */
+/** One page per guide in content/guides. */
 export const getStaticPaths = () =>
   Object.entries(import.meta.glob<Doc>("../../content/guides/*.md", { eager: true })).map(([file, doc]) => ({
-    params: { slug: file.split("/").at(-1)!.replace(/\.md$/, "") },
+    params: { slug: file.split("/").at(-1)?.replace(/\.md$/, "") ?? "" },
     props: { doc },
   }));
 
 const { doc } = Astro.props as { doc: Doc };
 const path = `/guides/${Astro.params.slug}`;
 const url = canonical(path);
-const { title, summary, updated } = doc.frontmatter;
+const { title, summary, updated: stamp } = doc.frontmatter;
+const updated = stamp ? new Date(`${stamp}T00:00:00Z`) : null;
+const day = updated ? shortDay(updated) : "";
+const { lead, sections } = parse(doc.rawContent());
+const trail = [{ label: "Start", href: "/start" }];
+// The live page's schema: the article, its questions as an FAQ, and the trail.
 const schema = [
-  article(identity(), url, title, summary, updated),
+  article(identity(), url, title, summary, stamp),
   faq(questions(doc.rawContent())),
   breadcrumbs([
     { name: site.name, url: canonical("/") },
@@ -26,6 +51,118 @@ const schema = [
     { name: title, url },
   ]),
 ];
+const mcp = `${site.api}/mcp`;
+
+// A list item's words start a sentence of their own ("Cash, positions…"), though the Markdown runs on after a colon.
+const capital = (runs: readonly Run[]): Run[] => runs.map((r, i) => (i === 0 && r.kind === "text" ? { ...r, text: r.text.charAt(0).toUpperCase() + r.text.slice(1) } : r));
+
+// Each section's glyph, by what it is about.
+const glyph = (heading: string) =>
+  /^steps/i.test(heading) ? ListOrdered : /can do/i.test(heading) ? Wrench : /on its own/i.test(heading) ? Repeat : /question/i.test(heading) ? CircleQuestionMark : /code|codex/i.test(heading) ? Terminal : BookOpen;
+// Steps that name the URL or the sentence put them first, ready to copy.
+const names = (heading: string, text: string) => ({ url: /^steps/i.test(heading) && text.includes(mcp), sentence: /^steps/i.test(heading) && text.includes("skill.md") });
 ---
 
-<Legal doc={doc} path={path} schema={schema} />
+<Page title={doc.frontmatter.seoTitle ?? `${title}: ${site.name}`} description={summary} path={path} schema={schema} sky={false} column="text">
+  <div class="flex flex-col gap-8">
+
+        <>
+          <PageHead title={title} trail={trail}>
+            <Fragment slot="meta">
+              {doc.frontmatter.time && (
+                <>
+                  <span>{doc.frontmatter.time}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              <span>Free</span>
+              {day && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>Updated {day}</span>
+                </>
+              )}
+            </Fragment>
+            {lead.map((b) =>
+              b.kind === "para" ? (
+                <p class="text-body text-muted" data-read>
+                  <Runs runs={b.runs} />
+                </p>
+              ) : null,
+            )}
+          </PageHead>
+
+          {/* One stack of section cards, 16px apart. */}
+          <div class="flex flex-col gap-4">
+            {sections.map((section) => {
+              const Glyph = glyph(section.heading);
+              const text = JSON.stringify(section.blocks);
+              const copy = names(section.heading, text);
+              return (
+                <Card size="card" title={section.heading}>
+                  <IconTile slot="tile" tone="neutral" size="sm">
+                    <Glyph />
+                  </IconTile>
+                  {copy.url && <Input kind="copy" label="Add this as a connector" value={mcp} mono />}
+                  {copy.sentence && <Input kind="block" label="Send to your agent:" value={sentence} wrap />}
+                  {section.blocks.map((b) =>
+                    b.kind === "para" ? (
+                      <p class="text-label text-muted" data-read>
+                        <Runs runs={b.runs} />
+                      </p>
+                    ) : b.kind === "steps" ? (
+                      <Steps label={section.heading} items={b.items.map((s) => ({ title: s.title, body: plain(s.body) }))} />
+                    ) : b.kind === "list" ? (
+                      <dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                        {b.items.map((item) => (
+                          <div class="flex flex-col gap-1">
+                            <dt class="text-label text-ink">
+                              <Runs runs={item.term} />
+                            </dt>
+                            <dd class="text-label text-muted" data-read>
+                              <Runs runs={capital(item.body)} />
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : b.kind === "code" ? (
+                      <Input kind="block" label="Run" value={b.code} />
+                    ) : (
+                      <dl class="divide-y divide-line">
+                        {b.items.map((item) => (
+                          <div class="flex flex-col gap-1" data-qa>
+                            <dt class="text-label text-ink" data-heading>
+                              {item.q}
+                            </dt>
+                            <dd class="text-label text-muted" data-read>
+                              <Runs runs={item.a} />
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ),
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        </>
+    <Send />
+  </div>
+</Page>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A question and its answer: 16px over and under, between the dividers (none above the first or under the last). */
+    [data-qa] {
+      padding-block: var(--spacing-4);
+    }
+    [data-qa]:first-child {
+      padding-top: var(--spacing-0);
+    }
+    [data-qa]:last-child {
+      padding-bottom: var(--spacing-0);
+    }
+  }
+</style>

@@ -1,0 +1,93 @@
+---
+/**
+ * /kit/badge: every Badge tone, the ranks (on paper and on a Card's tint) and the podium coins, each with its code.
+ * Development only (404 in production) and noindex. The specimens and their code come from one list in _specimens.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import Card from "../../../components/system/Card.astro";
+import { length, usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { badge, badgeBeside, badgeCode } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Badge");
+const theme = parseTheme(raw);
+// Badge is h-5; the controls beside it are h-control.
+const beside = `A ${length(theme, "--spacing-5")}px Badge beside ${length(theme, "--height-control")}px Buttons: lower, lighter and fine type, so it never reads as something to press.`;
+---
+
+<Shell slug="badge">
+  <section id="tones" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tones</h2>
+    <Frame code={badgeCode.tones}>
+      <div class="flex flex-wrap items-center gap-3">
+        {badge.tones.map((b) => <Badge {...b.props}>{b.text}</Badge>)}
+      </div>
+    </Frame>
+  </section>
+
+  <section id="palette" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Palette tones</h2>
+    <Frame code={badgeCode.palette}>
+      <div class="flex flex-wrap items-center gap-3">
+        {badge.palette.map((b) => <Badge {...b.props}>{b.text}</Badge>)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Each hue keeps one meaning: amber closing soon, pending or due; orange a streak or a mover; violet the leader; pink new; teal a trade.</p>
+  </section>
+
+  <section id="rank" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Rank</h2>
+    <Frame code={badgeCode.ranks}>
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          {badge.ranks.map((b) => <Badge {...b.props} />)}
+        </div>
+        <Card size="card" title="On a Card">
+          <div class="flex flex-wrap items-center gap-3">
+            {badge.ranks.map((b) => <Badge {...b.props} />)}
+          </div>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Rank 1-3 take the medal fills and stay light; 4 and up are places: two washes over whatever they sit on, a Card's tint too.</p>
+  </section>
+
+  <section id="medal" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Podium medal</h2>
+    <Frame code={badgeCode.medals}>
+      <div class="flex flex-wrap items-center gap-3">
+        {badge.medals.map((b) => <Badge {...b.props} />)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A rank at lg or xl is a coin: the numeral alone, lit from above and struck, 40px on a podium step and 28px on a mini podium; 4 and up are a coin of two washes, in ink.</p>
+  </section>
+
+  <section id="beside" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Beside a control</h2>
+    <Frame code={badgeCode.beside}>
+      <div class="flex flex-wrap items-center gap-2">
+        {badgeBeside.badges.map((b) => <Badge {...b.props}>{b.text}</Badge>)}
+        <span class="ml-auto flex items-center gap-2">
+          {badgeBeside.buttons.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </span>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{beside}</p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

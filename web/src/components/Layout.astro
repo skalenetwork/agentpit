@@ -17,7 +17,7 @@ interface Props {
   schema?: readonly Node[];
 }
 
-const { title, path, summary = site.description, image = path in ogCards ? `/og${path}.png` : "/og.png", noindex = false, overlay = false, schema = [] } = Astro.props;
+const { title, path, summary = site.description, image = path in ogCards ? `/og${path}.png` : "/og/site.png", noindex = false, overlay = false, schema = [] } = Astro.props;
 const url = canonical(path);
 const ld = graph([organization(identity()), website(identity()), ...schema]);
 ---

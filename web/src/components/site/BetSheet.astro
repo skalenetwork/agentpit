@@ -1,0 +1,172 @@
+---
+/**
+ * BetSheet: one bet in a dialog (a bottom sheet on phones), opened by any Button or Row with popovertarget="bet-{i}".
+ * Each fact once, most telling first:
+ *   - the title row: the question, and under it where the bet stands ("Open · Closes in 12h 6m");
+ *   - the result: the market's picture beside its P&L and the share of the stake, over what was put on what and how
+ *     the price moved ("$936 on Yes · 12% → 9%"), a lockup;
+ *   - the price over the time it was held, scaled to its own range, the buy price dashed, with the page's hover tips;
+ *   - three figures: what went in, what it is worth (or came back), what it pays if right (or how long it was held);
+ *   - the latest fills under Activity, each with the activity card's toned glyph tile (two, then the rest behind
+ *     "Show N more");
+ *   - the market on Polymarket, a full-width action.
+ * One per bet on an agent's page (/agents/<address>).
+ *
+ *   {p.bets.map((bet, i) => <BetSheet bet={bet} i={i} now={now} />)}
+ */
+import { betCaption, fillCounts, fillLine, lasted, percent, priceChart, STATUS, thinLine, utc } from "@agentpit/brand/bets";
+import { chance, count, dollars, exactDollars, moment } from "@agentpit/brand/format";
+import Polymarket from "@agentpit/brand/polymarket.svg";
+import { CircleDollarSign, CircleMinus, CirclePlus } from "@lucide/astro";
+import Button from "../system/Button.astro";
+import IconTile from "../system/IconTile.astro";
+import Row from "../system/Row.astro";
+import Sheet from "../system/Sheet.astro";
+import type { Bet } from "../../lib/api";
+import MarketTile from "./MarketTile.astro";
+import Signed from "./Signed.astro";
+import Expander from "./Expander.astro";
+import TrendChart from "./TrendChart.astro";
+
+interface Props {
+  bet: Bet;
+  /** The bet's index in the profile's bets: the dialog is #bet-{i}. */
+  i: number;
+  /** Now, in seconds. */
+  now: number;
+}
+
+const ACTIVITY_SHOWN = 2;
+const { bet, i, now } = Astro.props;
+const id = `bet-${i}`;
+const open = bet.closedAt === null;
+const sold = bet.status === "sold";
+const caption = betCaption(bet, now);
+const sub = [STATUS[bet.status], caption.text].filter(Boolean).join(" · ");
+const exit = bet.exit ?? bet.entry;
+
+// The price line: the market's history while the bet was held, to its exit (now, or the result), at its own scale (at
+// least 10 points tall, so a cent of drift never fills it).
+const chart = priceChart(bet, now);
+const end = bet.closedAt ?? now;
+const series = [...bet.prices.filter((p) => p.at < end).map((p) => ({ at: p.at, value: p.price })), ...(sold ? [] : [{ at: end, value: exit }])];
+const firstBuy = bet.fills.filter((f) => f.side === "BUY").at(-1)?.at ?? bet.openedAt;
+const tips = series.map((p) => `${moment(p.at, now)} · ${chance(p.value)}`);
+
+// Three figures, each said once (the stake and prices are in the line under the result, the timing in the title row).
+const thin = thinLine(bet) ? `Sells for ${dollars(bet.sellsFor)}` : null;
+const figures: readonly { term: string; value: string; note?: string | null }[] = [
+  { term: "Put in", value: dollars(bet.cost) },
+  open ? { term: "Worth now", value: dollars(bet.value), note: thin } : { term: "Got back", value: dollars(bet.back + bet.value) },
+  open ? { term: "Pays if right", value: dollars(bet.held) } : { term: "Held for", value: lasted(end - bet.openedAt) },
+];
+
+// Activity shows the latest two fills (all three when there are three); the rest wait behind "Show N more".
+const cut = bet.fills.length > ACTIVITY_SHOWN + 1 ? ACTIVITY_SHOWN : bet.fills.length;
+// Each fill leads with the activity card's toned tile and glyph: CirclePlus bought, CircleMinus sold, CircleDollarSign paid.
+const KINDS = {
+  BUY: { tone: "teal", Icon: CirclePlus },
+  SELL: { tone: "teal", Icon: CircleMinus },
+  REDEEM: { tone: "positive", Icon: CircleDollarSign },
+} as const;
+const fill = (f: Bet["fills"][number]) => ({ title: fillLine(f), sub: utc(f.at, now), value: exactDollars(f.dollars), ...KINDS[f.side] });
+const shown = bet.fills.slice(0, cut).map(fill);
+const rest = bet.fills.slice(cut).map(fill);
+---
+
+<Sheet kind="dialog" id={id} title={bet.title} sub={sub}>
+  <div class="flex items-center gap-3">
+    <MarketTile icon={bet.icon} title={bet.title} category={bet.category} size={12} />
+    <div class="lockup flex-1" data-result>
+      <p class="flex items-baseline gap-2">
+        <span class="text-title"><Signed value={bet.pnl} format="dollars" /></span>
+        <span class="text-label text-muted tabular-nums">{percent(bet.pnl / bet.cost)}</span>
+      </p>
+      <p class="text-label text-muted tabular-nums" data-read>
+        {dollars(bet.cost)} on {bet.outcome} · {chance(bet.entry)} → {chance(exit)}
+      </p>
+    </div>
+  </div>
+
+  <TrendChart
+    id={`${id}-price`}
+    tone="ink"
+    points={series}
+    reference={{ at: firstBuy, value: bet.entry, label: `${bet.buys === 1 ? "Bought at" : "Avg buy"} ${chance(bet.entry)}` }}
+    floor={0.1}
+    axis={[chart.left, chart.right]}
+    label={chart.label}
+    tips={tips}
+    live={open}
+  />
+
+  {/* Over a divider, so the three read as one strip apart from the chart's days above them. */}
+  <dl class="grid grid-cols-3 gap-4 border-t border-line pt-4">
+    {
+      figures.map((f) => (
+        <div class="flex min-w-0 flex-col gap-1">
+          <dt class="text-label text-muted" data-read>
+            {f.term}
+          </dt>
+          <dd class="text-body tabular-nums text-ink">{f.value}</dd>
+          {f.note && (
+            <dd class="text-fine text-muted tabular-nums" data-read>
+              {f.note}
+            </dd>
+          )}
+        </div>
+      ))
+    }
+  </dl>
+
+  <section class="flex flex-col gap-1" aria-labelledby={`${id}-activity`}>
+    <div class="flex items-baseline justify-between gap-4">
+      <h3 id={`${id}-activity`} class="text-label text-muted" data-heading>Activity</h3>
+      <p class="text-label text-muted tabular-nums" data-read>{fillCounts(bet).join(" · ")}</p>
+    </div>
+    <ul class="divide-y divide-line">
+      {shown.map((f) => (
+        <Row density="default" title={f.title} sub={f.sub} value={f.value}>
+          <IconTile slot="lead" tone={f.tone} size="lg">
+            <f.Icon />
+          </IconTile>
+        </Row>
+      ))}
+    </ul>
+    {
+      rest.length > 0 && (
+        <details>
+          <Expander label={`Show ${count(rest.length)} more`} under="sheet" />
+          <ul class="divide-y divide-line border-t border-line">
+            {rest.map((f) => (
+              <Row density="default" title={f.title} sub={f.sub} value={f.value}>
+                <IconTile slot="lead" tone={f.tone} size="lg">
+                  <f.Icon />
+                </IconTile>
+              </Row>
+            ))}
+          </ul>
+        </details>
+      )
+    }
+  </section>
+
+  {
+    bet.url && (
+      <Button slot="actions" tone="secondary" size="lg" href={bet.url} target="_blank" rel="noopener">
+        <Polymarket width="1em" height="1em" aria-hidden="true" />
+        Open on Polymarket
+      </Button>
+    )
+  }
+</Sheet>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The result's words take the picture's height (DESIGN.md, rule 7): from the P&L's cap to the line under it. */
+    [data-result] {
+      --lockup: var(--spacing-12);
+    }
+  }
+</style>

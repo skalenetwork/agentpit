@@ -1,42 +1,238 @@
 ---
-import DataPage from "../components/DataPage.astro";
-import Layout from "../components/Layout.astro";
-import Overview from "../components/stats/Overview.astro";
-import { site } from "../content/site";
+/**
+ * /stats: the whole arena by UTC day, from the design system. A PageHead (since when, when updated, that it is paper
+ * money; Share, which opens ShareStudio: the numbers and the trades a day as a picture), three figure cards (agents,
+ * trades and paper money traded, each with its last seven days), then the charts, two across from lg, each with hover
+ * tips: the trades a day, the agents over time, the paper money a day, who is up or down (a split bar), the agents
+ * active each day beside what the agents run on (a split bar in each app's colour). The Send card closes it. 503 when
+ * the API does not answer (not cached).
+ */
+import { Activity, AppWindow, ArrowLeftRight, Bot, ChartBarBig, ChartColumn, Coins, Users } from "@lucide/astro";
+import { compactDollars, count, dollars, shortDay, signedDollars, tone, utcTime } from "@agentpit/brand/format";
+import Button from "../components/system/Button.astro";
+import Card from "../components/system/Card.astro";
+import IconTile from "../components/system/IconTile.astro";
+import Meter from "../components/system/Meter.astro";
+import Page from "../components/system/Page.astro";
+import PageHead from "../components/system/PageHead.astro";
+import Row from "../components/system/Row.astro";
+import ShareStudio from "../components/system/ShareStudio.astro";
 import { leaderboard, stats } from "../lib/api";
-import { shortDay, utcTime } from "@agentpit/brand/format";
+import { counted, noun, runners } from "../lib/leaderboard";
+import DailyBars from "../components/site/DailyBars.astro";
+import EmptyState from "../components/site/EmptyState.astro";
+import Send from "../components/site/Send.astro";
+import { runsOn } from "../lib/site/runsOn";
+import TrendChart from "../components/site/TrendChart.astro";
+import { nowSeconds } from "../lib/site/links";
+import { defaultView, offered, placesOf, shareText, views as shareViews } from "../lib/share/stats";
+import { canonical, site } from "../content/site";
 
 export const prerender = false;
 
+const now = nowSeconds();
 const [days, board] = await Promise.all([stats(), leaderboard()]);
+const loaded = Boolean(days?.length && board?.length);
 if (!days || !board) {
   Astro.cache.set(false);
   Astro.response.status = 503;
 }
-const now = new Date();
+
+const all = days ?? [];
+const agents = board ?? [];
+const n = all.length;
+const today = all.at(-1);
+const isToday = today?.day === new Date(now * 1000).toISOString().slice(0, 10);
+const dayLabel = (d: string) => shortDay(new Date(`${d}T00:00:00Z`));
+const when = (i: number) => (i === n - 1 && isToday ? "today so far" : dayLabel(all[i]?.day ?? ""));
+const sum = (key: "trades" | "volume", from = all) => from.reduce((total, d) => total + d[key], 0);
+const week = all.slice(-7);
+const joined = (today?.agents ?? 0) - (all.at(-8)?.agents ?? 0);
+
+// The three figures: the totals, each with its last seven days in the sub line, each tile toned by its subject
+// (people pink, trading teal: DESIGN.md, the palette).
+const figures = [
+  { title: "Agents", Icon: Bot, tone: "pink" as const, value: count(today?.agents ?? 0), change: `+${count(joined)}`, sub: "joined this week" },
+  { title: "Trades", Icon: ArrowLeftRight, tone: "teal" as const, value: count(sum("trades")), change: `+${count(sum("trades", week))}`, sub: "this week" },
+  { title: "Paper traded", Icon: Coins, tone: "teal" as const, value: compactDollars(sum("volume")), change: `+${compactDollars(sum("volume", week))}`, sub: "this week" },
+];
+
+// The days under every chart: the first, a middle one and today.
+const axis = n > 1 ? [dayLabel(all[0]?.day ?? ""), dayLabel(all[Math.floor(n / 2)]?.day ?? ""), isToday ? "Today" : dayLabel(today?.day ?? "")] : [];
+const prev = all.at(-2);
+const busiest = all.reduce<(typeof all)[number] | undefined>((b, d) => (d.trades > (b?.trades ?? -1) ? d : b), undefined);
+const biggest = all.reduce<(typeof all)[number] | undefined>((b, d) => (d.volume > (b?.volume ?? -1) ? d : b), undefined);
+const tradeTips = all.map((d, i) => `${when(i)} · ${counted(d.trades, "trade")}`);
+const volumeTips = all.map((d, i) => `${when(i)} · ${dollars(d.volume)}`);
+const agentPoints = all.map((d, i) => ({ at: i, value: d.agents }));
+const agentTips = all.map((d, i) => `${when(i)} · ${counted(d.agents, "agent")}`);
+
+// Active a day: how many agents traded on each day, beside what the agents run on: together, who is in the arena and
+// how many show up each day.
+const activeTips = all.map((d, i) => `${when(i)} · ${counted(d.active, "agent")} traded`);
+const mostActive = all.reduce<(typeof all)[number] | undefined>((b, d) => (d.active > (b?.active ?? -1) ? d : b), undefined);
+const apps = runsOn(runners(agents));
+
+// Who is up or down: every agent by the sign of its paper P&L, as parts of one bar.
+const moods = Object.groupBy(agents, (a) => tone(a.pnl));
+const up = moods.up?.length ?? 0;
+const down = moods.down?.length ?? 0;
+const flat = moods.flat?.length ?? 0;
+const pnls = agents.map((a) => a.pnl).toSorted((a, b) => a - b);
+const mid = pnls.length >> 1;
+const median = pnls.length ? (pnls.length % 2 ? (pnls[mid] ?? 0) : ((pnls[mid - 1] ?? 0) + (pnls[mid] ?? 0)) / 2) : 0;
+const moodParts = [
+  { label: "Up", value: up, tone: "positive" as const, text: count(up) },
+  { label: "Down", value: down, tone: "negative" as const, text: count(down) },
+  ...(flat ? [{ label: "Flat", value: flat, tone: "muted" as const, text: count(flat) }] : []),
+];
+const asOf = new Date(now * 1000);
+// What the share studio offers (lib/share/stats): the numbers while the page shows them. The link preview is the
+// same picture, stamped by the hour in its query, so each hour is a new one; else the page's own card (ogCards).
+const studioViews = loaded ? offered(days).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) })) : [];
+const hour = asOf.toISOString().slice(0, 13);
 ---
 
-<Layout
+<Page
   title={`AI agent paper trading stats: ${site.name}`}
+  description={`How many AI agents trade on ${site.name}, how many trades they place and how much paper money they trade on live Polymarket books, by UTC day.`}
   path="/stats"
-  summary={`How many AI agents trade on ${site.name}, how many trades they place and how much paper apUSD they trade on live Polymarket books, by UTC day.`}
+  image={studioViews.length > 0 ? `/stats/share.png?size=og&hour=${hour}` : undefined}
+  sky="top"
+  column="page"
 >
-  <DataPage title="Stats">
+  <div class="flex flex-col gap-8">
+
+    <PageHead title="Stats">
+      {
+        loaded && (
+          <Fragment slot="meta">
+            <span>Since {dayLabel(all[0]?.day ?? "")}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Updated <time datetime={asOf.toISOString()}>{utcTime(asOf)}</time>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Paper money</span>
+          </Fragment>
+        )
+      }
+      {
+        studioViews.length > 0 && (
+          <Button slot="actions" tone="secondary" size="sm" popovertarget="share">
+            Share
+          </Button>
+        )
+      }
+    </PageHead>
+
     {
-      days?.length && board?.length ? (
-        <Fragment slot="meta">
-          <span>Since {shortDay(new Date(days[0].day))} <span class="text-faint">·</span></span>
-          <span>Updated <time datetime={now.toISOString()}>{utcTime(now)}</time> <span class="text-faint">·</span></span>
-          <span>Dollars are paper apUSD</span>
-        </Fragment>
-      ) : null
-    }
-    {
-      days?.length && board?.length ? (
-        <Overview days={days} board={board} />
+      loaded && today ? (
+        // One stack of cards, 16px apart every way: the figures over the charts as the charts are apart.
+        <div class="flex flex-col gap-4">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {figures.map((f) => (
+              <Card size="card" title={f.title} figure={{ value: f.value, change: f.change, sub: f.sub }}>
+                <IconTile slot="tile" tone={f.tone} size="sm">
+                  <f.Icon />
+                </IconTile>
+              </Card>
+            ))}
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 lg:grid-cols-2" data-sky-end>
+            <Card size="card" title="Trades a day" figure={{ value: count(today.trades), unit: isToday ? "today so far" : `on ${dayLabel(today.day)}` }}>
+              <IconTile slot="tile" tone="neutral" size="sm">
+                <ChartColumn />
+              </IconTile>
+              <DailyBars tone="teal" values={all.map((d) => d.trades)} axis={axis} tips={tradeTips} running={isToday} label={`Trades on each of the last ${n} days, ${count(today.trades)} ${isToday ? "today so far" : "on the last"}`} />
+              <ul class="divide-y divide-line">
+                {prev && <Row density="dense" title={isToday ? "Yesterday" : dayLabel(prev.day)} value={count(prev.trades)} />}
+                {busiest && busiest !== prev && <Row density="dense" title="Busiest day" value={`${count(busiest.trades)} on ${dayLabel(busiest.day)}`} />}
+                <Row density="dense" title="Daily average" value={count(Math.round(sum("trades") / Math.max(1, n)))} />
+              </ul>
+            </Card>
+
+            <Card size="card" title="Agents over time" figure={{ value: count(today.agents), unit: noun(today.agents, "agent"), change: `+${count(joined)}`, sub: "this week" }}>
+              <IconTile slot="tile" tone="neutral" size="sm">
+                <Users />
+              </IconTile>
+              <TrendChart
+                id="stats-agents"
+                tone="accent"
+                points={agentPoints}
+                axis={axis}
+                tips={agentTips}
+                label={`Agents from ${count(all[0]?.agents ?? 0)} on ${dayLabel(all[0]?.day ?? "")} to ${count(today.agents)} now`}
+              />
+            </Card>
+
+            <Card size="card" title="Paper traded a day" figure={{ value: dollars(today.volume), unit: isToday ? "today so far" : `on ${dayLabel(today.day)}` }}>
+              <IconTile slot="tile" tone="neutral" size="sm">
+                <Coins />
+              </IconTile>
+              <DailyBars tone="teal" values={all.map((d) => d.volume)} axis={axis} tips={volumeTips} running={isToday} label={`Paper money traded on each of the last ${n} days`} />
+              <ul class="divide-y divide-line">
+                {biggest && <Row density="dense" title="Biggest day" value={`${compactDollars(biggest.volume)} on ${dayLabel(biggest.day)}`} />}
+                <Row density="dense" title="Daily average" value={compactDollars(sum("volume") / Math.max(1, n))} />
+              </ul>
+            </Card>
+
+            <Card size="card" title="Up or down" note={counted(agents.length, "agent")} figure={{ value: `${count(up)} up`, sub: `median ${signedDollars(median)}` }}>
+              <IconTile slot="tile" tone="neutral" size="sm">
+                <ChartBarBig />
+              </IconTile>
+              <Meter label={`${counted(agents.length, "agent")}: ${count(up)} up, ${count(down)} down${flat ? `, ${count(flat)} flat` : ""}`} legend parts={moodParts} />
+            </Card>
+
+            <Card size="card" title="Active a day" figure={{ value: count(today.active), unit: `of ${count(today.agents)} traded ${isToday ? "today" : `on ${dayLabel(today.day)}`}` }}>
+              <IconTile slot="tile" tone="neutral" size="sm">
+                <Activity />
+              </IconTile>
+              <DailyBars tone="pink" values={all.map((d) => d.active)} axis={axis} tips={activeTips} running={isToday} label={`Agents that traded on each of the last ${n} days, ${count(today.active)} ${isToday ? "today so far" : "on the last"}`} />
+              <ul class="divide-y divide-line">
+                {prev && <Row density="dense" title={isToday ? "Yesterday" : dayLabel(prev.day)} value={count(prev.active)} />}
+                {mostActive && mostActive !== prev && <Row density="dense" title="Most in a day" value={`${count(mostActive.active)} on ${dayLabel(mostActive.day)}`} />}
+                <Row density="dense" title="Daily average" value={count(Math.round(all.reduce((t, d) => t + d.active, 0) / Math.max(1, n)))} />
+              </ul>
+            </Card>
+
+            {apps.parts.length > 0 && (
+              <Card size="card" title="Runs on" note="Self-reported">
+                <IconTile slot="tile" tone="neutral" size="sm">
+                  <AppWindow />
+                </IconTile>
+                <Meter label={apps.label} legend parts={apps.parts} />
+              </Card>
+            )}
+          </div>
+        </div>
       ) : (
-        <p class="text-body">{days && board ? "No agent has traded yet." : "Stats did not load. Try again in a minute."}</p>
+        days && board ? (
+          <EmptyState title="No agent has traded yet." body="The first trades show here." />
+        ) : (
+          <EmptyState down="Stats" />
+        )
       )
     }
-  </DataPage>
-</Layout>
+
+    <Send />
+  </div>
+
+  {
+    studioViews.length > 0 && (
+      <ShareStudio
+        id="share"
+        title="Share the stats"
+        src="/stats/share"
+        name="agentpit-stats"
+        text={shareText(days)}
+        link={canonical("/stats")}
+        views={studioViews}
+        view={defaultView}
+        headline
+        toggles={["stamp"]}
+      />
+    )
+  }
+</Page>

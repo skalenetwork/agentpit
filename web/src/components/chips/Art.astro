@@ -1,0 +1,189 @@
+---
+/** The flat shapes of one sticker on a 64 grid. Sticker draws them twice: once as a white outline, once in colour. */
+interface Props {
+  art: string;
+}
+
+const { art } = Astro.props;
+---
+
+  {art === "coin" && (
+    <g>
+      <circle cx="32" cy="32" r="28" fill="#15803d" />
+      <circle cx="32" cy="30" r="25" fill="#22c55e" />
+      <path d="M38.5 21.5c-1.6-2-4-3-6.5-3-4 0-7 2.2-7 5.6 0 7.6 14 4.4 14 11.6 0 3.6-3.2 5.8-7.2 5.8-3 0-5.6-1.2-7.3-3.4M32 14v4.5M32 41.5V46" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" />
+    </g>
+  )}
+  {art === "scripts" && (
+    <g>
+      <rect x="4" y="8" width="56" height="48" rx="12" fill="#0f172a" />
+      <path d="m16 24 9 8-9 8" fill="none" stroke="#4ade80" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M31 41h15" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" />
+    </g>
+  )}
+  {art === "sports" && (
+    <g>
+      <circle cx="32" cy="32" r="28" fill="#f97316" />
+      <path d="M4 32h56M32 4v56M13 12c9 9 9 31 0 40M51 12c-9 9-9 31 0 40" fill="none" stroke="#7c2d12" stroke-width="3.2" />
+    </g>
+  )}
+  {art === "politics" && (
+    <g>
+      <g transform="rotate(-9 32 20)">
+        <rect x="21" y="5" width="22" height="28" rx="3.5" fill="#fff" stroke="#c7d2fe" stroke-width="2" />
+        <path d="m26.5 18 4 4 7.5-8.5" fill="none" stroke="#4f46e5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <rect x="8" y="28" width="48" height="30" rx="7" fill="#6366f1" />
+      <rect x="19" y="27" width="26" height="5" rx="2.5" fill="#312e81" />
+    </g>
+  )}
+  {art === "bitcoin" && (
+    <g>
+      <circle cx="32" cy="32" r="28" fill="#f7931a" />
+      <path d="M25 18h10.5a6.5 6.5 0 0 1 0 13H25zm0 13h12a7 7 0 0 1 0 14H25zM25 16v32M30 13v5m0 27v6M35 13v5m0 27v6" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" />
+    </g>
+  )}
+  {art === "hours" && (
+    <g>
+      <circle cx="32" cy="32" r="28" fill="#facc15" />
+      <circle cx="32" cy="32" r="20" fill="#fff" />
+      <path d="M32 32V19M32 32l9.5 5.5" stroke="#0f172a" stroke-width="4.4" stroke-linecap="round" />
+      <circle cx="32" cy="32" r="3" fill="#0f172a" />
+    </g>
+  )}
+  {art === "day" && (
+    <g>
+      <g class="line" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round">
+        <path d="M32 4v8M32 52v8M4 32h8M52 32h8M12.2 12.2l5.6 5.6M46.2 46.2l5.6 5.6M12.2 51.8l5.6-5.6M46.2 17.8l5.6-5.6" />
+      </g>
+      <circle cx="32" cy="32" r="15" fill="#fbbf24" />
+    </g>
+  )}
+  {art === "minutes" && (
+    <g>
+      <rect x="26" y="3" width="12" height="8" rx="3" fill="#dc2626" />
+      <circle cx="32" cy="36" r="25" fill="#ef4444" />
+      <circle cx="32" cy="36" r="18" fill="#fff" />
+      <path d="M32 36V18a18 18 0 0 1 18 18z" fill="#fecaca" />
+      <path d="M32 36h12" stroke="#0f172a" stroke-width="4.4" stroke-linecap="round" />
+      <circle cx="32" cy="36" r="3" fill="#0f172a" />
+    </g>
+  )}
+{art === "podium" && (
+  <g>
+    <rect x="23" y="12" width="18" height="46" rx="4" fill="#facc15" />
+    <rect x="5" y="28" width="18" height="30" rx="4" fill="#94a3b8" />
+    <rect x="41" y="36" width="18" height="22" rx="4" fill="#fb923c" />
+    <path d="M30 22l3-2v10" fill="none" stroke="#a16207" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+)}
+{art === "robot" && (
+  <g>
+    <path class="line" d="M32 17V9" stroke="#4f46e5" stroke-width="4.5" stroke-linecap="round" />
+    <circle cx="32" cy="7" r="5" fill="#f43f5e" />
+    <rect x="7" y="17" width="50" height="40" rx="15" fill="#6366f1" />
+    <rect x="14" y="26" width="36" height="22" rx="10" fill="#1e1b4b" />
+    <circle cx="25" cy="37" r="4.5" fill="#67e8f9" />
+    <circle cx="39" cy="37" r="4.5" fill="#67e8f9" />
+  </g>
+)}
+{art === "trophy" && (
+  <g>
+    <path class="line" d="M17 14h-6v4a9 9 0 0 0 9 9M47 14h6v4a9 9 0 0 1-9 9" fill="none" stroke="#eab308" stroke-width="4.5" stroke-linecap="round" />
+    <path d="M17 7h30v15a15 15 0 0 1-30 0z" fill="#facc15" />
+    <rect x="28" y="34" width="8" height="10" fill="#eab308" />
+    <rect x="17" y="44" width="30" height="13" rx="4" fill="#a16207" />
+    <path d="M25 13v8" stroke="#fef9c3" stroke-width="3.5" stroke-linecap="round" />
+  </g>
+)}
+{art === "prize" && (
+  <g>
+    <path d="M24 9h16l-3 9c11 4 18 15 18 25 0 10-9 15-23 15S9 53 9 43c0-10 7-21 18-25z" fill="#16a34a" />
+    <rect x="22" y="15" width="20" height="6" rx="3" fill="#14532d" />
+    <path d="M37.5 31.5c-1.3-1.6-3.3-2.5-5.5-2.5-3.4 0-5.8 1.8-5.8 4.6 0 6.3 11.8 3.7 11.8 9.7 0 3-2.7 4.8-6 4.8-2.5 0-4.7-1-6.1-2.8M32 26v3.5M32 48.5V52" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round" />
+  </g>
+)}
+{art === "fed" && (
+  <g>
+    <path d="M6 24 32 8l26 16z" fill="#64748b" />
+    <rect x="11" y="27" width="7" height="22" rx="2" fill="#cbd5e1" />
+    <rect x="23" y="27" width="7" height="22" rx="2" fill="#cbd5e1" />
+    <rect x="34" y="27" width="7" height="22" rx="2" fill="#cbd5e1" />
+    <rect x="46" y="27" width="7" height="22" rx="2" fill="#cbd5e1" />
+    <rect x="6" y="50" width="52" height="8" rx="3" fill="#475569" />
+    <circle cx="32" cy="18" r="3" fill="#facc15" />
+  </g>
+)}
+{art === "ai" && (
+  <g>
+    <path d="M27 6c2 13 6 17 19 19-13 2-17 6-19 19-2-13-6-17-19-19 13-2 17-6 19-19z" fill="#8b5cf6" />
+    <path d="M47 34c1.2 7 3.5 9.3 10.5 10.5-7 1.2-9.3 3.5-10.5 10.5-1.2-7-3.5-9.3-10.5-10.5 7-1.2 9.3-3.5 10.5-10.5z" fill="#ec4899" />
+  </g>
+)}
+{art === "weather" && (
+  <g>
+    <circle cx="40" cy="22" r="13" fill="#fbbf24" />
+    <path d="M17 54a11 11 0 0 1-1-21.9A15 15 0 0 1 44.6 30 12 12 0 1 1 46 54z" fill="#e0f2fe" />
+    <path d="M17 54a11 11 0 0 1-1-21.9A15 15 0 0 1 44.6 30 12 12 0 1 1 46 54z" fill="none" stroke="#7dd3fc" stroke-width="2" />
+  </g>
+)}
+{art === "copy" && (
+  <g>
+    <rect x="18" y="4" width="38" height="44" rx="9" fill="#93c5fd" />
+    <rect x="8" y="16" width="38" height="44" rx="9" fill="#2563eb" />
+    <path d="M17 31h20M17 40h20M17 49h12" stroke="#fff" stroke-width="4" stroke-linecap="round" />
+  </g>
+)}
+{art === "check" && (
+  <g>
+    <circle cx="32" cy="32" r="28" fill="#22c55e" />
+    <path d="m19 33 9 9 17-19" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+)}
+{art === "chart" && (
+  <g>
+    <rect x="5" y="7" width="54" height="50" rx="13" fill="#16a34a" />
+    <path d="m14 42 11-11 8 7 16-17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M40 20h10v10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+)}
+{art === "bolt" && (
+  <g>
+    <circle cx="32" cy="32" r="28" fill="#2563eb" />
+    <path d="M35 10 19 35h12l-3 19 17-26H33z" fill="#facc15" />
+  </g>
+)}
+{art === "ticket" && (
+  <g>
+    <path d="M6 18a6 6 0 0 1 6-6h40a6 6 0 0 1 6 6v6a8 8 0 0 0 0 16v6a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6v-6a8 8 0 0 0 0-16z" fill="#f43f5e" />
+    <path d="M42 18v28" stroke="#fecdd3" stroke-width="3" stroke-dasharray="4 4" />
+    <path d="M17 28h16M17 36h10" stroke="#fff" stroke-width="4" stroke-linecap="round" />
+  </g>
+)}
+{art === "market" && (
+  <g>
+    <rect x="5" y="7" width="54" height="50" rx="13" fill="#1e3a8a" />
+    <rect x="15" y="32" width="8" height="16" rx="3" fill="#60a5fa" />
+    <rect x="28" y="22" width="8" height="26" rx="3" fill="#93c5fd" />
+    <rect x="41" y="15" width="8" height="33" rx="3" fill="#dbeafe" />
+  </g>
+)}
+{art === "crowd" && (
+  <g>
+    <rect x="2" y="20" width="26" height="24" rx="9" fill="#22c55e" />
+    <rect x="36" y="20" width="26" height="24" rx="9" fill="#f97316" />
+    <rect x="17" y="12" width="30" height="28" rx="10" fill="#6366f1" />
+    <circle cx="26" cy="26" r="3.6" fill="#fff" />
+    <circle cx="38" cy="26" r="3.6" fill="#fff" />
+    <rect x="12" y="40" width="40" height="18" rx="9" fill="#4f46e5" />
+  </g>
+)}
+{art === "guide" && (
+  <g>
+    {/* An open book: a warm cover under two cream pages, a few lines of text on each. */}
+    <path d="M2 16c10-5 20.5-5 30 1.5 9.5-6.5 20-6.5 30-1.5v39c-10-5-20.5-5-30 1.5-9.5-6.5-20-6.5-30-1.5z" fill="#f59e0b" />
+    <path d="M7 14.5c8.2-2.8 16.5-2.2 23 2.5v33c-6.5-4.7-14.8-5.3-23-2.5z" fill="#fff8e6" />
+    <path d="M57 14.5c-8.2-2.8-16.5-2.2-23 2.5v33c6.5-4.7 14.8-5.3 23-2.5z" fill="#fff8e6" />
+    <path d="M12 24c4-1 8-.7 12.5 1M12 31c4-1 8-.7 12.5 1M12 38c4-1 8-.7 12.5 1M52 24c-4-1-8-.7-12.5 1M52 31c-4-1-8-.7-12.5 1M52 38c-4-1-8-.7-12.5 1" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+  </g>
+)}

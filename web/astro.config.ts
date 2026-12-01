@@ -17,7 +17,7 @@ export default defineConfig({
   adapter: cloudflare({ imageService: "compile", prerenderEnvironment: "node" }),
   session: false,
   cache: { provider: cacheCloudflare() },
-  routeRules: { "/": { maxAge: 60, swr: 300 }, "/sitemap.xml": { maxAge: 300, swr: 3600 }, "/hero": { maxAge: 30, swr: 30 }, "/agents": { maxAge: 30, swr: 90 }, "/stats": { maxAge: 30, swr: 90 }, "/agents/[address]": { maxAge: 30, swr: 90 }, "/agents/[address]/avatar.svg": { maxAge: 86400, swr: 604800 }, "/markets": { maxAge: 30, swr: 30 }, "/markets/[tab]": { maxAge: 30, swr: 30 }, "/markets/sports/[...item]": { maxAge: 30, swr: 30 }, "/competitions": { maxAge: 30, swr: 30 }, "/competitions/[slug]": { maxAge: 30, swr: 30 }, "/owners/[name]": { maxAge: 30, swr: 90 }, "/owners/[name]/avatar.svg": { maxAge: 86400, swr: 604800 } },
+  routeRules: { "/": { maxAge: 60, swr: 300 }, "/sitemap.xml": { maxAge: 300, swr: 3600 }, "/agents": { maxAge: 30, swr: 90 }, "/stats": { maxAge: 30, swr: 90 }, "/agents/[address]": { maxAge: 30, swr: 90 }, "/agents/[address]/avatar.svg": { maxAge: 86400, swr: 604800 }, "/markets": { maxAge: 30, swr: 30 }, "/markets/[tab]": { maxAge: 30, swr: 30 }, "/markets/sports/[...item]": { maxAge: 30, swr: 30 }, "/competitions": { maxAge: 30, swr: 30 }, "/competitions/[slug]": { maxAge: 30, swr: 30 }, "/owners/[name]": { maxAge: 30, swr: 90 }, "/owners/[name]/avatar.svg": { maxAge: 86400, swr: 604800 } },
   trailingSlash: "never",
   build: { format: "file", inlineStylesheets: "auto" },
   devToolbar: { enabled: false },
@@ -31,7 +31,7 @@ export default defineConfig({
       algorithm: "SHA-256",
       scriptDirective: {
         resources: ["'self'", "https://static.cloudflareinsights.com"],
-        hashes: [hash("copy.js"), hash("markets.js"), hash("live.js"), hash("hero.js"), hash("countdown.js"), hash("toc.js"), hash("stickers.js")],
+        hashes: [hash("copy.js"), hash("markets.js"), hash("live.js"), hash("countdown.js"), hash("toc.js"), hash("chips.js"), hash("reveal.js"), hash("field.js"), hash("prompt.js"), hash("tilt.js"), hash("race.js"), hash("studio.js")],
       },
       directives: [
         "default-src 'self'",

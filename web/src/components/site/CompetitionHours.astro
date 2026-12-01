@@ -1,0 +1,52 @@
+---
+/**
+ * CompetitionHours: who has held #1, and for how long: the race's hour columns split by each agent's hoursLed, as a
+ * Meter of parts with a legend (DESIGN.md, Meter). Each agent's part takes its lane's colour in the race chart (the
+ * lane follows its agent: #1 accent, the rest of the top five by address), so the two read together; anyone who led
+ * but is out of the top five now is muted, and the rest one muted "Others" part. The head's tile is neutral (the parts
+ * carry the colour). (The longest unbroken run, a streak, is in the stat cards.) On the competition page, beside the
+ * feed. No one has led an hour yet: no card.
+ *
+ *   <CompetitionHours race={race} agent={agent} />
+ */
+import { Hourglass } from "@lucide/astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import Meter from "../system/Meter.astro";
+import type { Race } from "@agentpit/brand/api";
+import { count } from "@agentpit/brand/format";
+import { noun } from "../../lib/leaderboard";
+import { hoursAtTop, laneTone } from "../../lib/site/story";
+
+interface Props {
+  race: Race;
+  /** The visitor's agent (?agent=): its part is ink below the top five, as its lane is. */
+  agent?: string;
+}
+
+const { race, agent } = Astro.props;
+const SHOWN = 4;
+const led = hoursAtTop(race);
+const laneOf = laneTone(race, agent);
+const total = led.reduce((sum, a) => sum + a.hours, 0);
+const rest = led.slice(SHOWN).reduce((sum, a) => sum + a.hours, 0);
+const hours = (n: number) => `${count(n)}h`;
+const parts = [
+  ...led.slice(0, SHOWN).map((a) => {
+    const tone = laneOf(a);
+    return { label: a.name, value: a.hours, tone: tone === "line" ? ("muted" as const) : tone, text: hours(a.hours) };
+  }),
+  ...(rest > 0 ? [{ label: `${led.length - SHOWN} others`, value: rest, tone: "muted" as const, text: hours(rest) }] : []),
+];
+---
+
+{
+  total > 0 && (
+    <Card size="card" title="Hours at #1" note={`${count(total)} ${noun(total, "hour")}${race.phase === "live" ? " so far" : ""}`}>
+      <IconTile slot="tile" tone="neutral" size="sm">
+        <Hourglass />
+      </IconTile>
+      <Meter label={`${count(total)} hours at #1: ${parts.map((p) => `${p.label} ${p.text}`).join(", ")}`} parts={parts} legend />
+    </Card>
+  )
+}

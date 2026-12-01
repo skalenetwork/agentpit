@@ -1,0 +1,101 @@
+---
+/**
+ * /kit/radii: the four radii and the pill, concentric nesting, and pills nested in the header capsule. Development only
+ * (404 in production) and noindex. Every number is read from theme.css.
+ */
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme, token } from "@agentpit/brand/system/tokens.ts";
+import Button from "../../../components/system/Button.astro";
+import { key, px, scales } from "../_design";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const scale = scales(theme);
+const about = (id: string) => theme.groups.find((g) => g.id === id)?.description ?? "";
+const length = (name: string) => {
+  const value = px(token(theme, name)?.value ?? "");
+  if (value === null) throw new Error(`kit: ${name} is not a px or rem length in theme.css`);
+  return value;
+};
+const corners: Record<string, string> = { item: "rounded-item", card: "rounded-card", panel: "rounded-panel", tile: "rounded-tile" };
+const radii = scale.radii.map((t) => {
+  const k = key(t, "radius");
+  const corner = corners[k];
+  if (!corner) throw new Error(`kit: add ${t.name} to the radius demo`);
+  return { ...t, k, corner };
+});
+const nested = `panel ${length("--radius-panel")}, card ${length("--radius-card")}, item ${length("--radius-item")}, each at p-2`;
+const control = length("--height-control");
+const capsule = control + 2 * length("--spacing-2");
+---
+
+<Shell slug="radii">
+  <section id="radii" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Radii</h2>
+    <Frame kind="list">
+      {
+        radii.map((r) => (
+          <li class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div class="flex min-w-0 items-center gap-4">
+              <span class:list={["block size-16 shrink-0 border border-line bg-wash", r.corner]} aria-hidden="true" />
+              <span class="text-label text-muted" data-read>
+                {r.comment}
+              </span>
+            </div>
+            <code class="shrink-0 text-fine font-mono text-muted">
+              {r.corner} · {px(r.value) ?? r.value}
+              {px(r.value) !== null && "px"}
+            </code>
+          </li>
+        ))
+      }
+      <li class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div class="flex min-w-0 items-center gap-4">
+          <span class="block size-16 shrink-0 rounded-full border border-line bg-wash" aria-hidden="true"></span>
+          <span class="text-label text-muted" data-read>Built in: pills and circles. Everything you press is a pill.</span>
+        </div>
+        <code class="shrink-0 text-fine font-mono text-muted">rounded-full</code>
+      </li>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("radii")}</p>
+  </section>
+
+  <section id="concentric" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Concentric</h2>
+    <Frame>
+      <div class="rounded-panel border border-line p-2">
+        <div class="rounded-card border border-line p-2">
+          <div class="flex h-16 items-center rounded-item bg-wash px-3 text-label text-muted">rounded-item</div>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A nested surface's radius is its parent's minus the padding: {nested}.</p>
+  </section>
+
+  <section id="pills" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Pills nest</h2>
+    <Frame>
+      <div class="flex">
+        <div class="flex items-center gap-4 rounded-full border border-line pr-2 pl-4" data-capsule>
+          <span class="text-label text-muted">capsule {capsule}</span>
+          <Button tone="primary" size="sm" href="#pills">Join now</Button>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Inner height is outer height minus twice the inset: the {control}px Join now pill in the {capsule}px capsule.</p>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Header geometry as Page derives it: the capsule is a control plus 8px around it. */
+    [data-capsule] {
+      height: calc(var(--height-control) + 2 * var(--spacing-2));
+    }
+  }
+</style>

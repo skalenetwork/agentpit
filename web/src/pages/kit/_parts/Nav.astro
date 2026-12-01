@@ -1,0 +1,98 @@
+---
+/**
+ * The kit's sidebar: every page in its group, then the foot (the colour scheme switch, a Tabs, and the way out to
+ * the home page).
+ * Items are compact controls beside the article from lg, and field-tall touch targets two across in the phone's
+ * Contents. Items are muted at the reading weight; the current page is ink on the wash, so it is the one item that
+ * stands out. Group names are fine type, so they read as labels by size.
+ * Shell renders it twice, in the lg sidebar and in the phone's Contents disclosure, and only one of the two is ever
+ * displayed. Every kit link goes through link(), so the scheme a reader picks carries from page to page with no script.
+ */
+import { Moon, Sun, SunMoon } from "@lucide/astro";
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { decisions } from "../_data";
+import { elsewhere, groups, link, type Scheme, topic, topics } from "../_nav";
+
+interface Props {
+  /** The page being read: its item is current. */
+  slug: string;
+  scheme: Scheme;
+  /** Two items across (the phone's Contents), so the open list is half as tall. */
+  columns?: boolean;
+}
+
+const { slug, scheme, columns = false } = Astro.props;
+const here = topic(slug).path;
+const open = decisions.filter((d) => d.state === "open").length;
+const schemes: { id: Scheme; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+const sections = groups.map((group) => ({
+  group,
+  items: [
+    ...topics.filter((t) => t.group === group).map((t) => ({ title: t.group === "Overview" ? "Overview" : t.title, href: link(t.path, scheme), current: t.slug === slug, away: false, badge: t.slug === "overview" })),
+    ...elsewhere.filter((e) => e.group === group).map((e) => ({ title: e.title, href: e.path, current: false, away: true, badge: false })),
+  ],
+}));
+// The scheme tabs lead with their glyph: auto both, light the sun, dark the moon.
+const SCHEME_ICONS = { auto: SunMoon, light: Sun, dark: Moon } as const;
+---
+
+<nav aria-label="Design system" class="flex flex-col gap-4">
+  {
+    sections.map((s) => (
+      <div class:list={[columns ? "grid grid-cols-2 gap-1" : "flex flex-col gap-1"]}>
+        {s.group !== "Overview" && <p class="col-span-full px-3 text-fine text-muted">{s.group}</p>}
+        {s.items.map((item) => (
+          <a
+            class="flex h-field min-w-0 items-center gap-2 rounded-full px-3 text-label text-muted hover:bg-wash hover:text-ink current:bg-wash current:text-ink lg:h-control"
+            href={item.href}
+            aria-current={item.current ? "page" : undefined}
+            data-item
+            data-read
+          >
+            <span class="truncate">{item.title}</span>
+            {item.away && (
+              <span class="text-muted" aria-hidden="true">
+                ↗
+              </span>
+            )}
+            {item.badge && open > 0 && (
+              <span class="ml-auto flex">
+                <Badge tone="neutral">{open} open</Badge>
+              </span>
+            )}
+          </a>
+        ))}
+      </div>
+    ))
+  }
+</nav>
+{/* The Tabs track keeps its own width (stretched, its pills would pack left); the Button spans the column. */}
+<div class="flex flex-col items-start gap-2 border-t border-line pt-4">
+  <Tabs label="Colour scheme" items={schemes.map((s) => ({ label: s.label, href: link(here, s.id), current: s.id === scheme, icon: SCHEME_ICONS[s.id as keyof typeof SCHEME_ICONS] }))} />
+  <div class="flex flex-col self-stretch">
+    <Button tone="secondary" size="sm" href="/">Open the site</Button>
+  </div>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Page links at the reading weight (data-read): a long list of them never reads heavy. The current page is ink on
+       the wash, never bolder. */
+    [data-item] {
+      /* Inset, so the ring stays inside the sticky sidebar, whose scroll box would clip a ring drawn outside a
+         full-width item. */
+      outline-offset: -2px;
+      /* Colour and fill ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out);
+    }
+  }
+</style>

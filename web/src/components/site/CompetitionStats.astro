@@ -1,0 +1,110 @@
+---
+/**
+ * CompetitionStats: a race's stat cards, the first card group under its podium, each with an IconTile whose colour is
+ * its subject (DESIGN.md, Patterns: stat cards): the time (amber, CompetitionTime: the page's one countdown), the
+ * prize pool (amber, stakes), the trades (teal, trading) and the lead changes (violet, rank). On the competition page,
+ * the cards are the first row of its one card grid, so the caller passes no wrapper.
+ *
+ *   <div class="flex flex-col gap-4"><CompetitionStats race={race} now={now} />…the next row of cards…</div>
+ *
+ * Before the start nobody has traded, so the trades and lead changes give way to the entrants; a practice race shows
+ * its entrants in the prize's place. The entrants otherwise sit in the PageHead's meta. The lead changes count closed
+ * hours only (countedChanges), so the figure never goes back down when the API takes back a change in the hour that is
+ * still running; under it the lead story in one line: who took #1 and when (once the hour has closed; "ahead this hour"
+ * while it has not), at the end how many hours the winner led, else the record run at #1 in an orange Badge.
+ */
+import { ArrowLeftRight, Crown, Trophy, Users } from "@lucide/astro";
+import Badge from "../system/Badge.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import type { Race } from "@agentpit/brand/api";
+import { ago, count, pool, prize } from "@agentpit/brand/format";
+import { noun } from "../../lib/leaderboard";
+import { stageOf } from "../../lib/site/race";
+import { countedChanges, hourColumns, leadChanges, longestRun, placed, tradeTotals } from "../../lib/site/story";
+import CompetitionTime from "./CompetitionTime.astro";
+
+interface Props {
+  race: Race;
+  /** The page's one nowSeconds(). */
+  now: number;
+}
+
+const { race, now } = Astro.props;
+const stage = stageOf(race, now);
+const before = stage === "upcoming" || stage === "locked";
+const practice = !race.prizes.length;
+const { trades, traders } = tradeTotals(race);
+const hours = hourColumns(race);
+const run = longestRun(race);
+const changes = countedChanges(race);
+const latest = leadChanges(race).at(-1);
+const [first] = placed(race);
+const top = race.prizes[0];
+// The lead story, one line under the lead changes.
+const story =
+  !first || stage === "closing"
+    ? null
+    : stage === "final"
+      ? hours
+        ? `${first.name} led ${count(first.hoursLed)} of ${count(hours)}h`
+        : null
+      : latest && latest.to.address === first.address
+        ? latest.provisional
+          ? `${first.name} ahead this hour`
+          : `${first.name} took #1 · ${ago(latest.at, now)}`
+        : null;
+const cards = before ? 2 + Number(!practice) : 4;
+const cols = { 2: "grid-cols-1 sm:grid-cols-2", 3: "grid-cols-1 sm:grid-cols-3", 4: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" } as const;
+---
+
+<div class:list={["grid gap-4", cols[cards as 2 | 3 | 4]]}>
+  <CompetitionTime race={race} now={now} />
+  {
+    !practice && (
+      <Card size="card" title="Prizes" figure={{ value: pool(race.prizes), unit: "in SKL", sub: `${top ? `${prize(top)} to #1 · ` : ""}top ${count(race.prizes.length)} paid` }}>
+        <IconTile slot="tile" tone="amber" size="sm">
+          <Trophy />
+        </IconTile>
+      </Card>
+    )
+  }
+  {
+    (before || practice) && (
+      <Card size="card" title="Entrants" figure={{ value: count(race.entrants), sub: before ? "entered so far" : `${count(race.ranked)} on the board` }}>
+        <IconTile slot="tile" tone="pink" size="sm">
+          <Users />
+        </IconTile>
+      </Card>
+    )
+  }
+  {
+    !before && (
+      <>
+        <Card size="card" title="Trades" figure={{ value: count(trades), sub: `by ${count(traders)} ${noun(traders, "agent")}` }}>
+          <IconTile slot="tile" tone="teal" size="sm">
+            <ArrowLeftRight />
+          </IconTile>
+        </Card>
+        <Card size="card" title="Lead changes" figure={{ value: count(changes) }}>
+            <IconTile slot="tile" tone="violet" size="sm">
+              <Crown />
+            </IconTile>
+            <Fragment slot="sub">
+              {story ? (
+                story
+              ) : run ? (
+                <>
+                  <Badge tone="orange">{`${count(run.hours)}h`}</Badge> longest at #1 · {run.name}
+                </>
+              ) : hours ? (
+                `in ${count(hours)} ${noun(hours, "hour")} of racing`
+              ) : (
+                "No hour has closed yet"
+              )}
+            </Fragment>
+          </Card>
+      </>
+    )
+  }
+</div>

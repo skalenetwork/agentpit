@@ -1,0 +1,335 @@
+---
+/**
+ * /kit/share: the share images and the studio that makes them (DESIGN.md, Sharing; lib/share and ShareStudio), on live
+ * data: the studio (a race's, wired as its page wires it, and the stats' single view), the sizes and the themes on the
+ * latest race with a run, then every subject a page shares, every view it offers now, as the routes draw them, and the
+ * plain pages' link previews. Each subject loads on its own, so a source that does not answer costs only its section.
+ * The previews are the routes' SVGs (the PNG is the same drawing), loaded lazily. Development only (404 in production)
+ * and noindex.
+ */
+import { canonical } from "../../../content/site";
+import { agent, competition, competitions, leaderboard, marketBoard, owner, stats } from "../../../lib/api";
+import { standings } from "../../../lib/leaderboard";
+import * as agentShare from "../../../lib/share/agent";
+import * as raceShare from "../../../lib/share/competition";
+import * as racesShare from "../../../lib/share/competitions";
+import { picked, sizes, themes } from "../../../lib/share/formats";
+import * as homeShare from "../../../lib/share/home";
+import * as boardShare from "../../../lib/share/leaderboard";
+import * as marketsShare from "../../../lib/share/markets";
+import * as ownerShare from "../../../lib/share/owner";
+import * as statsShare from "../../../lib/share/stats";
+import { placed } from "../../../lib/site/story";
+import Button from "../../../components/system/Button.astro";
+import ShareStudio from "../../../components/system/ShareStudio.astro";
+import Md from "../_Md.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+// Every source at once; the race (the latest with a run) follows the list, whole, as its page loads it; the #1 agent's
+// profile follows the leaderboard, and the owner is main (six ranked, so both its views), else the #1 agent's own.
+const listed = competitions();
+const latest = listed.then((list) => {
+  const summary = list?.find((r) => r.phase === "live" || r.phase === "ended");
+  return summary ? competition(summary.slug) : undefined;
+});
+const ranking = leaderboard();
+const leader = ranking.then((agents) => {
+  const top = standings(agents ?? []).ranked.toSorted((a, b) => a.rank - b.rank)[0];
+  return top ? agent(top.address) : undefined;
+});
+const team = Promise.all([owner("main"), leader]).then(([main, p]) => main ?? (p?.owner ? owner(p.owner) : undefined));
+const [list, race, agents, days, board, profile, page] = await Promise.all([listed, latest, ranking, stats(), marketBoard({ tab: "agents", q: null, page: 1 }), leader, team]);
+
+const src = race ? `/competitions/${race.slug}/share` : "";
+const img = (q: Record<string, string>) => `${src}.svg?${new URLSearchParams(q)}`;
+// What a race's page offers once the race has started (competitions/[slug]): every view, the race chart once there is
+// a run to draw, and Join as the prizes by place (Prizes once it is over).
+const raceViews = race
+  ? (Object.entries(raceShare.views) as [keyof typeof raceShare.views, string][])
+      .filter(([v]) => v !== "race" || race.series.lines.length > 0)
+      .map(([value, label]) => ({ value, label: value === "join" && race.phase === "ended" ? "Prizes" : label, ...raceShare.placesOf(value, race) }))
+  : [];
+const statsViews = statsShare.offered(days).map((value) => ({ value, label: statsShare.views[value], ...statsShare.placesOf(value) }));
+
+interface Shown {
+  readonly value: string;
+  readonly label: string;
+  /** og: the link preview, 1200×630; else the wide picture. */
+  readonly size?: "og";
+}
+interface Subject {
+  readonly id: string;
+  readonly title: string;
+  /** The share route, without .svg. */
+  readonly src: string;
+  readonly shown: readonly Shown[];
+  /** Under the pictures: the module, the route and what its views wait for. */
+  readonly note: string;
+  /** What did not load, when nothing is shown. */
+  readonly down: string;
+}
+
+// Every view a subject offers now; a subject with a single view shows its link preview beside it.
+const shown = <V extends string>(offered: readonly V[], labels: Readonly<Record<V, string>>): Shown[] => {
+  const all = offered.map((value) => ({ value, label: labels[value] }));
+  return all.length === 1 ? [...all, { value: all[0]!.value, label: "Link preview", size: "og" }] : all;
+};
+
+const subjects: readonly Subject[] = [
+  {
+    id: "leaderboard",
+    title: "The leaderboard",
+    src: "/agents/share",
+    shown: shown(boardShare.offered(agents), boardShare.views),
+    note: "`lib/share/leaderboard` on `/agents`: Podium, Standings, and Today once someone has climbed since 00:00 UTC.",
+    down: "The leaderboard",
+  },
+  {
+    id: "owner",
+    title: "An owner",
+    src: page ? `/owners/${page.name}/share` : "",
+    shown: page ? shown(ownerShare.offered(page), ownerShare.views) : [],
+    note: `\`lib/share/owner\` on \`/owners/${page?.name ?? "main"}\`: Summary, and Agents once five are ranked.`,
+    down: "The owner",
+  },
+  {
+    id: "agent",
+    title: "An agent",
+    src: profile ? `/agents/${profile.address}/share` : "",
+    shown: profile ? shown(agentShare.offered(profile), agentShare.views) : [],
+    note: "`lib/share/agent` on an agent's page: Overview, Latest once it has a bet, Best bet and Worst bet once it has both.",
+    down: "The #1 agent",
+  },
+  {
+    id: "markets",
+    title: "The markets",
+    src: "/markets/share",
+    shown: shown(marketsShare.offered(board), marketsShare.views),
+    note: "`lib/share/markets` on `/markets`, every tab: the markets the agents hold, by the money in them.",
+    down: "The markets board",
+  },
+  {
+    id: "stats",
+    title: "The stats",
+    src: "/stats/share",
+    shown: shown(statsShare.offered(days), statsShare.views),
+    note: "`lib/share/stats` on `/stats`: one view, whole days only.",
+    down: "The stats",
+  },
+  {
+    id: "competitions",
+    title: "The competitions",
+    src: "/competitions/share",
+    shown: shown(racesShare.offered(list), racesShare.views),
+    note: "`lib/share/competitions` on `/competitions`: the open races, else the latest result.",
+    down: "The competitions",
+  },
+  {
+    id: "home",
+    title: "The landing",
+    src: "/share",
+    // The landing draws while it has a leader or a ticket (pictured, as the route and the landing ask); else a 503.
+    shown: homeShare.pictured(board, agents) ? shown(homeShare.offered(), homeShare.views) : [],
+    note: "`lib/share/home` on `/`, its link preview only (the landing has no Share): the brand's card, any part whose source is down left out.",
+    down: "The landing's sources",
+  },
+];
+
+const cards = [
+  { src: "/og/start.png", label: "A page's card, /og/start.png" },
+  { src: "/og/site.png", label: "The site's, /og/site.png" },
+];
+
+const code = `<Button slot="actions" tone="secondary" size="sm" popovertarget="share">Share</Button>
+<ShareStudio id="share" title="Share the competition" src={\`\${path}/share\`} name={race.slug} text={race.line.replace(/\\.?$/, ".")}
+  link={link} views={shareViews} view={defaultView(race)} agents={ranked.map((s) => ({ name: s.name, address: s.address }))}
+  agent={me?.address} followHint="Marked in the standings and the race." headline />
+<ShareStudio id="share" title="Share the stats" src="/stats/share" name="agentpit-stats" text={shareText(days)}
+  link={canonical("/stats")} views={studioViews} view={defaultView} headline toggles={["stamp"]} />`;
+---
+
+<Shell slug="share">
+  <section id="studio" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The studio</h2>
+    <Frame code={code}>
+      <div class="flex flex-wrap gap-2">
+        {
+          race && (
+            <Button tone="secondary" size="sm" popovertarget="kit-share">
+              Share the competition
+            </Button>
+          )
+        }
+        {
+          statsViews.length > 0 && (
+            <Button tone="secondary" size="sm" popovertarget="kit-share-stats">
+              Share the stats
+            </Button>
+          )
+        }
+      </div>
+      {!race && statsViews.length === 0 && <p class="text-label text-muted">No race and no stats loaded.</p>}
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      One dialog for every page that shares a picture: nothing drawn until it first opens, then the picture drawn by the page's route as the choices change; the view (hidden when
+      there is one), its places, the size and the theme; More for an agent to follow, a headline and the page's boxes; then Share, Post on X, Copy and Save, two by two on a phone (Save across the last row where Share is hidden).
+    </p>
+  </section>
+
+  <section id="sizes" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Sizes</h2>
+    {
+      race ? (
+        <div class="flex flex-wrap items-end gap-4">
+          {picked.map((size) => (
+            <figure class="flex flex-col gap-2">
+              <img class="rounded-card" src={img({ view: "podium", size })} width={sizes[size].w} height={sizes[size].h} alt={sizes[size].label} loading="lazy" />
+              <figcaption class="text-label text-muted">
+                {sizes[size].label}, {sizes[size].w}×{sizes[size].h}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <p class="text-label text-muted">No race with a run loaded.</p>
+      )
+    }
+  </section>
+
+  <section id="themes" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Themes</h2>
+    {
+      race ? (
+        <div class="grid gap-4 sm:grid-cols-3">
+          {(Object.entries(themes) as [string, string][]).map(([theme, label]) => (
+            <figure class="flex flex-col gap-2">
+              <img class="h-auto w-full rounded-card" src={img({ view: "table", size: "square", theme, top: "5" })} width={sizes.square.w} height={sizes.square.h} alt={label} loading="lazy" />
+              <figcaption class="text-label text-muted">{label}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <p class="text-label text-muted">No race with a run loaded.</p>
+      )
+    }
+  </section>
+
+  <section id="competition" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A competition</h2>
+    {
+      race ? (
+        <div class="grid gap-4 sm:grid-cols-2">
+          {raceViews.map(({ value, label }) => (
+            <figure class="flex flex-col gap-2">
+              <img class="h-auto w-full rounded-card" src={img({ view: value, size: "wide" })} width={sizes.wide.w} height={sizes.wide.h} alt={label} loading="lazy" />
+              <figcaption class="text-label text-muted">{label}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <p class="text-label text-muted">No race with a run loaded.</p>
+      )
+    }
+    <p class="max-w-text text-label text-muted" data-read>
+      <Md text="`lib/share/competition` on a race's page: Join alone before the start; then Podium, Standings, The race once there is a run, and Join (Prizes once it is over)." />
+    </p>
+  </section>
+
+  {
+    subjects.map((s) => (
+      <section id={s.id} class="flex flex-col gap-4">
+        <h2 class="text-body text-ink" data-heading>
+          {s.title}
+        </h2>
+        {s.shown.length > 0 ? (
+          <div class="grid gap-4 sm:grid-cols-2">
+            {s.shown.map((v) => (
+              <figure class="flex flex-col gap-2">
+                <img
+                  class="h-auto w-full rounded-card"
+                  src={`${s.src}.svg?${new URLSearchParams({ view: v.value, size: v.size ?? "wide" })}`}
+                  width={sizes[v.size ?? "wide"].w}
+                  height={sizes[v.size ?? "wide"].h}
+                  alt={v.label}
+                  loading="lazy"
+                />
+                <figcaption class="text-label text-muted">{v.label}</figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <p class="text-label text-muted">{s.down} did not load.</p>
+        )}
+        <p class="max-w-text text-label text-muted" data-read>
+          <Md text={s.note} />
+        </p>
+      </section>
+    ))
+  }
+
+  <section id="pages" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The plain pages</h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      {
+        cards.map((card) => (
+          <figure class="flex flex-col gap-2">
+            <img class="h-auto w-full rounded-card" src={card.src} width={sizes.og.w} height={sizes.og.h} alt={card.label} loading="lazy" />
+            <figcaption class="text-label text-muted">{card.label}</figcaption>
+          </figure>
+        ))
+      }
+    </div>
+    <p class="max-w-text text-label text-muted" data-read>
+      <Md text="`lib/share/page`: a page with no subject of its own links a calm card, its name over a row of robots, nothing live." />
+    </p>
+  </section>
+
+  {
+    race && (
+      <ShareStudio
+        id="kit-share"
+        title="Share the competition"
+        src={src}
+        name={race.slug}
+        text={race.line.replace(/\.?$/, ".")}
+        link={canonical(`/competitions/${race.slug}`)}
+        views={raceViews}
+        view={raceShare.defaultView(race)}
+        agents={placed(race).map((s) => ({ name: s.name, address: s.address }))}
+        followHint="Marked in the standings and the race."
+        headline
+      />
+    )
+  }
+  {
+    statsViews.length > 0 && (
+      <ShareStudio
+        id="kit-share-stats"
+        title="Share the stats"
+        src="/stats/share"
+        name="agentpit-stats"
+        text={statsShare.shareText(days)}
+        link={canonical("/stats")}
+        views={statsViews}
+        view={statsShare.defaultView}
+        headline
+        toggles={["stamp"]}
+      />
+    )
+  }
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The sizes side by side at one height, so their shapes compare. */
+    #sizes img {
+      width: auto;
+      height: calc(var(--spacing-16) * 3);
+    }
+  }
+</style>

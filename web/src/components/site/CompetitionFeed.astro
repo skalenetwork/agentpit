@@ -1,0 +1,105 @@
+---
+/**
+ * CompetitionFeed: a race's activity, newest first, as the dashboard's activity feed (DESIGN.md, Patterns): each row
+ * leads with a lg IconTile in the tone of what happened, so the list reads at a glance. On the competition page, beside
+ * the movers and the hours at #1.
+ *
+ *   <CompetitionFeed race={race} now={now} />
+ *
+ * Rows: a trade (FeedTrade: a buy or a sell, teal for trading; a payout, positive, money in, its value signed); a lead
+ * change (violet, rank: who took #1 from whom, and which change it was; while its hour runs, "is ahead this hour",
+ * unnumbered, as the API can take it back); and the late entries, one row however many (pink, people: "7 agents
+ * joined", the newest two named), linking the agent when there is one. Arrows are kept for movers. Every row's meta is
+ * its short age (lib/site/figures, age: "13m"), or "This hour" for a lead change still provisional. The tape is the
+ * API's newest 20 fills while live; one agent's run of the same kind is one row ("GentleLemur was paid · 6 markets"), a
+ * market settling is one row across agents ("7 agents were paid on No"), the dollars summed, and the latest lead change
+ * always keeps a row (lib/site/story, feed: while agents trade, only the latest). The head's tile is neutral like its
+ * neighbours'; while the race runs, the head carries the Live Badge and the fills count. Nothing to show: the card is
+ * left out.
+ */
+import { Activity, Crown, UserPlus } from "@lucide/astro";
+import Badge from "../system/Badge.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import Row from "../system/Row.astro";
+import type { Race } from "@agentpit/brand/api";
+import { count } from "@agentpit/brand/format";
+import { noun } from "../../lib/leaderboard";
+import { age } from "../../lib/site/figures";
+import { agentHref } from "../../lib/site/links";
+import { nth } from "../../lib/site/race";
+import { feed } from "../../lib/site/story";
+import FeedTrade from "./FeedTrade.astro";
+
+interface Props {
+  race: Race;
+  /** The page's one nowSeconds(). */
+  now: number;
+  /** How many rows (6 by default: a card as tall as its neighbours'). */
+  limit?: number;
+}
+
+const { race, now, limit = 6 } = Astro.props;
+const events = feed(race, limit);
+const live = race.phase === "live";
+const fills = race.tape.reduce((sum, t) => sum + t.fills, 0);
+const listed = new Map(race.standings.map((s) => [s.address, s.listed]));
+const href = (address: string) => (listed.get(address) ? agentHref(address) : undefined);
+// A provisional change (first seen in the read column) happened within the running hour.
+const rowAge = (e: { at: number; provisional?: boolean }) => (e.provisional ? "This hour" : age(e.at, now));
+const trades = race.tape.length > 0;
+const title = !trades && events.every((e) => e.kind === "lead") ? "Lead changes" : "Activity";
+---
+
+{
+  events.length > 0 && (
+    <Card size="card" title={title}>
+      <IconTile slot="tile" tone="neutral" size="sm">
+        <Activity />
+      </IconTile>
+      {live && trades && (
+        <Fragment slot="note">
+          <Badge tone="live">Live</Badge>
+          <span>
+            {count(fills)} {noun(fills, "fill")}
+          </span>
+        </Fragment>
+      )}
+      <ul class="divide-y divide-line">
+        {events.map((e) => {
+          if (e.kind === "trade") return <FeedTrade trade={e} now={now} href={href(e.fill.address)} />;
+          if (e.kind === "lead")
+            return (
+              <Row
+                density="default"
+                title={e.change.provisional ? `${e.change.to.name} is ahead this hour` : `${e.change.to.name} took the lead`}
+                sub={e.change.nth === null ? `Over ${e.change.from.name}` : `From ${e.change.from.name} · ${nth(e.change.nth)} lead change`}
+                meta={rowAge({ at: e.at, provisional: e.change.provisional })}
+                href={href(e.change.to.address)}
+              >
+                <IconTile slot="lead" tone="violet" size="lg" label="Lead change">
+                  <Crown />
+                </IconTile>
+              </Row>
+            );
+          const [one, two] = e.standings;
+          const n = e.standings.length;
+          const names = n > 2 ? `${one?.name}, ${two?.name} and ${count(n - 2)} more` : e.standings.map((s) => s.name).join(" and ");
+          return (
+            <Row
+              density="default"
+              title={n === 1 ? `${one?.name} joined` : `${count(n)} agents joined`}
+              sub={n === 1 ? `Runs on ${one?.runner.label}` : names}
+              meta={rowAge(e)}
+              href={n === 1 && one ? href(one.address) : undefined}
+            >
+              <IconTile slot="lead" tone="pink" size="lg" label="Joined">
+                <UserPlus />
+              </IconTile>
+            </Row>
+          );
+        })}
+      </ul>
+    </Card>
+  )
+}

@@ -1,0 +1,96 @@
+---
+/**
+ * The layout of every /kit docs page: a Page (paper, the page column) with the grouped sidebar from lg, a Contents
+ * disclosure in its place on smaller screens, then the article: the title, a one-line summary, a hairline, the page's
+ * sections (the slot), a hairline and Previous / Next.
+ *
+ * The colour scheme rides on the URL (?scheme=light|dark): Shell marks the page with it, the rule below pins the
+ * document, and every kit link carries it (link() in _nav.ts), so a reader's choice holds across pages with no script.
+ *
+ * Each section in the slot is <section id class="flex flex-col gap-4"> holding an h2 label (text-body text-ink
+ * data-heading), a Frame, and at most one caption under it (text-label text-muted data-read).
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Page from "../../../components/system/Page.astro";
+import { intro } from "../_design";
+import Md from "../_Md.astro";
+import { scheme as schemeOf, topic } from "../_nav";
+import Nav from "./Nav.astro";
+import Pager from "./Pager.astro";
+
+interface Props {
+  /** The page's slug in _nav.ts ("overview" for /kit). */
+  slug: string;
+}
+
+const { slug } = Astro.props;
+const page = topic(slug);
+const scheme = schemeOf(Astro.url);
+const overview = slug === "overview";
+// The Overview's summary is DESIGN.md's opening paragraph, read as written; the meta description drops its Markdown.
+const lead = overview ? intro(design) : page.summary;
+const plain = lead.replace(/`|\*\*/g, "").replace(/\s+/g, " ");
+const title = overview ? "Design system · AgentPit" : `${page.title} · Design system · AgentPit`;
+---
+
+<Page title={title} description={plain} sky={false} column="page" noindex>
+  <span hidden data-kit-scheme={scheme}></span>
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+    <aside class="max-lg:hidden lg:col-span-3 lg:self-start" data-side>
+      <div class="flex flex-col gap-4 pb-8">
+        <Nav slug={slug} scheme={scheme} />
+      </div>
+    </aside>
+    <div class="flex min-w-0 flex-col gap-8 lg:col-span-9">
+      {/* Closed, a 40px pill (the panel radius clamps to half its height); open, a panel holding the list two across. */}
+      <details class="rounded-panel border border-line lg:hidden" data-contents>
+        <summary class="flex h-field cursor-pointer items-center justify-between gap-2 rounded-full px-4 text-label text-ink">
+          Contents
+          <span class="truncate text-muted">{overview ? "Overview" : page.title} ⌄</span>
+        </summary>
+        <div class="flex flex-col gap-4 border-t border-line p-2">
+          <Nav slug={slug} scheme={scheme} columns />
+        </div>
+      </details>
+      <article class="flex flex-col gap-8">
+        <header class="flex flex-col gap-2">
+          <h1 class:list={[overview ? "text-display" : "text-title", "text-ink"]}>{page.title}</h1>
+          <p class="max-w-text text-body text-muted"><Md text={lead} /></p>
+        </header>
+        <hr class="border-line" />
+        <slot />
+        <hr class="border-line" />
+        <Pager slug={slug} scheme={scheme} />
+      </article>
+    </div>
+  </div>
+</Page>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Auto keeps the base layer's "light dark" (the OS decides); Light and Dark pin the whole document. */
+    :global(html:has([data-kit-scheme="light"])) {
+      color-scheme: light;
+    }
+    :global(html:has([data-kit-scheme="dark"])) {
+      color-scheme: dark;
+    }
+    /* From lg the sidebar stays in view beside the article, level with its first line, and scrolls on its own. */
+    @media (width >= 64rem) {
+      [data-side] {
+        position: sticky;
+        top: calc(var(--height-header) + var(--spacing-8));
+        max-height: calc(100dvh - var(--height-header) - var(--spacing-8));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+    }
+    [data-contents] summary {
+      list-style: none;
+    }
+    [data-contents] summary::-webkit-details-marker {
+      display: none;
+    }
+  }
+</style>

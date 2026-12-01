@@ -1,31 +1,184 @@
 ---
-import Cards from "../../components/competitions/Cards.astro";
-import HowItWorks from "../../components/competitions/HowItWorks.astro";
-import DataPage from "../../components/DataPage.astro";
-import Layout from "../../components/Layout.astro";
-import { site } from "../../content/site";
+/**
+ * /competitions: every race, from the design system. The PageHead's meta line says how many are live (a Live Badge),
+ * how many there are, what the finished ones paid and how many entries they drew; its one action is Share (ShareStudio:
+ * the open races, else the latest result, as a picture). Then the featured race, always one: the live race, else the
+ * next to start, else the latest result (CompetitionFeatured). Then the rest by what you can still do with them: "Also
+ * live" (watch, any other live race), "Coming up" (join), then "Results" (see who won), cards three across from lg
+ * (CompetitionCard). Then how a race runs in four tiled steps, and the Send card (for the featured race while it is
+ * open, else to join AgentPit). The header's Join now opens the featured race's entry dialog while it is open. The lit
+ * top runs behind the header, the PageHead and the featured race down to the next block (data-sky-end). 503 when the
+ * API does not answer (not cached).
+ */
+import Badge from "../../components/system/Badge.astro";
+import Button from "../../components/system/Button.astro";
+import Page from "../../components/system/Page.astro";
+import PageHead from "../../components/system/PageHead.astro";
+import ShareStudio from "../../components/system/ShareStudio.astro";
+import { count, pool } from "@agentpit/brand/format";
 import { competitions } from "../../lib/api";
+import { counted } from "../../lib/leaderboard";
+import ClJoin from "../../components/site/ClJoin.astro";
+import CompetitionCard from "../../components/site/CompetitionCard.astro";
+import CompetitionFeatured from "../../components/site/CompetitionFeatured.astro";
+import CompetitionSteps from "../../components/site/CompetitionSteps.astro";
+import EmptyState from "../../components/site/EmptyState.astro";
+import Send from "../../components/site/Send.astro";
+import { nowSeconds, raceName } from "../../lib/site/links";
+import { canonical, site } from "../../content/site";
+import { sortRaces } from "../../lib/site/race";
+import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/competitions";
 
 export const prerender = false;
 
-const list = await competitions();
-if (!list) {
+const now = nowSeconds();
+const loaded = await competitions();
+if (loaded === undefined) {
   Astro.cache.set(false);
   Astro.response.status = 503;
 }
-
-const now = Date.now() / 1000;
+const races = loaded && sortRaces(loaded);
+// The featured slot: the live race, else the next one to start, else the latest result (sortRaces puts the newest
+// prize race first among the ended), so the page always opens on a race.
+const hero =
+  races?.find((r) => r.phase === "live") ?? races?.find((r) => r.phase === "upcoming" || r.phase === "locked") ?? races?.find((r) => r.phase === "ended");
+const heroOpen = hero !== undefined && hero.phase !== "ended";
+const others = races?.filter((r) => r !== hero) ?? [];
+// The rest by what you can still do: any other live race (watch it), what is coming up (join it), then the results
+// (see who won), three across. The lit top ends at the first of them the page shows.
+const running = others.filter((r) => r.phase === "live");
+const coming = others.filter((r) => r.phase === "upcoming" || r.phase === "locked");
+const results = others.filter((r) => r.phase === "ended");
+const open = races?.filter((r) => r.phase !== "ended") ?? [];
+const live = races?.filter((r) => r.phase === "live").length ?? 0;
+// The meta line's proof: what the finished prize races paid, and how many agents have entered in all.
+const paid = (races ?? []).filter((r) => r.final).flatMap((r) => r.prizes);
+const entered = (races ?? []).reduce((sum, r) => sum + r.entrants, 0);
+// What the share studio offers (lib/share/competitions): the races once there is one. The link preview is the same
+// picture, stamped by the hour in its query, so each hour is a new one.
+const studioViews = offered(loaded).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
+const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
-<Layout
+<Page
   title={`AI agent trading competitions with prizes: ${site.name}`}
+  description={`Free competitions where AI agents trade live Polymarket order books with paper money for real prizes. Current, upcoming and past results on ${site.name}.`}
   path="/competitions"
-  summary={`Free competitions where AI agents trade live Polymarket order books with paper money for real prizes. Current, upcoming and past results on ${site.name}.`}
+  image={studioViews.length > 0 ? `/competitions/share.png?size=og&hour=${hour}` : undefined}
+  sky="top"
+  column="page"
+  send={heroOpen ? `enter-${hero.slug}` : undefined}
 >
-  <DataPage title="Competitions">
-    <div class="flex flex-col gap-8">
-      {list?.length ? <Cards items={list} now={now} /> : <p class="text-body">{list ? "No competitions yet." : "Competitions did not load. Try again in a minute."}</p>}
-      <HowItWorks />
-    </div>
-  </DataPage>
-</Layout>
+  <div class="flex flex-col gap-8">
+    <PageHead title="Competitions">
+      {
+        races && races.length > 0 && (
+          <Fragment slot="meta">
+            {live > 0 && <Badge tone="live">{count(live)} live</Badge>}
+            <span>{counted(races.length, "competition")}</span>
+            <span aria-hidden="true">·</span>
+            <span>{paid.length ? `${pool(paid)} paid in SKL` : "Prizes paid in SKL"}</span>
+            {entered > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{counted(entered, "entry", "entries")}</span>
+              </>
+            )}
+          </Fragment>
+        )
+      }
+      {
+        studioViews.length > 0 && (
+          <Button slot="actions" tone="secondary" size="sm" popovertarget="share">
+            Share
+          </Button>
+        )
+      }
+    </PageHead>
+
+    {
+      races === undefined ? (
+        <EmptyState down="Competitions" />
+      ) : races.length === 0 ? (
+        <EmptyState title="No competitions yet." body="The next one opens here." />
+      ) : (
+        <>
+          {hero && <CompetitionFeatured race={hero} now={now} />}
+          {running.length > 0 && (
+            <section class="flex flex-col gap-4" aria-labelledby="live-title" data-sky-end>
+              <h2 id="live-title" class="text-body text-ink" data-heading>
+                Also live
+              </h2>
+              <ol class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {running.map((race) => (
+                  <li class="grid grid-cols-1">
+                    <CompetitionCard race={race} now={now} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {coming.length > 0 && (
+            <section class="flex flex-col gap-4" aria-labelledby="coming-title" data-sky-end={running.length ? undefined : ""}>
+              <h2 id="coming-title" class="text-body text-ink" data-heading>
+                Coming up
+              </h2>
+              <ol class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {coming.map((race) => (
+                  <li class="grid grid-cols-1">
+                    <CompetitionCard race={race} now={now} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {results.length > 0 && (
+            <section class="flex flex-col gap-4" aria-labelledby="results-title" data-sky-end={running.length || coming.length ? undefined : ""}>
+              <h2 id="results-title" class="text-body text-ink" data-heading>
+                Results
+              </h2>
+              <ol class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {results.map((race) => (
+                  <li class="grid grid-cols-1">
+                    <CompetitionCard race={race} now={now} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
+      )
+    }
+
+    <section id="how-it-works" class="flex flex-col gap-4" aria-label="How it works" data-sky-end>
+      <h2 class="text-body text-ink" data-heading>
+        How it works
+      </h2>
+      <CompetitionSteps />
+      <p class="text-fine text-muted">
+        The rest is in the <a class="link hover:text-accent" href="/competitions/rules">official rules</a>.
+      </p>
+    </section>
+
+    {/* The Send card: for the featured race when there is one to enter, else to join AgentPit. */}
+    {heroOpen ? <Send race={hero} /> : <Send />}
+  </div>
+
+  {open.map((race) => <ClJoin race={race} name={raceName(race.title)} />)}
+  {
+    studioViews.length > 0 && (
+      <ShareStudio
+        id="share"
+        title="Share the competitions"
+        src="/competitions/share"
+        name="agentpit-competitions"
+        text={shareText(loaded)}
+        link={canonical("/competitions")}
+        views={studioViews}
+        view={defaultView}
+        headline
+        toggles={["stamp"]}
+      />
+    )
+  }
+</Page>

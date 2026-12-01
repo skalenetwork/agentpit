@@ -1,0 +1,64 @@
+---
+/**
+ * TicketFlip: one ticket (components/site/Ticket) beside a Sentence whose chips rotate through trades, always the trade
+ * the chips are saying. A deck of the trades' tickets, one in front; when the chips of its `group` step to the next
+ * trade, chips.js turns the ticket in front edge-on and the next one turns in behind it, landing on a spring, on the
+ * same step as the chips (a click on a chip flips it too). One ticket and no flip when there is one trade; still with
+ * reduced motion (the chips are too). Goes in the Sentence's `aside` slot: right of the words, hanging from the last
+ * line down (clear of the trade's line, which grows with its chips), tilted, at 80%, by the screen's right edge (never
+ * past it, 24px in) and never more than 464px from the middle; from lg. Every ticket is a link to its agent and tilts under
+ * the pointer (Ticket).
+ *
+ *   <Sentence as="h2">… <Chip kind="rotating" group="trade" options={who} /> bets on <Chip kind="rotating" group="trade" options={what} />…
+ *     <TicketFlip slot="aside" group="trade" tickets={bets} />
+ *   </Sentence>
+ */
+import type { Ticket as T } from "../../lib/site/tickets";
+import Ticket from "./Ticket.astro";
+
+interface Props {
+  /** The trades' tickets, in the order of the chips they follow (lib/site/look's bets beside its who and what). */
+  tickets: readonly T[];
+  /** The data-group of the chips it follows. */
+  group: string;
+}
+
+const { tickets, group } = Astro.props;
+---
+
+{
+  tickets.length > 0 && (
+    <div class="grid" data-deck data-group={group}>
+      {tickets.map((t, i) => (
+        <div data-leaf hidden={i > 0}>
+          <Ticket ticket={t} tone={i % 2 ? "dark" : "light"} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Right of the words, hanging from the last line down (the trade's line above it grows and shrinks with its chips),
+       80% and tilted: its right edge at most 24px in from the screen's (the layout box is 256px; at 80% the ticket
+       shows 26px in from each side of it), its left never more than 464px from the middle, so it keeps near the
+       words on a wide screen. */
+    [data-deck] {
+      position: absolute;
+      top: 50%;
+      left: min(calc(50% + 50vw - var(--spacing-16) * 3.6 - var(--spacing-6)), calc(50% + var(--spacing-16) * 7.25));
+      translate: 0 -14%;
+      rotate: 8deg;
+      scale: 0.8;
+      perspective: calc(var(--spacing-16) * 16);
+      pointer-events: auto;
+    }
+    /* The tickets lie on one another; chips.js turns them about their upright middle. */
+    [data-leaf] {
+      grid-area: 1 / 1;
+      backface-visibility: hidden;
+    }
+  }
+</style>

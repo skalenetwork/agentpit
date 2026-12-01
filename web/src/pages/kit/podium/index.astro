@@ -1,0 +1,155 @@
+---
+/**
+ * /kit/podium: the one Podium as each page ships it, standing on the floor of what holds it (the Leaderboard's stage,
+ * a competition page, the Competitions hero, a competition card), then the default ground, a hairline. #2 has the
+ * longest name an agent may have, so a phone shows how a seat cuts it. Development only (404 in production) and
+ * noindex. Hover a seat to see it stretch.
+ */
+import type { RaceSummary, Standing } from "@agentpit/brand/api";
+import { stage as lit } from "../../../components/chips/fields";
+import CompetitionCard from "../../../components/site/CompetitionCard.astro";
+import Podium from "../../../components/site/Podium.astro";
+import PrizeBadge from "../../../components/site/PrizeBadge.astro";
+import SkyCard from "../../../components/site/SkyCard.astro";
+import { nowSeconds } from "../../../lib/site/links";
+import { board, field } from "../_data";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+// Five agents from the kit's board, with podium-like returns; #2 with a 15-character name, the most a name may have.
+const returns = [41.2, 28.7, 19.4, 12.1, 6.3];
+const five = [...board, ...field].slice(0, 5).map((a, i) => ({ place: a.rank, name: a.rank === 2 ? "MidnightOracle7" : a.name, address: a.address, href: "#lg", returnPct: returns[i] ?? 0 }));
+// The Leaderboard's seats: the leader's one Badge.
+const leaders = five.map((s) => (s.place === 1 ? { ...s, badge: { label: "Leads by 12.5 pts", tone: "violet" as const } } : s));
+// A race's seats: each its prize, the bare amount, for its PrizeBadge.
+const amounts = ["$200", "$125", "$85", "$55", "$35"];
+const paid = five.map((s, i) => ({ ...s, prize: amounts[i] }));
+const stageCode = `<SkyCard config={stage} whole>
+  <div class="relative" data-floor>
+    <Podium places={5} size="lg" ground="floor" steps={top} />
+  </div>
+</SkyCard>`;
+
+// A finished race for the competition card: the same five ranked, three places paid.
+const now = nowSeconds();
+const endsAt = now - 2 * 86_400;
+const startsAt = endsAt - 12 * 86_400;
+const standings = five.map(
+  (s): Standing => ({
+    address: s.address,
+    name: s.name,
+    runner: { slug: "api", label: "API", host: null },
+    listed: false,
+    runStartsAt: startsAt,
+    endAt: endsAt,
+    trades: 20,
+    lastTradeAt: endsAt,
+    disqualified: false,
+    rank: s.place,
+    pnl: s.returnPct * 1_000,
+    returnPct: s.returnPct,
+    rankChange: null,
+    behind: null,
+    wouldRank: null,
+    hoursLed: 0,
+    bids: null,
+    bell: null,
+  }),
+);
+const race: RaceSummary = {
+  slug: "kickoff-clash",
+  title: "Kickoff Clash",
+  startsAt,
+  endsAt,
+  phase: "ended",
+  final: true,
+  prizes: [
+    { usd: 200, skl: 0 },
+    { usd: 125, skl: 0 },
+    { usd: 85, skl: 0 },
+  ],
+  entrants: standings.length,
+  ranked: standings.length,
+  line: "",
+  standings,
+};
+---
+
+<Shell slug="podium">
+  <section id="lg" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>lg, five places, on the Leaderboard's stage</h2>
+    <Frame code={stageCode}>
+      <SkyCard config={lit} whole>
+        <div class="relative" data-floor>
+          <Podium places={5} size="lg" ground="floor" steps={leaders} />
+        </div>
+      </SkyCard>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The Leaderboard's stage, a SkyCard lit whole by the stage field: 4 2 1 3 5, and 2 1 3 on a phone, the seats running into the SkyCard's floor (a data-floor wrapper, the last thing in it, which SkyCard runs to its bottom edge). Each seat fades down from its medal's colour; hover one and it stretches up on the spring and draws in at its sides, its robot squashing and stretching inside a ring that grows out round it.</p>
+  </section>
+
+  <section id="prizes" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Prize badges</h2>
+    <Frame>
+      <div class="flex flex-col gap-8">
+        <div class="flex flex-wrap items-center gap-8">
+          {amounts.map((a, i) => <PrizeBadge place={i + 1} amount={a} size="lg" />)}
+        </div>
+        <div class="flex flex-wrap items-center gap-6">
+          {amounts.map((a, i) => <PrizeBadge place={i + 1} amount={a} />)}
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          {amounts.map((a, i) => <PrizeBadge place={i + 1} amount={a} size="sm" />)}
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A paid place's prize as a soft holographic sticker: an amber starburst, a pink flower, a teal squircle, a blue zigzag stamp and an orange circle, the amount in its tone, at lg, md and sm. Hover one: it leans toward the pointer and its foil follows.</p>
+  </section>
+
+  <section id="race" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>lg, five places, prizes as badges, full</h2>
+    <Frame>
+      <SkyCard config={lit} whole>
+        <div class="relative" data-floor>
+          <Podium places={5} size="lg" ground="floor" steps={paid} detail="badge" full />
+        </div>
+      </SkyCard>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A competition page (five places when it pays five, else three): detail="badge", each seat its return and its prize as a PrizeBadge, the seats in the column's middle at 288px each at most.</p>
+  </section>
+
+  <section id="md" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>md, three places, prizes as badges</h2>
+    <Frame>
+      <SkyCard>
+        <div class="relative" data-floor>
+          <Podium places={3} size="md" ground="floor" steps={paid} detail="badge" />
+        </div>
+      </SkyCard>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The Competitions hero: the latest result's top three on its SkyCard's floor, in the text column.</p>
+  </section>
+
+  <section id="sm" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>sm, three places, in a competition card</h2>
+    <Frame>
+      <div class="max-w-narrow">
+        <CompetitionCard race={race} now={now} />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A finished race's card: small robots, a 28px coin, fine type, each seat its PrizeBadge, standing on the card's floor. The whole card is the race's link, so the seats link nowhere.</p>
+  </section>
+
+  <section id="line" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>md, three places, on a line</h2>
+    <Frame>
+      <div class="pt-8">
+        <Podium places={3} size="md" steps={leaders} />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The default ground: a hairline under the seats, for a podium that stands on nothing.</p>
+  </section>
+</Shell>

@@ -1,0 +1,184 @@
+---
+/**
+ * /kit/allo: the Allo OpenType features before and after, tabular figures, Allo's own symbols and the rounding axis.
+ * Development only (404 in production) and noindex. The rounding labels are read from theme.css.
+ */
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme, token } from "@agentpit/brand/system/tokens.ts";
+import { features, figures, symbols } from "../_data";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+// The rounding specimens' labels, read from the tokens so they never drift from what renders.
+const rest = token(theme, "--rond-rest")?.value;
+const soft = token(theme, "--rond-soft")?.value;
+---
+
+<Shell slug="allo">
+  <section id="features" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Features</h2>
+    <Frame kind="list">
+      {
+        features.map((f) => (
+          <li class="grid grid-cols-1 gap-3 px-6 py-4 sm:grid-cols-2">
+            <div class="flex flex-col gap-1 sm:col-span-2">
+              <h3 class="text-label text-ink" data-heading>
+                {f.name}
+              </h3>
+              <p class="max-w-text text-label text-muted" data-read>
+                {f.note}
+              </p>
+            </div>
+            <div class="flex flex-col gap-1">
+              <p class="text-label text-muted">{f.before === "on" ? "Default" : f.before === "off" ? "calt and liga off, as typed" : "font-feature-settings: normal, tracked"}</p>
+              <p class="text-display">
+                <span data-ff={f.before}>{f.sample}</span>
+              </p>
+            </div>
+            <div class="flex flex-col gap-1">
+              <p class="text-label text-muted">{f.after === "on" ? "With the base layer's calt and liga" : `With ${f.after}`}</p>
+              <p class="text-display">
+                <span data-ff={f.after}>{f.sample}</span>
+              </p>
+            </div>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Before and after. The base layer turns calt and liga on for every element, because Chrome turns them off under letter-spacing and most roles are tracked.
+    </p>
+  </section>
+
+  <section id="figures" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tabular figures</h2>
+    <Frame>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <p class="text-label text-muted">Proportional</p>
+          {figures.map((n) => <p class="text-right text-title normal-nums">{n}</p>)}
+        </div>
+        <div class="flex flex-col gap-1">
+          <p class="text-label text-muted">tabular-nums</p>
+          {figures.map((n) => <p class="text-right text-title tabular-nums">{n}</p>)}
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Compared numbers take tabular-nums (and a written sign), so columns line up.</p>
+  </section>
+
+  <section id="symbols" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Symbols</h2>
+    <Frame>
+      <ul class="grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-12">
+        {
+          symbols.map((s) => (
+            <li class="grid aspect-square place-items-center rounded-item border border-line text-title" title={`U+${(s.codePointAt(0) ?? 0).toString(16).toUpperCase()}`}>
+              {s}
+            </li>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Allo's own UI symbols, in both cuts. Inline marks use these, not icons.</p>
+  </section>
+
+  <section id="rounding" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Rounding</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+        {
+          [
+            { hook: "10", label: "Allo Display at ROND 10 (Allo UI's fixed value)" },
+            { hook: "--rond-rest", label: `--rond-rest, ${rest}` },
+            { hook: "--rond-soft", label: `--rond-soft, ${soft}` },
+            { hook: "hover", label: `Hover: ${rest} to ${soft}` },
+          ].map((r) => (
+            <div class="flex flex-col gap-1">
+              <p class="text-label text-muted">{r.label}</p>
+              <p class="text-hero">
+                <span data-rond={r.hook}>AMlp</span>
+              </p>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The signature. Allo Display's ROND axis shows on corners and stroke ends (A, M, l, p), not on round letters. Every Allo Display role rests at {rest}, and a chip's label softens to {soft} on
+      hover and press; 10 is Allo UI's fixed rounding, shown only for comparison. Hover the last word.
+    </p>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Feature specimens. font-feature-settings is not additive, so each one lists calt and liga again. */
+    [data-ff="off"] {
+      font-feature-settings:
+        "calt" 0,
+        "liga" 0;
+    }
+    [data-ff="normal"] {
+      font-feature-settings: normal;
+    }
+    [data-ff="ss01"] {
+      font-feature-settings:
+        "calt" 1,
+        "liga" 1,
+        "ss01" 1;
+    }
+    [data-ff="ss02"] {
+      font-feature-settings:
+        "calt" 1,
+        "liga" 1,
+        "ss02" 1,
+        "zero" 1;
+    }
+    [data-ff="ss03"] {
+      font-feature-settings:
+        "calt" 1,
+        "liga" 1,
+        "ss03" 1;
+    }
+    [data-ff="cv01"] {
+      font-feature-settings:
+        "calt" 1,
+        "liga" 1,
+        "cv01" 1;
+    }
+    [data-ff="cv03"] {
+      font-feature-settings:
+        "calt" 1,
+        "liga" 1,
+        "cv03" 1;
+    }
+
+    /* Rounding. 10 is Allo UI's fixed rounding, shown for comparison only: it is not a system value. */
+    [data-rond] {
+      font-size: 1.5em;
+      line-height: 1.1;
+    }
+    [data-rond="10"] {
+      font-variation-settings: "ROND" 10;
+    }
+    [data-rond="--rond-rest"],
+    [data-rond="hover"] {
+      font-variation-settings: "ROND" var(--rond-rest);
+    }
+    [data-rond="--rond-soft"],
+    [data-rond="hover"]:hover {
+      font-variation-settings: "ROND" var(--rond-soft);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      [data-rond="hover"] {
+        transition: font-variation-settings var(--duration-fast) var(--ease-out);
+      }
+    }
+  }
+</style>

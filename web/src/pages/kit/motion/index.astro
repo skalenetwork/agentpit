@@ -1,0 +1,134 @@
+---
+/**
+ * /kit/motion: the three durations and the three curves, each with a dot to play. Development only (404 in
+ * production) and noindex. Every value and curve is read from theme.css.
+ */
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import { curve, scales, unhooked } from "../_design";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const scale = scales(theme);
+const about = (id: string) => theme.groups.find((g) => g.id === id)?.description ?? "";
+unhooked("durations", scale.durations);
+unhooked("curves", scale.curves);
+const plots = scale.curves.map((t) => {
+  const c = curve(t.value);
+  const top = 100 - c.high * 100 - 8;
+  return { ...t, c, box: `-6 ${top.toFixed(1)} 112 ${((c.high - c.low) * 100 + 16).toFixed(1)}` };
+});
+---
+
+<Shell slug="motion">
+  <section id="durations" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Durations</h2>
+    <div class="flex">
+      <label class="inline-flex h-control cursor-pointer items-center gap-2 rounded-full border border-line px-3 text-label text-ink transition-colors hover:bg-wash current:bg-wash" data-toggle>
+        <input class="sr-only" type="checkbox" id="kit-play" />
+        Play the dots, then press again
+      </label>
+    </div>
+    <Frame kind="list">
+      {
+        scale.durations.map((t) => (
+          <li class="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-3" data-span={t.name}>
+            <div class="flex flex-col">
+              <code class="text-label text-ink font-mono">{t.name}</code>
+              <span class="text-fine tabular-nums text-muted">{t.value}, ease-out</span>
+            </div>
+            <div class="flex flex-col gap-2 sm:col-span-2">
+              <div class="relative h-4 rounded-full bg-wash" data-track>
+                <span class="absolute top-0 size-4 rounded-full bg-ink" data-dot />
+              </div>
+              <p class="text-label text-muted" data-read>
+                {t.comment}
+              </p>
+            </div>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("motion")}</p>
+  </section>
+
+  <section id="curves" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Curves</h2>
+    <Frame kind="list">
+      {
+        plots.map((t) => (
+          <li class="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-3" data-curve={t.name}>
+            <div class="flex items-center gap-3">
+              <svg class="size-16 shrink-0 text-ink" viewBox={t.box} fill="none" aria-hidden="true">
+                <path class="text-line" d="M0 0H100M0 100H100" stroke="currentColor" vector-effect="non-scaling-stroke" />
+                <path d={t.c.d} stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+              </svg>
+              <code class="text-label text-ink font-mono">{t.name}</code>
+            </div>
+            <div class="flex flex-col gap-2 sm:col-span-2">
+              <div class="relative h-4 rounded-full bg-wash" data-track>
+                <span class="absolute top-0 size-4 rounded-full bg-ink" data-dot />
+              </div>
+              <p class="text-label text-muted" data-read>
+                {t.comment}
+              </p>
+            </div>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Press any Button or chip in the kit: it scales in on --duration-fast and springs back on --ease-spring. Under reduced motion only fades remain, and these dots jump.
+    </p>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The Play toggle hides its input, so keyboard focus rings the pill instead. */
+    [data-toggle]:has(:focus-visible) {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    /* Motion: the Play toggle sends every dot across its track on its row's duration and curve (listed in _design.ts). */
+    [data-dot] {
+      left: 0;
+      transition-property: left;
+      transition-duration: var(--duration-slow);
+      transition-timing-function: var(--ease-out);
+    }
+    [data-span="--duration-fast"] [data-dot] {
+      transition-duration: var(--duration-fast);
+    }
+    [data-span="--duration-base"] [data-dot] {
+      transition-duration: var(--duration-base);
+    }
+    [data-span="--duration-slow"] [data-dot] {
+      transition-duration: var(--duration-slow);
+    }
+    [data-curve="--ease-out"] [data-dot] {
+      transition-timing-function: var(--ease-out);
+    }
+    [data-curve="--ease-in-out"] [data-dot] {
+      transition-timing-function: var(--ease-in-out);
+    }
+    /* The spring is sampled over --duration-base, so it always runs on it. */
+    [data-curve="--ease-spring"] [data-dot] {
+      transition-duration: var(--duration-base);
+      transition-timing-function: var(--ease-spring);
+    }
+    :global(html:has(#kit-play:checked)) [data-dot] {
+      left: calc(100% - var(--spacing-4));
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-dot] {
+        transition: none;
+      }
+    }
+  }
+</style>

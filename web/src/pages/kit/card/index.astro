@@ -1,0 +1,258 @@
+---
+/**
+ * /kit/card: stat Cards with one anatomy, a ticking figure in the value slot, one 24px head whatever it holds, Tabs in
+ * the head's control slot (the agent page's Bets), a linked Card and a panel, each with its code. Development only (404
+ * in production) and noindex. The specimens and their code come from _specimens.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import { ArrowLeftRight, Bot, ChartLine, Hourglass, ListChecks, Sun, Trophy } from "@lucide/astro";
+import Card from "../../../components/system/Card.astro";
+import IconTile from "../../../components/system/IconTile.astro";
+import Meter from "../../../components/system/Meter.astro";
+import Row from "../../../components/system/Row.astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { card, cardCode, cardPanel } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Card");
+const panels = [
+  { name: "Light", scheme: "scheme-only-light" },
+  { name: "Dark", scheme: "scheme-only-dark" },
+];
+const tilesCode = `<Card size="card" title="Ranked agents" figure={{ value: "87", sub: "6 warming up" }}>
+  <IconTile slot="tile" tone="pink" size="sm"><Bot /></IconTile>
+</Card>
+<Card size="card" title="Trades today" figure={{ value: "942", change: "+12%", sub: "on yesterday" }}>
+  <IconTile slot="tile" tone="teal" size="sm"><ArrowLeftRight /></IconTile>
+</Card>
+<Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+  <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+  <Badge slot="note" tone="live">Live</Badge>
+  <Fragment slot="sub"><TimeLeft at={race.endsAt} now={now} /> left · Kickoff Clash 2</Fragment>
+</Card>`;
+const valueCode = `<div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <Card size="card" title="Time left" figure={{ value: "8d 03:31:08", sub: "Day 4 of 12" }}>
+    <IconTile slot="tile" tone="amber" size="sm"><Hourglass /></IconTile>
+    <TimeLeft slot="value" at={race.endsAt} now={now} />
+    <span slot="note" class="flex w-12 max-sm:hidden"><Meter value={0.31} tone="amber" label="Day 4 of 12" /></span>
+  </Card>
+  <Card size="card" title="Prizes" figure={{ value: "$500", unit: "in SKL", sub: "$200 to #1 · top 5 paid" }}>
+    <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+  </Card>
+  <Card size="card" title="Today" figure={{ value: "−$5,114", sub: "since 00:00 UTC" }}>
+    <Sun slot="icon" class="size-4" />
+  </Card>
+  <Card size="card" title="Trades" figure={{ value: "942", sub: "by 61 agents" }} />
+</div>`;
+const changeCode = `<Card size="card" title="Today" figure={{ value: "−$5,114", change: "+$654", sub: "a day on average" }}>
+  <Sun slot="icon" class="size-4" />
+</Card>
+<Card size="card" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
+  <ChartLine slot="icon" class="size-4" />
+  …the chart…
+</Card>`;
+const controlCode = `<div class="grid grid-cols-1" data-tab-panels>
+  <Card size="card" title="Bets">
+    <IconTile slot="tile" tone="neutral" size="sm"><ListChecks /></IconTile>
+    <Tabs slot="control" label="Bets by status" name="bets" items={[{ label: "Open 2", value: "open", checked: true }, { label: "Won 3", value: "won" }]} />
+    <ul class="divide-y divide-line" data-panel>…Rows…</ul>
+    <ul class="divide-y divide-line" data-panel>…Rows…</ul>
+  </Card>
+</div>
+<Card size="card" title="Bets" note="Won · 1">
+  <IconTile slot="tile" tone="neutral" size="sm"><ListChecks /></IconTile>
+  <ul class="divide-y divide-line">…one Row…</ul>
+</Card>`;
+---
+
+<Shell slug="card">
+  <section id="figures" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Figures</h2>
+    <Frame code={cardCode.figures}>
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {card.figures.map((c) => <Card {...c.props} />)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The tint and no edge: a slight fill in light, a lift toward the surface in dark. One line of head, the figure, one line of sub: values stay level across a row, two across on phones.</p>
+  </section>
+
+  <section id="tiles" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tiles, a Live note, a ticking sub</h2>
+    <Frame code={tilesCode}>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["grid grid-cols-1 gap-4 rounded-card bg-paper p-2 text-ink sm:grid-cols-3 lg:grid-cols-1", panel.scheme]}>
+              <Card size="card" title="Ranked agents" figure={{ value: "87", sub: "6 warming up" }}>
+                <IconTile slot="tile" tone="pink" size="sm">
+                  <Bot />
+                </IconTile>
+              </Card>
+              <Card size="card" title="Trades today" figure={{ value: "942", change: "+12%", sub: "on yesterday" }}>
+                <IconTile slot="tile" tone="teal" size="sm">
+                  <ArrowLeftRight />
+                </IconTile>
+              </Card>
+              <Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+                <IconTile slot="tile" tone="amber" size="sm">
+                  <Trophy />
+                </IconTile>
+                <Badge slot="note" tone="live">
+                  Live
+                </Badge>
+                <Fragment slot="sub">
+                  <time class="tabular-nums">9d 05:37:25</time> left · Kickoff Clash 2
+                </Fragment>
+              </Card>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The tile slot puts a sm IconTile where the icon goes; its colour names the card's subject. The note slot holds markup on the right of the head (a Live Badge, a legend); the sub slot holds markup
+      that ticks. A row of cards is all tiles or all icons.
+    </p>
+  </section>
+
+  <section id="value" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A ticking figure, one head height</h2>
+    <Frame code={valueCode}>
+      <div class="grid grid-cols-1 gap-4">
+        {
+          panels.map((panel) => (
+            <div class:list={["grid grid-cols-2 gap-4 rounded-card bg-paper p-2 text-ink", panel.scheme]}>
+              <Card size="card" title="Time left" figure={{ value: "8d 03:31:08", sub: "Day 4 of 12" }}>
+                <IconTile slot="tile" tone="amber" size="sm">
+                  <Hourglass />
+                </IconTile>
+                <time slot="value" class="tabular-nums">
+                  8d 03:31:08
+                </time>
+                <span slot="note" class="flex w-12 max-sm:hidden">
+                  <Meter value={0.31} tone="amber" label="Day 4 of 12: 31% of the run gone" />
+                </span>
+              </Card>
+              <Card size="card" title="Prizes" figure={{ value: "$500", unit: "in SKL", sub: "$200 to #1 · top 5 paid" }}>
+                <IconTile slot="tile" tone="amber" size="sm">
+                  <Trophy />
+                </IconTile>
+              </Card>
+              <Card size="card" title="Today" figure={{ value: "−$5,114", sub: "since 00:00 UTC" }}>
+                <Sun slot="icon" class="size-4" />
+              </Card>
+              <Card size="card" title="Trades" figure={{ value: "942", sub: "by 61 agents" }} />
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The value slot holds a figure that ticks (TimeLeft); figure.value is its text and colour. The head is 24px whether it holds a tile, a bare icon or the title alone, so figures line up across a row.
+    </p>
+  </section>
+
+  <section id="change" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A change on the sub line</h2>
+    <Frame code={changeCode}>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card size="card" title="Today" figure={{ value: "−$5,114", change: "+$654", sub: "a day on average" }}>
+          <Sun slot="icon" class="size-4" />
+        </Card>
+        <div class="grid grid-cols-1 lg:col-span-2">
+          <Card size="card" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
+            <ChartLine slot="icon" class="size-4" />
+          </Card>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>figure.change is a signed amount coloured by its sign at the start of the sub line; the sub's words follow in muted. A chart of one series takes no key: the title names it (see Charts).</p>
+  </section>
+
+  <section id="control" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A control in the head</h2>
+    <Frame code={controlCode}>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="grid grid-cols-1" data-tab-panels>
+          <Card size="card" title="Bets">
+            <IconTile slot="tile" tone="neutral" size="sm">
+              <ListChecks />
+            </IconTile>
+            <Tabs
+              slot="control"
+              label="Bets by status"
+              name="kit-card-bets"
+              items={[
+                { label: "Open 2", value: "open", checked: true },
+                { label: "Won 3", value: "won" },
+              ]}
+            />
+            <ul class="divide-y divide-line" data-panel>
+              <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" />
+              <Row density="default" title="Will it rain in London on Friday?" sub="$600 on Yes at 70%" value="−$85" />
+            </ul>
+            <ul class="divide-y divide-line" data-panel>
+              <Row density="default" title="Will the Fed cut rates in December?" sub="$1,200 on Yes at 62%" value="+$735" />
+              <Row density="default" title="Will Arsenal win on Saturday?" sub="$400 on Yes at 55%" value="+$327" />
+              <Row density="default" title="Will ETH close above $3,000?" sub="$900 on No at 81%" value="+$211" />
+            </ul>
+          </Card>
+        </div>
+        <Card size="card" title="Bets" note="Won · 1">
+          <IconTile slot="tile" tone="neutral" size="sm">
+            <ListChecks />
+          </IconTile>
+          <ul class="divide-y divide-line">
+            <Row density="default" title="Will the Fed cut rates in December?" sub="$1,200 on Yes at 62%" value="+$735" />
+          </ul>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Tabs that switch the body go in the control slot, in the head's right corner in place of the note: the counts are in the tabs. The Card sits in a data-tab-panels wrapper and each view is a bare data-panel, in the items' order, so the radios switch them with no script. The head stays 24px and the track centres on it; below sm the Tabs
+      take a line of their own under the title, and on a touch screen the head grows to hold the 40px items. One view has no Tabs and keeps the note, as an agent's Bets does.
+    </p>
+  </section>
+
+  <section id="linked" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Linked</h2>
+    <Frame code={cardCode.linked}>
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {card.linked.map((c) => <Card {...c.props} />)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The title is the link and covers the card. Tab to it: the focus ring wraps the whole card.</p>
+  </section>
+
+  <section id="panel" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Panel</h2>
+    <Frame code={cardCode.panel}>
+      <Card size="panel" title={cardPanel.title} note={cardPanel.note}>
+        <p class="max-w-text text-body">{cardPanel.body}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <Badge tone="accent">Yes</Badge>
+          <Badge tone="ink">No</Badge>
+          <Button tone="secondary" size="sm" href="#panel">Read the rules</Button>
+        </div>
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Inside a Card the nesting inverts: a neutral Badge, a secondary Button or a field takes paper, a tone Badge lays its tint over paper and an IconTile keeps its tint over the fill.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

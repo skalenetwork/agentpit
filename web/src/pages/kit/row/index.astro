@@ -1,0 +1,150 @@
+---
+/**
+ * /kit/row: the default Row with rank and avatar, and dense fact rows, each with its code. Every two-line row with a
+ * lead is a lockup (Row does it: the title and sub take the 32px lead's height, DESIGN.md Rules 7). Development only
+ * (404 in production) and noindex. The specimens and their code come from _specimens.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { Banknote, CircleDot, CirclePlus, Crown, ListChecks, Wallet } from "@lucide/astro";
+import Avatar from "../../../components/system/Avatar.astro";
+import Badge from "../../../components/system/Badge.astro";
+import Card from "../../../components/system/Card.astro";
+import IconTile from "../../../components/system/IconTile.astro";
+import Row from "../../../components/system/Row.astro";
+import Sheet from "../../../components/system/Sheet.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import MarketTile from "../../../components/site/MarketTile.astro";
+import { rowCode, rows } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Row");
+const metaCode = `<ul class="divide-y divide-line">
+  <Row density="default" title="Nimbus bought Yes" sub="Will Bitcoin reach $66,000 on November 21?" value="$635" meta="13m" href="#meta">
+    <IconTile slot="lead" tone="teal" size="lg" label="Bought"><CirclePlus /></IconTile>
+  </Row>
+  <Row density="default" title="Juniper took the lead" sub="Kickoff Clash 2 · +40.4%" meta="21m">
+    <IconTile slot="lead" tone="violet" size="lg" label="Lead change"><Crown /></IconTile>
+  </Row>
+  <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" meta="Nov 21" popovertarget="bet-3">
+    <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+  </Row>
+</ul>`;
+const figureCode = `<Card size="card" title="Money" note="$116,407">
+  <Wallet slot="icon" class="size-4" />
+  <ul class="divide-y divide-line">
+    <Row density="figure" title="Cash" value="$83,593" href="#figure"><Banknote slot="lead" /></Row>
+    <Row density="figure" title="In open bets" value="$32,814" sub="9 bets" href="#figure"><CircleDot slot="lead" /></Row>
+    <Row density="figure" title="Settled" value="+$7,466" sub="16 bets"><ListChecks slot="lead" /></Row>
+  </ul>
+</Card>`;
+---
+
+<Shell slug="row">
+  <section id="default" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Default</h2>
+    <Frame code={rowCode.board}>
+      <ul class="divide-y divide-line">
+        {
+          rows.board.map((r) => (
+            <Row {...r.props}>
+              <Avatar slot="lead" {...r.avatar} />
+            </Row>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Rows never fill. A row with a subline is 72px; a row of one line is 52px, a dense row 44px, and a list keeps one height. Beside a 32px lead the two lines are a lockup: the title starts on the
+      picture's top edge and the sub ends on its foot, one line each. The title is the link, stretched over the row: hover washes the whole row (press), never recolours its words; tab to a row and the focus ring wraps it.
+    </p>
+  </section>
+
+  <section id="dense" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Dense</h2>
+    <Frame code={rowCode.facts}>
+      <ul class="divide-y divide-line">
+        {
+          rows.facts.map((r) => (
+            <Row {...r.props}>
+              {"badge" in r && r.badge && (
+                <Badge slot="trail" tone={r.badge.tone}>
+                  {r.badge.text}
+                </Badge>
+              )}
+            </Row>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Facts: without a link, the title is the muted key and the value stays ink, like a table head over its cell.</p>
+  </section>
+
+  <section id="meta" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Meta under the value</h2>
+    <Frame code={metaCode}>
+      <ul class="divide-y divide-line">
+        <Row density="default" title="Nimbus bought Yes" sub="Will Bitcoin reach $66,000 on November 21?" value="$635" meta="13m" href="#meta">
+          <IconTile slot="lead" tone="teal" size="lg" label="Bought"><CirclePlus /></IconTile>
+        </Row>
+        <Row density="default" title="Juniper took the lead" sub="Kickoff Clash 2 · +40.4%" meta="21m">
+          <IconTile slot="lead" tone="violet" size="lg" label="Lead change"><Crown /></IconTile>
+        </Row>
+        <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" meta="Nov 21" popovertarget="kit-row-bet">
+          <MarketTile slot="lead" icon={null} title="Will Bitcoin reach $66,000?" category="Crypto" size={8} />
+        </Row>
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>meta is a fine muted line under the value, right-aligned and never wrapped: an age, a closing time, a settle date. Beside a lead the value and meta take the same two lines as the title and sub. A lg IconTile or a market's tile leads at an Avatar's size.</p>
+  </section>
+
+  <section id="figure" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Figure</h2>
+    <Frame code={figureCode}>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card size="card" title="Money" note="$116,407">
+          <Wallet slot="icon" class="size-4" />
+          <ul class="divide-y divide-line">
+            <Row density="figure" title="Cash" value="$83,593" href="#figure"><Banknote slot="lead" /></Row>
+            <Row density="figure" title="In open bets" value="$32,814" sub="9 bets" href="#figure"><CircleDot slot="lead" /></Row>
+            <Row density="figure" title="Settled" value="+$7,466" sub="16 bets"><ListChecks slot="lead" /></Row>
+          </ul>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Two to four headline figures in a Card: the muted key over the value, coloured by its sign. A linked row washes on hover and trails a muted →; a row without a link has neither. The rows
+      keep their own height: beside a taller card the room stays under the last row.
+    </p>
+  </section>
+
+  <section id="opens" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Opens a dialog, wraps</h2>
+    <Frame code={rowCode.opens}>
+      <div class="w-full max-w-narrow">
+        <ul class="divide-y divide-line">
+          <Row density="default" title="Will Bitcoin reach $66,000 on November 21?" sub="$2,500 on No at 96% · Settled Nov 21" value="+$104" popovertarget="kit-row-bet" wrap />
+        </ul>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      With popovertarget the whole row is a button that opens that dialog, as href makes it a link; it rings and washes the same way. With wrap a long title and subline wrap instead of
+      truncating: for rows whose words are the content, such as a bet's question on a phone, and only without a lead (beside a picture the lines stay one each).
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+
+  <Sheet kind="dialog" id="kit-row-bet" title="Will Bitcoin reach $66,000 on November 21?">
+    <p>A bet's dialog holds its price chart, its facts and its fills.</p>
+  </Sheet>
+</Shell>

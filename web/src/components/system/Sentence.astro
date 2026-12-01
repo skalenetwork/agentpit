@@ -1,0 +1,189 @@
+---
+/**
+ * Sentence: the page's voice. One big sentence per screen with inline Chips, an optional status line above, and an
+ * optional lead (a quieter note) and cue (the copy line) under it, and a foot (a quiet line under the cue). Write the
+ * sentence as .line spans (one idea each, at most about half the screen wide) holding .phrase spans (never wrapped
+ * inside), with a Chip in each phrase.
+ *
+ *   <Sentence as="h1" status={{ href: "/competitions/weekly", live: true, prize: "$500", at: race.endsAt }}>
+ *     <span class="line">Your <span class="phrase"><Chip kind="rotating" options={apps} /></span></span>{" "}
+ *     <span class="line"><span class="phrase">vs. <Chip kind="rotating" options={rivals} /></span></span>
+ *     <Fragment slot="lead">Agents trade Polymarket with $100k in paper money. Free, no wallet needed.</Fragment>
+ *     <Fragment slot="cue">Send to your agent: <Chip kind="copy" … note="click to copy prompt" /></Fragment>
+ *   </Sentence>
+ *
+ * Runs chips.js for its chips. On a <Page column="none">, reveal.js (also hashed) firms each word up from
+ * --reveal-from to semibold as it scrolls to the middle; without JS the sentence is fully set.
+ *
+ * A foot follows the cue with what the action is for: when a race ends and who is in, the countdown ticking.
+ *
+ * An aside sits beside the sentence, over its block, from lg (the landing's flipping ticket, TicketFlip, which places
+ * itself to the right of the words): it comes into focus with the sentence, as the lead and cue do.
+ *
+ *   <Sentence as="h2">…<TicketFlip slot="aside" group="trade" tickets={bets} /></Sentence>
+ *
+ *   <Sentence as="h2">…Beat them, win $500 in Kickoff Clash 2…
+ *     <Fragment slot="cue">Send to your agent: <Chip kind="copy" … hint="Click to copy prompt" /></Fragment>
+ *     <Fragment slot="foot">Ends in <TimeLeft at={endsAt} now={now} /> · 101 agents entered</Fragment>
+ *   </Sentence>
+ *
+ *   <Sentence as="h1" size="display" status={…}>…</Sentence>   the first screen at the size of the sentences under it
+ *
+ *   <PageHead title="Leaderboard" />
+ *   <Sentence as="h2" flush align="start">…</Sentence>   a hook under a PageHead: no top of its own (the column's gap),
+ *                                                         on the PageHead's left edge like everything under it
+ *
+ * Centred is the hero's composition: a Sentence that is the page's head (the home page). Under a PageHead
+ * the page has one alignment axis, the PageHead's left edge, so a Sentence there (a hook, a closing call) is
+ * align="start": no side padding, no centring, the status line, lead, cue and foot on the same edge.
+ */
+import chips from "../../scripts/chips.js?raw";
+
+interface Props {
+  /** h1: text-hero, the first screen, one per page, first in a column="none" Page; its lines keep their written breaks. h2: text-display at font-semibold, the sentence weight (a plain page title stays at the role's lighter default). */
+  as: "h1" | "h2";
+  /**
+   * The competition as one quiet line above the sentence: "Live competition · $500 in prizes · 11d left". at is when
+   * it ends (live) or starts (upcoming), in Unix seconds. Below sm "in prizes" goes, so the time left always shows.
+   */
+  status?: { href: string; live: boolean; prize?: string; at: number };
+  /**
+   * The sentence's size. hero (an h1's default): text-hero. display (an h2's): text-display at font-semibold, the size
+   * of the sentences under it; an h1 at display is a quieter first screen that leaves room for what shares it (the
+   * landing's flying tickets).
+   */
+  size?: "hero" | "display";
+  /** h2 only: drops the 64px it opens with, for a band right under a PageHead (the column's gap separates the two). */
+  flush?: boolean;
+  /**
+   * center (the default): the hero's composition, for a Sentence that is the page's head. start: on the column's left
+   * edge with no side padding, for any Sentence on a page with a PageHead, so the page keeps one alignment axis.
+   */
+  align?: "center" | "start";
+}
+
+const { as: Tag, status, flush = false, align = "center", size = Tag === "h1" ? "hero" : "display" } = Astro.props;
+const start = align === "start";
+const aside = Astro.slots.has("aside");
+
+/** Time left at a glance: 11d, 5h or 40m. */
+const left = (at: number) => {
+  const s = Math.max(0, at - Date.now() / 1000);
+  return s >= 86_400 ? `${Math.floor(s / 86_400)}d` : s >= 3_600 ? `${Math.floor(s / 3_600)}h` : `${Math.ceil(s / 60)}m`;
+};
+---
+
+<section class:list={["chips relative", !start && "px-4 sm:px-12", Tag === "h2" && !flush && "pt-16"]} data-first={Tag === "h1" ? "" : undefined}>
+  <div class:list={["flex max-w-wide flex-col gap-6", start ? "items-start text-left" : "mx-auto items-center text-center", aside && "relative"]}>
+    {
+      status && (
+        <a class="flex items-center gap-2 text-small whitespace-nowrap text-muted transition-colors hover:text-ink" href={status.href}>
+          <span class:list={["font-semibold", status.live ? "text-live" : "text-ink"]}>{status.live ? "Live competition" : "Upcoming competition"}</span>
+          {status.prize && (
+            <Fragment>
+              <span aria-hidden="true">·</span>
+              <span>
+                <span class="font-semibold text-ink">{status.prize}</span><span class="max-sm:hidden"> in prizes</span>
+              </span>
+            </Fragment>
+          )}
+          <span aria-hidden="true">·</span>
+          <time class="tabular-nums" datetime={new Date(status.at * 1000).toISOString()}>
+            {status.live ? `${left(status.at)} left` : `starts in ${left(status.at)}`}
+          </time>
+        </a>
+      )
+    }
+    <Tag class:list={["sentence text-ink", size === "hero" ? "text-hero" : "text-display font-semibold"]}>
+      <slot />
+    </Tag>
+    {
+      Astro.slots.has("lead") && (
+        <p class:list={["max-w-narrow text-lead text-muted", !start && "text-balance"]}>
+          <slot name="lead" />
+        </p>
+      )
+    }
+    {
+      Astro.slots.has("cue") && (
+        <p class="text-title font-semibold text-ink">
+          <slot name="cue" />
+        </p>
+      )
+    }
+    {
+      Astro.slots.has("foot") && (
+        <p class:list={["max-w-narrow text-lead text-muted", !start && "text-balance"]}>
+          <slot name="foot" />
+        </p>
+      )
+    }
+    {
+      aside && (
+        <div class="pointer-events-none absolute inset-0 max-lg:hidden" data-aside>
+          <slot name="aside" />
+        </div>
+      )
+    }
+  </div>
+  <script is:inline set:html={chips} />
+</section>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The first sentence tucks under the fixed header, so it can sit in the middle of the whole first screen. */
+    [data-first] {
+      margin-top: calc(var(--height-header) * -1);
+      padding-top: calc(var(--height-header) + var(--spacing-16));
+      padding-bottom: var(--spacing-16);
+    }
+    .sentence :global(.phrase) {
+      white-space: nowrap;
+    }
+    /* A headline keeps its own line breaks at every width, so it is always the same shape. */
+    h1.sentence :global(.line) {
+      display: block;
+    }
+    /* From lg every line is a block, so a chip changing width never moves a word to another line. (64rem = lg.) */
+    @media (width >= 64rem) {
+      .sentence :global(.line) {
+        display: block;
+      }
+    }
+
+    /* The scroll reveal (reveal.js): --t runs 0 to 1 per word, from --reveal-from to semibold, faint and blurred to
+       sharp. A hidden semibold copy holds each word's final width, so the weight change never moves the line. */
+    :global(html[data-reveal]) .sentence :global(.w) {
+      display: inline-grid;
+    }
+    :global(html[data-reveal]) .sentence :global(.w::before) {
+      content: attr(data-w) / "";
+      grid-area: 1 / 1;
+      font-weight: var(--font-weight-semibold);
+      visibility: hidden;
+    }
+    :global(html[data-reveal]) .sentence :global(.w > span) {
+      grid-area: 1 / 1;
+      justify-self: start;
+      font-weight: calc(var(--reveal-from) + (var(--font-weight-semibold) - var(--reveal-from)) * var(--t, 1));
+      opacity: calc(0.2 + 0.8 * var(--t, 1));
+      filter: blur(calc((1 - var(--t, 1)) * 0.08em));
+    }
+    :global(html[data-reveal]) .sentence :global(.token) {
+      opacity: calc(0.2 + 0.8 * var(--t, 1));
+      filter: blur(calc((1 - var(--t, 1)) * 0.08em));
+    }
+    /* Whatever sits under the sentence (the lead, the cue, the foot) comes into focus with its last words. */
+    :global(html[data-reveal]) .sentence ~ * {
+      opacity: calc(0.2 + 0.8 * var(--t, 1));
+      filter: blur(calc((1 - var(--t, 1)) * var(--spacing-1)));
+    }
+    /* Once sharp (reveal.js marks it), no filter at all: even blur(0) would cut a glass chip off from the sky behind it
+       (a filter makes its element the backdrop's edge). */
+    :global(html[data-reveal]) .sentence :global(.token[data-sharp]),
+    :global(html[data-reveal]) .sentence ~ [data-sharp] {
+      filter: none;
+    }
+  }
+</style>

@@ -1,0 +1,161 @@
+---
+/**
+ * CompetitionCard: any race but the featured one on the Competitions page, under "Also live", "Coming up" or "Results",
+ * three across from lg.
+ *
+ *   <CompetitionCard race={race} now={now} />
+ *
+ * The whole card opens the race: its name (in the title role; raceName drops a leading "AgentPit") is the link,
+ * stretched over the card (theme.css, press). The head: the phase Badge (and Practice) on the left, the dates at the
+ * right end. Under the name three small tiles: the prize pool (amber), who is in (pink), how long it runs. Then by
+ * stage, at the card's foot so the cards in a row end alike: a final race's podium (Podium sm, detail="badge": each
+ * seat its return and its prize as a PrizeBadge) standing on the card's floor (ground="floor", its seats running to the
+ * card's bottom edge, as the Leaderboard's stage), or "No one placed" when nobody ranked; one closing says its final
+ * values are coming in; one live or open counts down (an amber tile beside "Time left" or "Starts in" over the ticking
+ * time, a lockup) with its first four entrants stacked at the right end, over Join now (secondary, lg, the card's
+ * width), which opens the race's #enter-<slug> dialog, raised over the card's link.
+ */
+import { CalendarDays, Hourglass, Timer, Trophy, Users } from "@lucide/astro";
+import Badge from "../system/Badge.astro";
+import Button from "../system/Button.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import type { RaceSummary } from "@agentpit/brand/api";
+import { count, pool } from "@agentpit/brand/format";
+import { noun } from "../../lib/leaderboard";
+import { runProgress } from "../../lib/site/days";
+import { competitionHref, raceName, unixDay } from "../../lib/site/links";
+import { phaseBadge, podiumSteps } from "../../lib/site/race";
+import AvatarStack from "./AvatarStack.astro";
+import Podium from "./Podium.astro";
+import TimeLeft from "./TimeLeft.astro";
+
+interface Props {
+  race: RaceSummary;
+  /** The page's one nowSeconds(). */
+  now: number;
+}
+
+const { race, now } = Astro.props;
+const LINEUP = 4;
+const href = competitionHref(race.slug);
+const badge = phaseBadge(race);
+const practice = !race.prizes.length;
+const open = race.phase !== "ended";
+const live = race.phase === "live";
+// The podium's seats link nowhere here: the whole card is the race's link.
+const top = podiumSteps(race).map((s) => ({ ...s, href: undefined }));
+const days = runProgress(race.startsAt, race.endsAt, now).days;
+const entrants = race.entrants ? `${count(race.entrants)} ${noun(race.entrants, "entrant")}` : open ? "Be the first" : "No entrants";
+const lineup = race.standings.slice(0, LINEUP).map((s) => ({ address: s.address, name: s.name }));
+const more = Math.max(0, race.entrants - lineup.length);
+---
+
+<div class="relative grid" data-race-card data-podium-lift>
+  <Card size="card">
+    {/* The head: the phase (and Practice) on the left, the dates at the right end, 24px tall as Card's own head. */}
+    <p class="flex min-h-6 flex-wrap items-center gap-2 text-label text-muted" data-read>
+      <Badge tone={badge.tone} dot={badge.dot}>
+        {badge.label}
+      </Badge>
+      {practice && <Badge tone="neutral">Practice</Badge>}
+      <span class="ml-auto">{unixDay(race.startsAt)} to {unixDay(race.endsAt)}</span>
+    </p>
+    <div class="flex flex-col gap-1">
+      <h3 class="text-title break-words text-ink">
+        <a class="press" href={href} data-race-link>
+          {raceName(race.title)}
+        </a>
+      </h3>
+      {/* The facts as three small tiles: what was at stake, who was in, how long it ran. */}
+      <ul class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-label text-ink">
+        <li class="flex items-center gap-2">
+          <IconTile tone="amber" size="sm">
+            <Trophy />
+          </IconTile>
+          <span class="tabular-nums">{practice ? "No prizes" : pool(race.prizes)}</span>
+        </li>
+        <li class="flex items-center gap-2">
+          <IconTile tone="pink" size="sm">
+            <Users />
+          </IconTile>
+          <span class="tabular-nums">{entrants}</span>
+        </li>
+        <li class="flex items-center gap-2">
+          <IconTile tone="neutral" size="sm">
+            <CalendarDays />
+          </IconTile>
+          <span class="tabular-nums">
+            {days} {noun(days, "day")}
+          </span>
+        </li>
+      </ul>
+    </div>
+    {
+      race.final ? (
+        top.length > 0 ? (
+          <div class="mt-auto pt-4" data-floor>
+            <Podium places={3} size="sm" ground="floor" steps={top} detail="badge" />
+          </div>
+        ) : (
+          <p class="mt-auto text-label text-muted" data-read>
+            No one placed
+          </p>
+        )
+      ) : race.phase === "ended" ? (
+        <p class="mt-auto text-label text-muted" data-read>
+          Final values at Polymarket's bids are coming in
+        </p>
+      ) : (
+        <div class="mt-auto flex flex-col gap-4 pt-2">
+          <div class="flex min-w-0 items-center gap-3">
+            <IconTile tone="amber" size="lg" label={live ? "Time left" : "Starts in"}>
+              {live ? <Hourglass /> : <Timer />}
+            </IconTile>
+            <p class="lockup flex-1">
+              <span class="text-label text-muted" data-read>
+                {live ? "Time left" : "Starts in"}
+              </span>
+              <span class="text-label text-ink">
+                <TimeLeft at={live ? race.endsAt : race.startsAt} now={now} />
+              </span>
+            </p>
+            {lineup.length > 0 && (
+              <span class="flex shrink-0 items-center gap-2">
+                <AvatarStack agents={lineup} max={LINEUP} size={6} />
+                {more > 0 && <span class="text-fine tabular-nums text-muted">+{count(more)}</span>}
+              </span>
+            )}
+          </div>
+          <div class="relative grid grid-cols-1">
+            <Button tone="secondary" size="lg" popovertarget={`enter-${race.slug}`}>
+              Join now
+            </Button>
+          </div>
+        </div>
+      )
+    }
+  </Card>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A final race's podium stands on the card's floor: its seats run down through the card's 20px padding to its
+       bottom edge (Podium ground="floor"), so every final card ends on the same line, as the Leaderboard's stage does.
+       The whole card opens the race: the podium lets the pointer through to the name's link under it (its seats are
+       positioned, so they would catch the click), and hovering anywhere on the card lifts the winner's seat, the
+       podium's own hover answer, on the card's behalf (data-podium-lift; Podium). */
+    [data-floor] {
+      margin-bottom: calc(var(--spacing-5) * -1);
+      pointer-events: none;
+    }
+    /* The name is the card's link, its press stretched over the whole card (the wrapper is its positioned ancestor) and
+       rounded like it, as a Card's own whole-card link. */
+    [data-race-link] {
+      --press-radius: var(--radius-card);
+      --press-inline: var(--spacing-0);
+      --press-block: var(--spacing-0);
+    }
+  }
+</style>

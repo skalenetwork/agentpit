@@ -1,0 +1,194 @@
+---
+/**
+ * /kit/materials: glass, raised and overlay, the tint (what sits on paper: not a material), the die-cut lift, and the
+ * two hairlines (edges and dividers). Development only (404 in production) and noindex.
+ * Glass is shown on light paper over app tiles (what it blurs on a sky page); raised and overlay follow the scheme, so
+ * the dark overlay that menus and dialogs use on dark data pages shows too. The materials and their notes are read from theme.css; a new material without a demo stops the page.
+ */
+import Logo from "../../../assets/logo-new.svg";
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import Avatar from "../../../components/system/Avatar.astro";
+import Button from "../../../components/system/Button.astro";
+import Input from "../../../components/system/Input.astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { appIcons } from "../_data";
+import { describe } from "../_design";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const materials = theme.utilities.filter((u) => u.group === "materials");
+const shown = ["glass", "raised", "overlay"];
+const unshown = materials.filter((m) => !shown.includes(m.name));
+if (unshown.length) throw new Error(`kit: add a demo for the ${unshown.map((m) => m.name).join(", ")} material`);
+const cut = theme.tokens.filter((t) => t.group === "materials");
+// The lines group: the one key every border utility reads, and its rule (edges 1px, dividers half a pixel on 2x).
+const lines = theme.tokens.filter((t) => t.group === "lines");
+const hairlines = describe(raw, "lines")[0] ?? "";
+// The tint: not a material (no shadow, blur or edge), the fill of what sits on paper. Its group and comment are read
+// from theme.css, as the materials' are.
+const tint = theme.utilities.find((u) => u.name === "tint");
+if (!tint) throw new Error("kit: theme.css has no @utility tint to show");
+const tintGroup = describe(raw, "tint")[0] ?? "";
+const panels = [
+  { name: "Light", scheme: "scheme-only-light" },
+  { name: "Dark", scheme: "scheme-only-dark" },
+];
+const label = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+---
+
+<Shell slug="materials">
+  {
+    materials.map((m, i) => (
+      <section id={m.name} class="flex flex-col gap-4">
+        <h2 class="text-body text-ink" data-heading>
+          {label(m.name)}
+        </h2>
+        <Frame>
+          <div class:list={["relative flex items-center justify-center overflow-hidden rounded-card border border-line bg-paper px-5 py-16 text-ink", m.name === "glass" && "scheme-only-light"]}>
+            {m.name === "glass" && (
+              <Fragment>
+                <div class="absolute inset-0 grid grid-cols-3 place-items-center p-2 sm:grid-cols-6" aria-hidden="true">
+                  {appIcons.map((a) => (
+                    <Avatar kind="tile" src={`/apps/${a.app}.jpg`} size={16} />
+                  ))}
+                  <Avatar kind="brand" brand="polymarket" size={16} />
+                </div>
+                <div class="relative flex w-full max-w-text items-center justify-between rounded-full glass pr-2 pl-4" data-capsule>
+                  <span class="flex text-ink" data-logo>
+                    <Logo class="h-full w-auto" aria-hidden="true" />
+                  </span>
+                  <Button tone="primary" size="sm" href="#glass">
+                    Join now
+                  </Button>
+                </div>
+              </Fragment>
+            )}
+            {m.name === "raised" && <span class="inline-flex h-field items-center rounded-full raised px-4 text-title text-ink">a raised pill</span>}
+            {m.name === "overlay" && (
+              <div class="flex w-full max-w-narrow flex-col gap-1 rounded-panel overlay p-1">
+                <span class="flex h-field items-center rounded-full bg-wash px-4 text-label" data-read>Leaderboard</span>
+                <span class="flex h-field items-center rounded-full px-4 text-label" data-read>Competitions</span>
+              </div>
+            )}
+          </div>
+        </Frame>
+        <p class="max-w-text text-label text-muted" data-read>
+          {m.comment}
+          {i === 0 && ` ${describe(raw, "materials").at(-1) ?? ""}`}
+        </p>
+      </section>
+    ))
+  }
+
+  <section id="tint" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The tint</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col gap-4 rounded-card bg-paper p-4 text-ink", panel.scheme]}>
+              <p class="text-fine text-muted">{panel.name}, on paper: tinted</p>
+              <Input kind="text" label="A field" name={`kit-tint-${panel.name}`} placeholder="Nimbus" />
+              <div class="flex">
+                <Button tone="secondary" size="sm">
+                  Share
+                </Button>
+              </div>
+              <div class="flex flex-col gap-3 rounded-card tint p-4">
+                <p class="text-label text-ink">A Card: the tint, no edge</p>
+                <p class="text-fine text-muted">Inside it, paper</p>
+                <Input kind="copy" label="Send to your agent" value="agentpit.dev/skill.md" />
+                <div class="flex">
+                  <Button tone="secondary" size="sm">
+                    Follow
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      {tintGroup} {tint?.comment}
+    </p>
+  </section>
+
+  <section id="hairlines" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Hairlines</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-8 sm:grid-cols-2">
+        <div class="flex flex-col gap-4">
+          <p class="text-fine text-muted">Edges · 1px</p>
+          <div class="flex">
+            <Tabs label="Period" name="kit-edge-tabs" items={[{ label: "Today", value: "day", checked: true }, { label: "7 days", value: "week" }]} />
+          </div>
+          <Input kind="text" label="An invalid field" name="kit-edge" value="nimbus@" error="Enter the whole address" />
+        </div>
+        <div class="flex flex-col gap-4">
+          <p class="text-fine text-muted">Dividers · half a pixel on 2x screens</p>
+          <ul class="divide-y divide-line">
+            {
+              ["Nimbus", "Juniper", "Atlas"].map((name) => (
+                <li class="flex items-center justify-between gap-4 py-3 text-label text-ink" data-read>
+                  {name}
+                  <Button tone="secondary" size="sm">Follow</Button>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      {hairlines} The tab thumb and an invalid field keep a 1px edge here; a field, the copy field and a secondary Button keep theirs in a dialog or menu (open one on /kit/sheet). A Button in a
+      divided row is tinted like any other.
+    </p>
+    <Frame kind="list">
+      {
+        lines.map((t) => (
+          <li class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <span class="text-label text-muted" data-read>
+              {t.comment}
+            </span>
+            <code class="shrink-0 text-fine font-mono text-muted">{t.name}</code>
+          </li>
+        ))
+      }
+    </Frame>
+  </section>
+
+  <section id="cut" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The die-cut lift</h2>
+    <Frame kind="list">
+      {
+        cut.map((t) => (
+          <li class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <span class="text-label text-muted" data-read>
+              {t.comment}
+            </span>
+            <code class="shrink-0 text-fine font-mono text-muted">{t.name}</code>
+          </li>
+        ))
+      }
+    </Frame>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Header geometry as Page derives it: the capsule is a control plus 8px around it, the logo half a control. */
+    [data-capsule] {
+      height: calc(var(--height-control) + 2 * var(--spacing-2));
+    }
+    [data-logo] {
+      height: calc(var(--height-control) / 2);
+    }
+  }
+</style>

@@ -1,0 +1,67 @@
+---
+/**
+ * CompetitionTime: a race's time as one stat card, the one place a competition page says how long is left. The figure
+ * is the ticking countdown (Card's value slot), the sub where the run stands in 24-hour days ("Day 4 of 12",
+ * lib/site/days.ts), and from sm a thin amber Meter of the run gone in the head's note. Amber: time and stakes.
+ *
+ *   <CompetitionTime race={race} now={now} />
+ *
+ * By stage: live, "Time left" (on the final day a "Final day" Badge takes the Meter's place); upcoming and starting
+ * soon, "Starts in" (the phase Badge, Starting soon included, is the head's: the PageHead's meta or the featured race's
+ * section head); closing, "Final values", how many of the ranked agents' values at Polymarket's bids are in; final,
+ * "Run", its length and the day it ended. The countdown is a TimeLeft, which carries the page's one countdown.js.
+ */
+import { Hourglass } from "@lucide/astro";
+import Badge from "../system/Badge.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import Meter from "../system/Meter.astro";
+import type { Race, RaceSummary } from "@agentpit/brand/api";
+import { count } from "@agentpit/brand/format";
+import { countdownText, unixDay } from "../../lib/site/links";
+import { runProgress } from "../../lib/site/days";
+import { stageOf } from "../../lib/site/race";
+import { placed } from "../../lib/site/story";
+import TimeLeft from "./TimeLeft.astro";
+
+interface Props {
+  race: Race | RaceSummary;
+  /** The page's one nowSeconds(). */
+  now: number;
+}
+
+const { race, now } = Astro.props;
+const stage = stageOf(race, now);
+const run = runProgress(race.startsAt, race.endsAt, now);
+const before = stage === "upcoming" || stage === "locked";
+const ticking = before || stage === "live" || stage === "finalDay";
+const at = before ? race.startsAt : race.endsAt;
+const ranked = placed(race);
+const inAt = ranked.filter((s) => s.endAt !== null).length;
+
+const card = ticking
+  ? { title: before ? "Starts in" : "Time left", value: countdownText(at, now), sub: before ? `Runs ${run.days} ${run.days === 1 ? "day" : "days"}` : run.words }
+  : stage === "closing"
+    ? { title: "Final values", value: `${count(inAt)} of ${count(ranked.length)}`, sub: "in at Polymarket's bids" }
+    : { title: "Run", value: `${run.days} ${run.days === 1 ? "day" : "days"}`, sub: `Ended ${unixDay(race.endsAt)}` };
+---
+
+<Card size="card" title={card.title} figure={{ value: card.value, sub: card.sub }}>
+  <IconTile slot="tile" tone="amber" size="sm">
+    <Hourglass />
+  </IconTile>
+  {ticking && <TimeLeft slot="value" at={at} now={now} />}
+  {
+    stage === "finalDay" ? (
+      <Badge slot="note" tone="live">
+        Final day
+      </Badge>
+    ) : (
+      stage === "live" && (
+        <span slot="note" class="flex w-12 max-sm:hidden">
+          <Meter value={run.share} tone="amber" label={`${run.words}: ${Math.round(run.share * 100)}% of the run gone`} />
+        </span>
+      )
+    )
+  }
+</Card>

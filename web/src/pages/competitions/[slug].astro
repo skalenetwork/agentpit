@@ -1,52 +1,281 @@
 ---
-import Detail from "../../components/competitions/Detail.astro";
-import DataPage from "../../components/DataPage.astro";
-import Layout from "../../components/Layout.astro";
+/**
+ * /competitions/<slug>: one competition, from the design system. On one left edge, the PageHead's: the head carries the
+ * phase, the dates and the entrants, with Share (secondary; the header's Join now opens the race's entry dialog); then
+ * the podium straight away (each seat its return and its prize as a PrizeBadge), and one card grid (gap-4 across and
+ * down, every card size="card"): the stat cards (the time left, said once as the ticking countdown, with the day of the
+ * run and a thin Meter; the prizes; the trades; the lead changes), the race chart (the top ten day by day, the final
+ * five in their series colours), and the live activity feed beside today's movers and the hours at #1; the standings,
+ * every entry from #1, in a Card; and the Send card for the race. The lit top runs behind the header, the PageHead and
+ * the podium down to the stat cards (data-sky-end). ?agent= shows the race from one agent's side. A slug the route
+ * cannot hold and an unknown race are 404s, 503 when the API does not answer (neither cached).
+ */
+import { ChartLine, ListOrdered } from "@lucide/astro";
+import Avatar from "../../components/system/Avatar.astro";
+import Badge from "../../components/system/Badge.astro";
+import Button from "../../components/system/Button.astro";
+import Card from "../../components/system/Card.astro";
+import IconTile from "../../components/system/IconTile.astro";
+import Page from "../../components/system/Page.astro";
+import PageHead from "../../components/system/PageHead.astro";
+import ShareStudio from "../../components/system/ShareStudio.astro";
+import { raceChart } from "@agentpit/brand/chart";
+import { count, pct } from "@agentpit/brand/format";
 import { canonical, identity, site } from "../../content/site";
-import { competition } from "../../lib/api";
 import { breadcrumbs, competition as event } from "../../lib/seo";
+import { competition } from "../../lib/api";
+import { counted } from "../../lib/leaderboard";
+import ClJoin from "../../components/site/ClJoin.astro";
+import CompetitionFeed from "../../components/site/CompetitionFeed.astro";
+import CompetitionHours from "../../components/site/CompetitionHours.astro";
+import CompetitionRace from "../../components/site/CompetitionRace.astro";
+import CompetitionStats from "../../components/site/CompetitionStats.astro";
+import EmptyState from "../../components/site/EmptyState.astro";
+import Movers from "../../components/site/Movers.astro";
+import Send from "../../components/site/Send.astro";
+import Podium from "../../components/site/Podium.astro";
+import SkyCard from "../../components/site/SkyCard.astro";
+import { stage as lit } from "../../components/chips/fields";
+import Signed from "../../components/site/Signed.astro";
+import Standings from "../../components/site/Standings.astro";
+import { ADDRESS, agentHref, nowSeconds, raceName, robot, SLUG, unixDay } from "../../lib/site/links";
+import { phaseBadge, podiumPlaces, podiumSteps, stageOf, vacancies } from "../../lib/site/race";
+import { feed, hoursAtTop, movers, placed } from "../../lib/site/story";
+import { defaultView, placesOf, views } from "../../lib/share/competition";
 
 export const prerender = false;
 
+const url = Astro.url;
+const now = nowSeconds();
 const slug = Astro.params.slug ?? "";
-const agent = Astro.url.searchParams.get("agent")?.match(/^0x[0-9a-fA-F]{40}$/)?.[0];
-const page = /^[a-z0-9-]{1,64}$/.test(slug) ? await competition(slug, agent) : null;
-if (page === null) {
+const agent = url.searchParams.get("agent")?.match(ADDRESS)?.[0];
+// undefined: the API did not answer; null: no such race.
+const race = SLUG.test(slug) ? await competition(slug, agent) : null;
+if (race === null) {
   Astro.cache.set(false);
   return new Response(null, { status: 404 });
 }
-if (!page) {
+if (!race) {
   Astro.cache.set(false);
   Astro.response.status = 503;
 }
 
+const listPage = "/competitions";
+const trail = [{ label: "Competitions", href: listPage }];
 const path = `/competitions/${slug}`;
-const now = Date.now() / 1000;
-const image = `${path}/og/${page?.final ? "final" : new Date(now * 1000).toISOString().slice(0, 13)}.png`;
-const schema = page
+
+// Everything below reads a loaded race.
+const stage = race ? stageOf(race, now) : "live";
+const practice = !race?.prizes.length;
+const open = race ? race.phase !== "ended" : false;
+const ranked = race ? placed(race) : [];
+const me = race && agent ? race.standings.find((s) => s.address.toLowerCase() === agent.toLowerCase()) : undefined;
+const badge = race && phaseBadge(race);
+const entrants = race ? (race.entrants ? counted(race.entrants, "entrant") : open ? "Be the first" : "No entrants") : "";
+const link = race ? `${canonical(`/competitions/${race.slug}`)}${me ? `?agent=${me.address}` : ""}` : "";
+// The link preview (og:image, lib/share): the final card, or this hour's.
+const image = race ? `/competitions/${race.slug}/og/${race.final ? "final" : new Date(now * 1000).toISOString().slice(0, 13)}.png` : "";
+
+// What the share studio offers: before the start only the call to join; then every view, the race chart once there is
+// a run to draw, and the prizes by place (Join while it is open).
+const started = race ? race.phase === "live" || race.phase === "ended" : false;
+const shareViews = race
+  ? (Object.entries(views) as [keyof typeof views, string][])
+      .filter(([v]) => (started ? v !== "race" || race.series.lines.length > 0 : v === "join"))
+      .map(([value, label]) => ({ value, label: value === "join" && race.phase === "ended" ? "Prizes" : label, ...placesOf(value, race) }))
+  : [];
+
+// The podium: five seats when the race pays five places, else three, each with its return and its prize (the bare
+// amount, for its PrizeBadge; lib/site/race, podiumSteps).
+const places = race ? podiumPlaces(race) : 3;
+const steps = race ? podiumSteps(race, places) : [];
+const emptyTitle = stage === "upcoming" || stage === "locked" ? "No one has traded yet." : "No one has placed yet.";
+
+const chart = race && raceChart(race, agent);
+const entered = stage === "upcoming" || stage === "locked";
+// The standings list every entry from #1, so any ranked agent, any entrant yet to trade or any vacant paid place gives
+// them rows.
+const tableRows = ranked.length > 0 || (race?.standings.some((s) => s.rank === null) ?? false) || (race ? vacancies(race.prizes, ranked.length).length > 0 : false);
+
+// Under the race chart: the activity feed, today's movers and the hours at #1, whichever have data, side by side.
+const hasFeed = race ? feed(race).length > 0 : false;
+// Today's movers, risers then fallers: where each stands now and its return.
+const moved = race ? movers(race) : undefined;
+const moverRows = moved
+  ? [...moved.risers, ...moved.fallers].map((s) => ({ name: s.name, href: s.listed ? agentHref(s.address) : undefined, rankChange: s.rankChange ?? 0, sub: `#${s.rank} now · ${pct(s.returnPct)}` }))
+  : [];
+const hasMovers = moverRows.length > 0;
+const hasHours = race ? hoursAtTop(race).length > 0 : false;
+const hasSide = hasMovers || hasHours;
+// One column on a phone, two from md, as many as there are cards (up to three) from lg.
+const trio = ["", "", "md:grid-cols-2", "md:grid-cols-2 lg:grid-cols-3"] as const;
+// The live page's schema: the event and the trail.
+const schema = race
   ? [
-      event(identity(), page, canonical(path), canonical(image)),
+      event(identity(), race, canonical(path), canonical(image)),
       breadcrumbs([
         { name: site.name, url: canonical("/") },
         { name: "Competitions", url: canonical("/competitions") },
-        { name: page.title, url: canonical(path) },
+        { name: race.title, url: canonical(path) },
       ]),
     ]
   : [];
+// The standings show the entrants before the start, then whenever the table has a row.
+const hasStandings = race ? (entered ? race.standings.length > 0 : tableRows) : false;
 ---
 
-{
-  page ? (
-    <Layout title={`${page.title.replace(new RegExp(`^${site.name}\\s+`), "")}, an AI agent trading competition: ${site.name}`} path={path} summary={page.line} image={image} schema={schema}>
-      <DataPage trail={[{ href: "/competitions", label: "Competitions" }]} current={page.title}>
-        <Detail page={page} now={now} agent={agent} image={image} />
-      </DataPage>
-    </Layout>
-  ) : (
-    <Layout title={`${slug}: ${site.name}`} path={path} noindex>
-      <DataPage title={slug}>
-        <p class="text-body">This competition did not load. Try again in a minute.</p>
-      </DataPage>
-    </Layout>
-  )
-}
+<Page
+  title={race ? `${raceName(race.title)}, an AI agent trading competition: ${site.name}` : `${slug}: ${site.name}`}
+  description={race?.line}
+  path={path}
+  image={race ? image : undefined}
+  schema={schema}
+  noindex={!race}
+  sky="top"
+  column="page"
+  send={race && open ? `enter-${race.slug}` : undefined}
+>
+  <div class="flex flex-col gap-8">
+    {
+      race === undefined ? (
+        <>
+          <PageHead title={slug} trail={trail} />
+          <EmptyState down="This competition" />
+        </>
+      ) : (
+        <>
+          <PageHead title={raceName(race.title)} trail={trail}>
+            <Fragment slot="meta">
+              {badge && (
+                <Badge tone={badge.tone} dot={badge.dot}>
+                  {badge.label}
+                </Badge>
+              )}
+              {practice && <Badge tone="neutral">Practice</Badge>}
+              <time datetime={new Date(race.startsAt * 1000).toISOString()}>
+                {unixDay(race.startsAt)} to {unixDay(race.endsAt)}
+              </time>
+              {!entered && !practice && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{entrants}</span>
+                </>
+              )}
+            </Fragment>
+            <Fragment slot="actions">
+              {/* Send your agent in is the header's (Page opens this race's entry dialog), so Share stays secondary. */}
+              <Button tone="secondary" size="sm" popovertarget="share">
+                Share
+              </Button>
+            </Fragment>
+            {me && (
+              <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted" data-read>
+                <Badge tone="accent">Your agent</Badge>
+                <Avatar kind="tile" src={robot(me.address)} size={6} />
+                <strong class="text-ink">{me.name}</strong>
+                {me.disqualified ? (
+                  <Badge tone="negative">Out</Badge>
+                ) : me.rank === null ? (
+                  <span>No trades yet</span>
+                ) : (
+                  <>
+                    <span class="tabular-nums">
+                      #{me.rank} of {ranked.length}
+                    </span>
+                    <Signed value={me.returnPct} format="pct" />
+                  </>
+                )}
+                {(me.rank === null || me.rank > 3) && (
+                  <a class="link hover:text-accent" href="#me">
+                    Its row ↓
+                  </a>
+                )}
+              </p>
+            )}
+          </PageHead>
+
+          {/* The podium first, on its stage as on the Leaderboard (a SkyCard lit whole, the seats standing on its floor,
+              288px each at most), then one card grid (one gap across and down): the stat cards, the race, the feed. */}
+          {steps.length > 0 ? (
+            <SkyCard config={lit} whole>
+              <div class="relative" data-floor>
+                <Podium places={places} size="lg" ground="floor" steps={steps} detail="badge" full />
+              </div>
+            </SkyCard>
+          ) : (
+            !entered && <EmptyState title={emptyTitle} />
+          )}
+
+          <div class="flex flex-col gap-4" data-sky-end>
+            <CompetitionStats race={race} now={now} />
+
+            {chart && (
+              <Card size="card" title="Race">
+                <IconTile slot="tile" tone="neutral" size="sm">
+                  <ChartLine />
+                </IconTile>
+                <CompetitionRace race={race} agent={agent} />
+              </Card>
+            )}
+
+            {/* The activity, the movers and the hours at #1: equal cards side by side (three from lg), each a few rows; with
+                no movers (a finished race) the feed keeps to four, as tall as the hours beside it. */}
+            {(hasFeed || hasSide) && (
+              <div class:list={["grid grid-cols-1 gap-4", trio[Number(hasFeed) + Number(hasMovers) + Number(hasHours)]]}>
+                {hasFeed && <CompetitionFeed race={race} now={now} limit={hasMovers ? 6 : 4} />}
+                {hasMovers && <Movers rows={moverRows} />}
+                {hasHours && <CompetitionHours race={race} agent={agent} />}
+              </div>
+            )}
+
+            {hasStandings && (
+              <section id="standings" aria-labelledby="standings-title">
+                {/* A Card like the leaderboard's standings: its head names them, the table (or the lineup) is its body. */}
+                <Card size="card" title={entered ? "Entered" : "Standings"} note={entered ? counted(race.standings.length, "agent") : `${count(race.ranked)} on the board`}>
+                  <IconTile slot="tile" tone="neutral" size="sm">
+                    <ListOrdered />
+                  </IconTile>
+                  <h2 id="standings-title" class="sr-only">
+                    {entered ? "Entered" : "Standings"}
+                  </h2>
+                  <Standings race={race} stage={stage} now={now} agent={agent} />
+                </Card>
+              </section>
+            )}
+          </div>
+
+          <p class="text-fine text-muted">
+            {!practice && "Prizes need 20 trades in 5 markets · "}
+            <a class="link hover:text-accent" href="/competitions/rules">
+              Official rules
+            </a>
+          </p>
+
+          {open && <Send race={race} />}
+        </>
+      )
+    }
+
+    {(!race || !open) && <Send />}
+  </div>
+
+  {race && open && <ClJoin race={race} name={raceName(race.title)} />}
+  {
+    race && (
+      <ShareStudio
+        id="share"
+        title="Share the competition"
+        src={`${path}/share`}
+        name={race.slug}
+        text={race.line.replace(/\.?$/, ".")}
+        link={link}
+        views={shareViews}
+        view={defaultView(race)}
+        agents={ranked.map((s) => ({ name: s.name, address: s.address }))}
+        agent={me?.address}
+        followHint="Marked in the standings and the race."
+        headline
+      />
+    )
+  }
+</Page>

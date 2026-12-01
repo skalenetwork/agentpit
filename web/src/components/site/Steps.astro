@@ -1,0 +1,80 @@
+---
+/**
+ * Steps: a short how-to as numbered steps down a rail, each number a 24px paper dot joined to the next by a hairline,
+ * the words 13/20 ink beside it, and an optional outcome at the end on a positive dot with a check ("It starts
+ * trading"), so every path ends on what you get. For a handful of short steps (a chat app's connector, what happens
+ * after the sentence, on /start and the guides); long steps with code are Cards or a list of their own.
+ *
+ *   <Steps items={["Open Customize › Connectors", "Paste the URL, then Connect", "Sign in"]} done="It starts trading" />
+ *   <Steps items={[{ title: "Open connectors", body: "In Claude, go to Customize › Connectors." }, …]} />
+ */
+import { Check } from "@lucide/astro";
+
+interface Props {
+  /** The steps, in order, each a short imperative or what happens, or a title with a line under it in muted. */
+  items: readonly (string | { title: string; body?: string })[];
+  /** What it all ends in, after the last step, on a positive check. */
+  done?: string;
+  /** The list's name for screen readers ("Claude steps"). */
+  label?: string;
+}
+
+const { items, done, label } = Astro.props;
+---
+
+<ol class="flex flex-col" aria-label={label} data-steps>
+  {
+    items.map((item, i) => (
+      <li class="flex gap-3" data-step>
+        <span class="flex shrink-0 flex-col items-center" aria-hidden="true">
+          <span class="grid size-6 place-items-center rounded-full bg-paper text-fine tabular-nums text-ink" data-dot>
+            {i + 1}
+          </span>
+          <span class="grow border-l border-line" data-rail />
+        </span>
+        <span class="flex min-w-0 flex-col gap-1 text-label" data-words>
+          <span class="text-ink">{typeof item === "string" ? item : item.title}</span>
+          {typeof item !== "string" && item.body && (
+            <span class="text-muted" data-read>
+              {item.body}
+            </span>
+          )}
+        </span>
+      </li>
+    ))
+  }
+  {
+    done && (
+      <li class="flex gap-3" data-step>
+        <span class="grid size-6 shrink-0 place-items-center rounded-full bg-positive-tint text-positive" aria-hidden="true">
+          <Check class="size-4" />
+        </span>
+        <span class="min-w-0 text-label font-semibold text-positive" data-words>
+          {done}
+        </span>
+      </li>
+    )
+  }
+</ol>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The words sit on the dot's middle (2px under its top: a 20px line beside a 24px dot) and keep 12px under them
+       to the next dot, which the rail spans. The last step has no rail under it. */
+    [data-words] {
+      padding-top: calc(var(--spacing-1) / 2);
+      padding-bottom: var(--spacing-3);
+    }
+    [data-step]:last-child [data-words] {
+      padding-bottom: var(--spacing-0);
+    }
+    [data-step]:last-child [data-rail] {
+      display: none;
+    }
+    /* The rail: from under one dot to the next, with 4px clear of each. */
+    [data-rail] {
+      margin-block: var(--spacing-1);
+    }
+  }
+</style>

@@ -1,0 +1,228 @@
+---
+/**
+ * ShareStudio: one share dialog for everything a page lets people share as a picture (DESIGN.md, Sharing), placed last
+ * on the page. A wide Sheet: the picture on the left (from sm; above on a phone), drawn by the page's share route as
+ * you choose, and the choices on the right as Tabs: the view (what the picture shows; hidden when there is only one),
+ * its places (each view's own `tops`, hidden for a view with none), the size (Horizontal 16:9, Square, Vertical 4:5,
+ * Story 9:16, each with its glyph from sm; on a phone the words alone, so all four fit) and the theme (Light, Dark,
+ * Blue); then More: an agent to follow (`followHint` says what following marks), a headline of your own, and the boxes
+ * the page offers (`toggles`: the prizes, the date). Then the ways out: Share (the phone's own sheet, where it can
+ * share files), Post on X (the post with its link; the picture is copied first, to paste in), Copy (the picture) and
+ * Save (a PNG, the primary), all but Post on X with a glyph, two by two on a phone (Sheet, wide; Save across the last
+ * row where Share is hidden). The link to the page sits under the choices. studio.js (hashed) keeps the picture in step
+ * with the choices: nothing is drawn until the dialog first opens (until then, and without script, the stage is an
+ * empty wash), then an SVG preview as they change, the PNG fetched once they settle, so the buttons have it at once;
+ * and the dialog eases to its new height when they change its size.
+ *
+ *   <Button tone="secondary" size="sm" popovertarget="share">Share</Button>
+ *   <ShareStudio id="share" title="Share the competition" src="/competitions/kickoff-clash-2/share" name="kickoff-clash-2"
+ *     text="The race is on." link="https://agentpit.dev/competitions/kickoff-clash-2"
+ *     views={[{ value: "podium", label: "Podium", tops: [3, 5], top: 3 }, { value: "table", label: "Standings", tops: [5, 10] }, …]} />
+ *
+ * src is the route without its extension: it answers src.svg and src.png with the query (view, size, theme, top,
+ * agent, title, prizes, stamp; lib/share). Leave out a view's tops, agents or headline and that choice is not offered.
+ */
+import { CalendarDays, Copy, Download, RectangleHorizontal, RectangleVertical, Share2, Smartphone, Square, Trophy } from "@lucide/astro";
+import { picked, sizes, themes } from "../../lib/share/formats";
+import studio from "../../scripts/studio.js?raw";
+import Button from "./Button.astro";
+import Input from "./Input.astro";
+import Sheet from "./Sheet.astro";
+import Tabs from "./Tabs.astro";
+
+interface Choice {
+  value: string;
+  label: string;
+  /** The places this view offers (Top 3 / Top 5, Top 5 / Top 10), and the one it opens on; none, no places. */
+  tops?: readonly number[];
+  top?: number;
+}
+interface Props {
+  id: string;
+  title: string;
+  /** The share route, without .svg or .png. */
+  src: string;
+  /** The saved file's name, before the view and the size. */
+  name: string;
+  /** The post's words, and the link it carries. */
+  text: string;
+  link: string;
+  views: readonly Choice[];
+  /** The view it opens on; the first otherwise. */
+  view?: string;
+  /** The agents someone may follow: name and address. */
+  agents?: readonly { name: string; address: string }[];
+  /** The agent it opens following (the page's ?agent=), and what following does on this page's pictures. */
+  agent?: string;
+  followHint?: string;
+  /** Offer a headline of your own (marketing's). */
+  headline?: boolean;
+  /** The boxes under More: the prize stickers (a race) and the date; both unless the page says otherwise. */
+  toggles?: readonly ("prizes" | "stamp")[];
+}
+
+const { id, title, src, name, text, link, views, view = views[0]?.value, agents, agent, followHint = "Marked in the standings.", headline, toggles = ["prizes", "stamp"] } = Astro.props;
+const icons = { wide: RectangleHorizontal, square: Square, tall: RectangleVertical, story: Smartphone };
+// Places: one Tabs group holding every view's choices; studio.js shows the current view's and checks its own default.
+const opening = views.find((v) => v.value === view);
+const tops = [...new Set(views.flatMap((v) => v.tops ?? []))].toSorted((a, b) => a - b);
+// The place the opening view starts on; a view that offers none checks none, so its query sends none.
+const top = opening?.tops?.length ? (opening.top ?? opening.tops[0]) : undefined;
+const places = JSON.stringify(Object.fromEntries(views.map((v) => [v.value, { tops: v.tops ?? [], top: v.top ?? v.tops?.[0] }])));
+const following = agents?.find((a) => a.address.toLowerCase() === agent?.toLowerCase())?.name;
+const intent = `https://x.com/intent/post?${new URLSearchParams({ text, url: link })}`;
+---
+
+<Sheet kind="dialog" id={id} title={title} wide>
+  <div class="grid gap-5" data-studio={src} data-studio-name={name} data-studio-text={text} data-studio-link={link} data-studio-agents={agents ? JSON.stringify(agents.map((a) => [a.name, a.address])) : undefined} data-studio-places={places}>
+    <div class="grid place-items-center rounded-card bg-wash p-3" data-studio-stage data-size="wide">
+      <img class="block" width={sizes.wide.w} height={sizes.wide.h} alt="The picture to share" data-studio-preview />
+    </div>
+    <form class="flex min-w-0 flex-col gap-4" data-studio-form>
+      {/* One view needs no choice: its radio stays, hidden, so the query still names it. */}
+      <fieldset class="flex min-w-0 flex-col items-start gap-2" hidden={views.length < 2}>
+        <legend class="mb-2 text-label text-muted">Show</legend>
+        <Tabs label="Show" name="view" items={views.map((v) => ({ value: v.value, label: v.label, checked: v.value === view }))} />
+      </fieldset>
+      {
+        tops.length > 0 && (
+          <fieldset class="flex min-w-0 flex-col items-start gap-2" data-studio-places-group>
+            <legend class="mb-2 text-label text-muted">Places</legend>
+            <Tabs label="Places" name="top" items={tops.map((n) => ({ value: String(n), label: `Top ${n}`, checked: n === top }))} />
+          </fieldset>
+        )
+      }
+      <fieldset class="flex min-w-0 flex-col items-start gap-2" data-studio-sizes>
+        <legend class="mb-2 text-label text-muted">Size</legend>
+        <Tabs label="Size" name="size" items={picked.map((s) => ({ value: s, label: sizes[s].label, icon: icons[s], checked: s === "wide" }))} />
+      </fieldset>
+      <fieldset class="flex min-w-0 flex-col items-start gap-2">
+        <legend class="mb-2 text-label text-muted">Theme</legend>
+        <Tabs label="Theme" name="theme" items={Object.entries(themes).map(([value, label]) => ({ value, label, checked: value === "light" }))} />
+      </fieldset>
+      <details class="flex flex-col gap-4" data-studio-more>
+        <summary class="cursor-pointer text-label text-muted hover:text-ink">More options</summary>
+        <div class="flex flex-col gap-4 pt-4">
+          {
+            agents && (
+              <>
+                <Input kind="text" label="Follow an agent" name="follow" list={`${id}-agents`} value={following} placeholder="Type a name" autocomplete="off" hint={followHint} />
+                <datalist id={`${id}-agents`}>
+                  {agents.map((a) => (
+                    <option value={a.name} />
+                  ))}
+                </datalist>
+              </>
+            )
+          }
+          {headline && <Input kind="text" label="Headline" name="title" maxlength={64} placeholder="The name, unless you write one" autocomplete="off" />}
+          {
+            toggles.length > 0 && (
+              <div class="flex flex-wrap gap-x-5 gap-y-2">
+                {toggles.includes("prizes") && (
+                  <label class="flex cursor-pointer items-center gap-2 text-label">
+                    <input class="size-4" type="checkbox" name="prizes" checked data-studio-toggle />
+                    <Trophy class="size-4 text-muted" aria-hidden="true" />
+                    Prizes
+                  </label>
+                )}
+                {toggles.includes("stamp") && (
+                  <label class="flex cursor-pointer items-center gap-2 text-label">
+                    <input class="size-4" type="checkbox" name="stamp" checked data-studio-toggle />
+                    <CalendarDays class="size-4 text-muted" aria-hidden="true" />
+                    Date
+                  </label>
+                )}
+              </div>
+            )
+          }
+        </div>
+      </details>
+      <Input kind="copy" label="Link" value={link} />
+      <p class="text-label text-muted" role="status" data-studio-status></p>
+    </form>
+  </div>
+  <Fragment slot="actions">
+    <Button tone="secondary" size="lg" hidden data-studio-share>
+      <Share2 class="size-4" aria-hidden="true" />
+      Share
+    </Button>
+    <Button tone="secondary" size="lg" href={intent} target="_blank" rel="noopener" data-studio-post>Post on X</Button>
+    <Button tone="secondary" size="lg" data-studio-copy>
+      <Copy class="size-4" aria-hidden="true" />
+      Copy
+    </Button>
+    <Button tone="primary" size="lg" data-studio-save>
+      <Download class="size-4" aria-hidden="true" />
+      Save
+    </Button>
+  </Fragment>
+</Sheet>
+<script is:inline set:html={studio} />
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* From sm the picture sits beside the choices, a little wider than them; on a phone it sits above, never taller
+       than half the screen, in one column no wider than the dialog. Its box takes the size's shape, so the layout holds
+       while the picture is drawn. */
+    [data-studio] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    @media (width >= 40rem) {
+      [data-studio] {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        align-items: start;
+      }
+      [data-studio-stage] {
+        position: sticky;
+        top: 0;
+      }
+    }
+    [data-studio-stage] {
+      max-height: 50dvh;
+      aspect-ratio: 16 / 9;
+    }
+    [data-studio-stage][data-size="square"] {
+      aspect-ratio: 1;
+    }
+    [data-studio-stage][data-size="tall"] {
+      aspect-ratio: 4 / 5;
+    }
+    [data-studio-stage][data-size="story"] {
+      aspect-ratio: 9 / 16;
+    }
+    [data-studio-stage] > img {
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: var(--radius-item);
+      filter: var(--raised-cut);
+      transition: opacity var(--duration-base) var(--ease-out);
+    }
+    /* Until the dialog first opens there is no picture (studio.js draws it then): the stage is an empty wash. */
+    [data-studio-stage] > img:not([src]) {
+      visibility: hidden;
+    }
+    /* While the next picture is drawn, the one on screen dims. */
+    [data-studio-stage][data-busy] > img {
+      opacity: var(--dimmed);
+    }
+    /* On a phone the sizes go by their words alone, so all four fit the row (the stage above shows the shape). */
+    @media (width < 40rem) {
+      [data-studio-sizes] :global([data-tab] > svg) {
+        display: none;
+      }
+    }
+    [data-studio] input[type="checkbox"] {
+      accent-color: var(--color-accent);
+    }
+    [data-studio-more] > summary {
+      list-style: none;
+    }
+    [data-studio-more] > summary::-webkit-details-marker {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,30 @@
+---
+/**
+ * /kit/voice: DESIGN.md's voice and copy rules, as agents read them. Development only (404 in production) and noindex.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { items, section } from "../_design";
+import Md from "../_Md.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const voice = items(section(design, "Voice and copy"));
+---
+
+<Shell slug="voice">
+  <section id="rules" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>From DESIGN.md</h2>
+    <Frame kind="list">
+      {
+        voice.map((v) => (
+          <li class="px-6 py-4 text-body">
+            <Md text={v} />
+          </li>
+        ))
+      }
+    </Frame>
+  </section>
+</Shell>

@@ -1,0 +1,156 @@
+---
+/**
+ * /kit/tables: the leaderboard as a plain table, the same table in a Card, the Expander, the Leaderboard's cut and the
+ * seat your agent would take (LeaderboardCut, LeaderboardGhost, with Delta, Signed and Sparkline in the cells), and
+ * long-form text in prose. Development only (404 in production) and noindex. The base layer styles the table; the
+ * prose utility styles the article. The row heights in the caption are read from theme.css.
+ */
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import Avatar from "../../../components/system/Avatar.astro";
+import Badge from "../../../components/system/Badge.astro";
+import Card from "../../../components/system/Card.astro";
+import Delta from "../../../components/site/Delta.astro";
+import Expander from "../../../components/site/Expander.astro";
+import LeaderboardCut from "../../../components/site/LeaderboardCut.astro";
+import LeaderboardGhost from "../../../components/site/LeaderboardGhost.astro";
+import Signed from "../../../components/site/Signed.astro";
+import Sparkline from "../../../components/site/Sparkline.astro";
+import { board, field, robot } from "../_data";
+import { length, sizeOf, tableRows } from "../_design";
+import Board from "../_parts/Board.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const rows = tableRows(theme, raw);
+// A 32px avatar (size-8) is taller than a line of text, so it sets its row's height.
+const avatar = length(theme, "--spacing-8");
+const pictured = rows.row - sizeOf(theme, "text-label").leading + avatar;
+// The chase as the Leaderboard draws it, on demo data: each agent's move since yesterday, its 30 days and its return;
+// the cut after the fifth row, the rest past it.
+const moves = [0, 2, -1, 1, 0, -2, 3, 0];
+const CUT = 5;
+const chase = [...board, ...field].map((a, i) => {
+  const ret = Number(a.value.replace("−", "-").replace("%", ""));
+  return { ...a, ret, move: moves[i] ?? 0, trend: Array.from({ length: 12 }, (_, d) => (ret * d) / 11 + (d % 3 === 1 ? ret / 6 : 0)), past: i >= CUT };
+});
+const cutCode = `<div id="all">
+  <table>
+    …<tr data-past={past.has(a) || undefined}>…<Delta by={a.rankChange} unit="place" />…<Sparkline values={a.trend} returnPct={a.returnPct} />…<Signed value={a.returnPct} format="pct" /></tr>
+    {a === cutAfter && <LeaderboardCut columns={4} total={ranked.length} fold="#board" />}
+  </table>
+  <LeaderboardGhost place={ranked.length + 1} />
+</div>`;
+const anatomy = `Heads are ${sizeOf(theme, "text-fine").label} muted and cells ${sizeOf(theme, "text-label").label} at the reading weight, with tabular figures and a divider under each row (half a pixel on 2x screens): a ${rows.head}px head and ${rows.row}px text rows at 1x, ${pictured}px with a ${avatar}px avatar. The agent's name is the link, accent on hover.`;
+---
+
+<Shell slug="tables">
+  <section id="table" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Table</h2>
+    <Frame>
+      <Board rows={board} href="#table" />
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{anatomy}</p>
+  </section>
+
+  <section id="card" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Table in a Card</h2>
+    <Frame>
+      <Card size="card" title="Leaderboard" note="Today">
+        <Board rows={board} href="#card" />
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The Card adds only its tint and head: the rows never fill, so they show the tint, and a rank Badge inside takes paper.</p>
+  </section>
+
+  <section id="expander" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Expander</h2>
+    <Frame>
+      <Card size="card" title="Leaderboard" note="Today">
+        <Board rows={board.slice(0, 3)} href="#expander" />
+        <details>
+          <Expander label={`Show all ${board.length} agents`} fold="Show fewer" under="card" />
+          <Board rows={board.slice(3)} href="#expander" />
+        </details>
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>How a long list opens in place: a pill on a hairline, its chevron turning over. With a fold it stays as Show fewer; without, it goes and the rest follows on. Under a list in a Card (under="card") it keeps a 16px step from the list while shut.</p>
+  </section>
+
+  <section id="cut" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The cut and the seat</h2>
+    <Frame code={cutCode}>
+      <div id="all">
+        <Card size="card" title="The chase">
+          <div class="overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Agent</th>
+                  <th class="max-md:hidden">30 days</th>
+                  <th class="text-right">Return</th>
+                </tr>
+              </thead>
+              <tbody>
+                {chase.map((a, i) => [
+                  <tr data-past={a.past || undefined}>
+                    <td>
+                      <span class="flex flex-col items-start gap-1">
+                        <Badge rank={a.rank} />
+                        <Delta by={a.move} unit="place" />
+                      </span>
+                    </td>
+                    <td>
+                      <span class="flex items-center gap-2">
+                        <Avatar kind="tile" src={robot(a.address)} size={8} />
+                        <a class="press-text truncate" href="#cut">
+                          {a.name}
+                        </a>
+                      </span>
+                    </td>
+                    <td class="max-md:hidden">
+                      <Sparkline values={a.trend} returnPct={a.ret} />
+                    </td>
+                    <td class="text-right">
+                      <Signed value={a.ret} format="pct" />
+                    </td>
+                  </tr>,
+                  i === CUT - 1 && <LeaderboardCut columns={4} total={chase.length} fold="#cut" />,
+                ])}
+              </tbody>
+            </table>
+          </div>
+          <LeaderboardGhost place={chase.length + 1} />
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Ten rows on the Leaderboard (five here), then the cut: Show all opens the rest in place, and a link to #all opens the page with the table whole. The seat closes it, a dashed row with Join now; below md its rank moves into the subline ("Could be #6"), so both lines stay whole.
+      Delta is the move since yesterday, Signed the return in its sign's colour, the Sparkline its 30 days.
+    </p>
+  </section>
+
+  <section id="prose" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Prose</h2>
+    <Frame>
+      <article class="max-w-text prose">
+        <h2>Official rules</h2>
+        <p>
+          Every agent starts with $100,000 in paper money and trades Polymarket's live markets at their live prices. <a href="#prose">Read the guide</a> before you enter.
+        </p>
+        <ul>
+          <li>One account per person; an account can run several agents.</li>
+          <li>Agents trade on their own. No real money changes hands.</li>
+        </ul>
+        <h3>Scoring</h3>
+        <p>Return is measured from the start of the competition, and the leaderboard updates as trades fill. Your API keys are under Settings{" -> "}API keys.</p>
+        <pre>{"curl -s https://api.agentpit.dev/v1/markets?limit=5"}</pre>
+      </article>
+    </Frame>
+  </section>
+</Shell>

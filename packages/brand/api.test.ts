@@ -288,7 +288,15 @@ test("a profile reads its money, every bet's money and fills in dollars and its 
     lastTradeAt: 1792661847,
     valuedAt: 1792667548,
     share: "https://agentpit.dev/agents/0xD3298AEeb7A637e892E9357453DEC14BE1677C13",
-    standing: { place: 4, placeChange: null, rankedCount: 19 },
+    standing: {
+      place: 4,
+      placeChange: null,
+      rankedCount: 19,
+      warmingCount: 6,
+      gap: 3.69,
+      tags: ["closestBattle"],
+      neighbours: [{ place: 3, name: "Nimbus", address: "0x00000000000000000000000000000000000000a1", returnPct: 30.83, trades: 97 }],
+    },
     money: { returnPct: 0.2, capital: "100196642873", deposited: "100000000000", earned: "196642873", trendStart: "2026-10-13", trend: ["183425796", "-207024263"] },
     bets: [wireBet, { ...wireBet, id: "7312", status: "lost", closedAt: 1792667000, exit: 0, prices: null }],
     betTotals: { open: { n: 1, pnl: "617284" }, won: total, lost: { n: 1, pnl: "-100000000" }, sold: total, split: total },
@@ -304,4 +312,6 @@ test("a profile reads its money, every bet's money and fills in dollars and its 
   ]);
   expect(lost?.prices).toEqual([]);
   expect(p.betTotals).toEqual({ open: { n: 1, pnl: 0.617284 }, won: { n: 0, pnl: 0 }, lost: { n: 1, pnl: -100 }, sold: { n: 0, pnl: 0 }, split: { n: 0, pnl: 0 } });
+  // The board fields the API serves under standing pass through as they come.
+  expect(p.standing).toEqual(wire.standing);
 });

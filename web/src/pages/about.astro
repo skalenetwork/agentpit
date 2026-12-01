@@ -1,5 +1,5 @@
 ---
-import Legal from "../components/Legal.astro";
+import Reading from "../components/site/Reading.astro";
 import * as about from "../content/about.md";
 import { canonical, identity, site } from "../content/site";
 import { breadcrumbs, faq, questions } from "../lib/seo";
@@ -24,4 +24,4 @@ const schema = [
 ];
 ---
 
-<Legal doc={about} path="/about" schema={schema} />
+<Reading doc={about} path="/about" schema={schema} send />

@@ -1,0 +1,118 @@
+---
+/**
+ * /kit/sheet: a live dialog (a short one, and one with a sub line whose body scrolls), menu and tooltip (centred, and
+ * hung inward at a row's two ends), each with its code. Development only (404 in production) and noindex. The
+ * specimens and their code come from _specimens.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { Link, Send } from "@lucide/astro";
+import Button from "../../../components/system/Button.astro";
+import Row from "../../../components/system/Row.astro";
+import Sheet from "../../../components/system/Sheet.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { dialog, dialogLong, menu, sheetCode, tooltip, tooltipEdges } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Sheet");
+---
+
+<Shell slug="sheet">
+  <section id="dialog" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Dialog</h2>
+    <Frame code={sheetCode.dialog}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button {...dialog.opener.props}>{dialog.opener.text}</Button>
+      </div>
+      <Sheet kind="dialog" id={dialog.id} title={dialog.title}>
+        <p>{dialog.body}</p>
+        <Fragment slot="actions">
+          {dialog.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The title is body type at the interface weight, a heading of the box rather than the page, beside the ✕. 544px wide and 20px in, a Card's padding; below 640px the dialog is a bottom
+      sheet. Two actions keep to the end, secondary then primary. wide (960px) is for a dialog that works side by side,
+      <a class="link text-ink transition-colors hover:text-accent" href="/kit/share#studio">the share studio</a>; below 640px its actions stand two by two, and a primary left alone spans the last row.
+    </p>
+    <Frame code={sheetCode.long}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button {...dialogLong.opener.props}>{dialogLong.opener.text}</Button>
+      </div>
+      <Sheet kind="dialog" id={dialogLong.id} title={dialogLong.title} sub={dialogLong.sub}>
+        <ul class="divide-y divide-line">
+          {dialogLong.rows.map((r) => <Row {...r.props} />)}
+        </ul>
+        <Fragment slot="actions">
+          {dialogLong.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      sub is a muted line under the title: where the thing stands. The dialog is never taller than the screen: the title row and the actions stay and the body scrolls between them, edge to edge. A lone
+      action spans the dialog. While it is open the page behind is dimmed, blurred and still (no scroll, no pointer), so a click outside only closes it.
+    </p>
+  </section>
+
+  <section id="menu" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Menu</h2>
+    <Frame code={sheetCode.menu}>
+      {/* A menu drops under its opener with right edges aligned, so the opener sits at the end of the row. */}
+      <div class="flex flex-wrap items-start justify-end gap-3" data-menu-stage>
+        <Button {...menu.opener.props}>{menu.opener.text}</Button>
+        <Sheet kind="menu" id={menu.id} label={menu.label} items={menu.items} />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Items at the reading weight; the current page takes the wash, never a bolder weight. The default slot adds one action under the list, as the header's menu ends on Join now.</p>
+  </section>
+
+  <section id="tooltip" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tooltip</h2>
+    <Frame code={sheetCode.tooltip}>
+      <p class="text-label text-muted" data-read>
+        Hover or focus <a class="link text-ink transition-colors hover:text-accent" href="#tooltip" aria-describedby={tooltip.id}
+          >{tooltip.anchor}<Sheet kind="tooltip" id={tooltip.id}>{tooltip.text}</Sheet></a
+        > for a tooltip.
+      </p>
+    </Frame>
+    <Frame code={sheetCode.edges}>
+      <div class="flex items-center justify-between gap-3">
+        {
+          tooltipEdges.map((t) => (
+            <Button tone="ghost" size="sm" icon label={t.label}>
+              {t.align === "start" ? <Link aria-hidden="true" /> : <Send aria-hidden="true" />}
+              <Sheet kind="tooltip" align={t.align}>
+                {t.label}
+              </Sheet>
+            </Button>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Centred on its anchor by default. Near an edge it hangs inward instead (align start or end), so it never reaches past the screen: a chart's outer quarters, a button at a card's trailing edge.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Room for the open menu inside the frame: the opener, the drop gap and three 40px items in their p-1 panel. */
+    [data-menu-stage] {
+      min-height: calc(4 * var(--height-field) + var(--spacing-2) + 2 * var(--spacing-1));
+    }
+  }
+</style>

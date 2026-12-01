@@ -1,0 +1,27 @@
+---
+/**
+ * Delta: a move, ▲ up in positive or ▼ down in negative, with the words for screen readers ("up 3 places"). Nothing
+ * for no move. Rank moves on the board and in standings, price moves on market cards.
+ *
+ *   <Delta by={agent.rankChange} unit="place" />
+ *   <Delta by={Math.round(card.change24h * 100)} unit="point" />
+ */
+interface Props {
+  /** Whole places or points, up positive. Rounded; null, 0 and anything under half render nothing. */
+  by: number | null;
+  unit: "place" | "point";
+}
+
+const { by, unit } = Astro.props;
+const n = by === null || !Number.isFinite(by) ? 0 : Math.round(Math.abs(by));
+const up = (by ?? 0) > 0;
+---
+
+{
+  n > 0 && (
+    <span class:list={["text-fine tabular-nums", up ? "text-positive" : "text-negative"]}>
+      <span aria-hidden="true">{`${up ? "▲" : "▼"}${n}`}</span>
+      <span class="sr-only">{`${up ? "up" : "down"} ${n} ${unit}${n === 1 ? "" : "s"}`}</span>
+    </span>
+  )
+}

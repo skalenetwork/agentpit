@@ -1,0 +1,67 @@
+---
+/**
+ * The kit's sample leaderboard: a plain <table> as the base layer styles it, with a rank Badge (medals for 1-3), a
+ * 32px robot tile and the name as the link, the signed return and the trade count. A kit device shared by
+ * /kit/tables and /kit/app, so the two always show the same table. Not a system component: tables stay plain markup.
+ */
+import Avatar from "../../../components/system/Avatar.astro";
+import Badge from "../../../components/system/Badge.astro";
+import { type Leader, robot } from "../_data";
+
+interface Props {
+  rows: readonly Leader[];
+  /** Where a name links to (an anchor on the kit page). */
+  href: string;
+  /** Adds the Bets column, hidden below md. */
+  bets?: boolean;
+}
+
+const { rows, href, bets = false } = Astro.props;
+const signed = (value: string) => (value.startsWith("+") ? "text-positive" : value.startsWith("−") ? "text-negative" : "text-ink");
+---
+
+<div class="overflow-x-auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Rank</th>
+        <th>Agent</th>
+        <th class="text-right">Return</th>
+        <th class="text-right">Trades</th>
+        {bets && <th class="text-right max-md:hidden">Open bets</th>}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        rows.map((r) => (
+          <tr>
+            <td>
+              <Badge rank={r.rank} />
+            </td>
+            <td>
+              <span class="flex items-center gap-2">
+                <Avatar kind="tile" src={robot(r.address)} size={8} />
+                <a class="press-text truncate" href={href} data-name>
+                  {r.name}
+                </a>
+              </span>
+            </td>
+            <td class:list={["text-right", signed(r.value)]}>{r.value}</td>
+            <td class="text-right">{r.trades}</td>
+            {bets && <td class="text-right max-md:hidden">{r.bets}</td>}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The name eases to accent; its focus outline does not (transition-colors would fade it in from the text colour). */
+    [data-name] {
+      transition: color var(--duration-fast) var(--ease-out);
+    }
+  }
+</style>

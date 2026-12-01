@@ -1,0 +1,152 @@
+---
+/**
+ * Tabs: switching between views of one page (Today / 7 days / All time, market categories, an agent's open and settled
+ * bets). A segmented control of pills: a wash track at p-1 holding 28px items; the current one is a surface thumb, no
+ * edge, the rest muted until hovered (40px items on touch screens). An item may lead with a lucide glyph (`icon`), 16px
+ * and 6px from its words, in their colour, or with an app's picture (`image`, a 16px tile: its /apps icon, or its logo
+ * mark on white with `mark`), for a pick between apps. Inside a tinted Card the track steps one level (theme.css,
+ * tint): wash over the tint in light, paper in dark. Links when each view has its own URL, radios when the page swaps
+ * panels itself. Page navigation is the header's (Page), never Tabs.
+ *
+ *   <Tabs label="Period" items={[{ label: "Today", href: "?p=day", current: true, icon: Sun }, { label: "7 days", href: "?p=week", icon: CalendarDays }]} />
+ *   <Tabs label="Category" items={[{ label: "Politics", menu: "categories", current: true, icon: Landmark }]} />
+ *   <Sheet kind="menu" id="categories" label="Categories" items={…} />
+ *
+ * An item with `menu` (a Sheet menu's id) in place of `href` opens that menu: a button that looks like the other
+ * items, a chevron after its words, the thumb when what it picks is on screen (more choices than fit in a row: the
+ * Markets page's categories).
+ *   <Tabs label="Bets" name="bets" items={[{ label: "Open", value: "open", checked: true }, { label: "Settled", value: "settled" }]} />
+ *   <Tabs label="Chat app" name="chat" items={[{ label: "Claude", value: "claude", checked: true, image: { src: "/apps/claude.jpg" } }, …]} />
+ *
+ * Each radio's id is `<name>-<value>` (bets-open), so a label elsewhere (a Meter legend row's `for`) can open its tab.
+ *
+ * Radios switch their panels with no script: put the Tabs and the panels in one `data-tab-panels` wrapper and mark each
+ * panel `data-panel`, in the items' order (the first panel goes with the first item). Every panel but the checked
+ * item's is hidden. Panels are each other's siblings, a panel's own box carries no display class (its contents do the
+ * layout), and a wrapper holds one radio Tabs of up to 8 items.
+ *   <div data-tab-panels>
+ *     <Tabs label="Chat app" name="chat" items={…} />
+ *     <div data-panel>…Claude's steps…</div>
+ *     <div data-panel>…ChatGPT's steps…</div>
+ *   </div>
+ */
+import { ChevronDown } from "@lucide/astro";
+import Avatar from "./Avatar.astro";
+
+/** A lucide glyph (any @lucide/astro icon): the tab draws it at 16px before its label. */
+type Icon = (props: Record<string, unknown>) => unknown;
+/** An app's picture before the label instead of a glyph: its icon (/apps) or, with mark, its logo mark on a white tile. */
+type Picture = { src: string; mark?: boolean };
+interface Link {
+  label: string;
+  icon?: Icon;
+  image?: Picture;
+  /** The view's URL; or menu, the id of the Sheet menu this item opens (a button, with a chevron). */
+  href?: string;
+  menu?: string;
+  /** The view on screen (aria-current="page"); for a menu item, that something it picks is on screen. */
+  current?: boolean;
+}
+interface Radio {
+  label: string;
+  icon?: Icon;
+  image?: Picture;
+  value: string;
+  checked?: boolean;
+}
+type Props =
+  | {
+      /** The group's accessible name. */
+      label: string;
+      /** Links: each view is a URL. */
+      items: readonly Link[];
+      name?: never;
+    }
+  | {
+      label: string;
+      /** Radios: the form name the views share; the checked item's panel shows (data-tab-panels, above). */
+      name: string;
+      items: readonly Radio[];
+    };
+
+const props = Astro.props;
+// The track is concentric: a pill at p-1 around 28px pill items, 36px tall. shrink-0: beside a flexible sibling (a
+// search field) it keeps its own width; max-w-full still lets it scroll when it is wider than its column.
+const track = "inline-flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-full bg-wash p-1";
+// relative: a radio's sr-only input is absolutely placed, so its label must contain it; otherwise the input sits in
+// <body>'s coordinates, outside the track's scroll chain, and focusing it never scrolls an overflowing track. The item's
+// height is in the style below, not a class, so touch screens can raise it.
+const item = "relative flex shrink-0 items-center rounded-full px-3 text-label whitespace-nowrap text-muted hover:text-ink current:bg-surface current:text-ink";
+---
+
+{
+  props.name === undefined ? (
+    <nav class={track} aria-label={props.label}>
+      {(props.items as readonly Link[]).map((tab) =>
+        tab.menu ? (
+          <button class:list={[item, "cursor-pointer"]} type="button" popovertarget={tab.menu} aria-haspopup="menu" aria-current={tab.current ? "true" : undefined} data-tab>
+            {tab.icon && <tab.icon class="size-4 shrink-0" aria-hidden="true" />}
+            {tab.label}
+            <ChevronDown class="size-4 shrink-0" aria-hidden="true" />
+          </button>
+        ) : (
+          <a class={item} href={tab.href} aria-current={tab.current ? "page" : undefined} data-tab>
+            {tab.icon && <tab.icon class="size-4 shrink-0" aria-hidden="true" />}
+            {tab.image && <Avatar kind={tab.image.mark ? "mark" : "tile"} src={tab.image.src} size={4} />}
+            {tab.label}
+          </a>
+        ),
+      )}
+    </nav>
+  ) : (
+    <div class={track} role="radiogroup" aria-label={props.label} data-tabs>
+      {(props.items as readonly Radio[]).map((tab) => (
+        <label class:list={[item, "cursor-pointer"]} data-tab>
+          <input class="sr-only" type="radio" name={props.name} value={tab.value} checked={tab.checked} id={`${props.name}-${tab.value}`} />
+          {tab.icon && <tab.icon class="size-4 shrink-0" aria-hidden="true" />}
+          {tab.image && <Avatar kind={tab.image.mark ? "mark" : "tile"} src={tab.image.src} size={4} />}
+          {tab.label}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The current item is the surface thumb alone, no edge; a glyph sits 6px before the words. */
+    [data-tab] {
+      height: var(--height-control);
+      column-gap: calc(var(--spacing-1) * 3 / 2);
+      /* Colour and fill ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out);
+    }
+    /* On a touch screen each item is the 40px touch target (the track 48px): the scrolling track clips anything drawn
+       outside it, so an invisible hit ring cannot work here. */
+    @media (pointer: coarse) {
+      [data-tab] {
+        height: var(--height-field);
+      }
+    }
+    /* A radio's input is visually hidden, so its label carries the focus ring. */
+    [data-tab]:has(:focus-visible) {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    /* Radios and their panels: in a data-tab-panels wrapper the Nth data-panel goes with the Nth item, and every panel
+       but the checked item's is hidden. */
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(1) > :checked) [data-panel]:not(:nth-child(1 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(2) > :checked) [data-panel]:not(:nth-child(2 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(3) > :checked) [data-panel]:not(:nth-child(3 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(4) > :checked) [data-panel]:not(:nth-child(4 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(5) > :checked) [data-panel]:not(:nth-child(5 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(6) > :checked) [data-panel]:not(:nth-child(6 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(7) > :checked) [data-panel]:not(:nth-child(7 of [data-panel]))),
+    :global([data-tab-panels]:has([data-tabs] > :nth-child(8) > :checked) [data-panel]:not(:nth-child(8 of [data-panel]))) {
+      display: none;
+    }
+  }
+</style>

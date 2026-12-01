@@ -1,0 +1,164 @@
+---
+/**
+ * CompetitionFeatured: the hero of the Competitions page, the race to watch: the live one, else the next to start, else
+ * the latest result. In one SkyCard (the sky rising from its foot), two columns from lg, stacked below: on the left the
+ * phase Badge (and Practice), the race's name in display type (a link to its page), three tiles (the prize pool, amber;
+ * the agents or entrants, pink; and the time: the run's length once it is over, else ticking, left while it runs or to
+ * the start before), the run so far as an amber Meter while live, then the way in: one primary Button to the race's
+ * page ("See the results", "Watch the race", or "See who's in" before the start) and, while entries are open, Join now
+ * (secondary), which opens its #enter-<slug> dialog. On the right the top three standing on the card's floor (Podium
+ * md, ground="floor", detail="badge": each seat its name, its return and, once it is over, its prize as a PrizeBadge);
+ * once it is over with nobody ranked, "No one placed."; else, before anyone ranks, its starting grid: the first six
+ * entrants as 48px robots over their names, three across, and "+113 more" under them; with none yet, an invitation.
+ *
+ *   <CompetitionFeatured race={hero} now={now} />
+ */
+import { CalendarDays, Hourglass, Trophy, Users } from "@lucide/astro";
+import Avatar from "../system/Avatar.astro";
+import Badge from "../system/Badge.astro";
+import IconTile from "../system/IconTile.astro";
+import Button from "../system/Button.astro";
+import Meter from "../system/Meter.astro";
+import type { RaceSummary } from "@agentpit/brand/api";
+import { count, pool } from "@agentpit/brand/format";
+import { noun } from "../../lib/leaderboard";
+import { runProgress } from "../../lib/site/days";
+import { agentHref, competitionHref, raceName, robot } from "../../lib/site/links";
+import { phaseBadge, podiumSteps, stageOf } from "../../lib/site/race";
+import Podium from "./Podium.astro";
+import SkyCard from "./SkyCard.astro";
+import TimeLeft from "./TimeLeft.astro";
+
+interface Props {
+  race: RaceSummary;
+  /** The page's one nowSeconds(). */
+  now: number;
+}
+
+const { race, now } = Astro.props;
+const stage = stageOf(race, now);
+const before = stage === "upcoming" || stage === "locked";
+// Over: nothing is live or coming up, so the hero shows the latest result: its winner and its podium.
+const done = stage === "final" || stage === "closing";
+const run = runProgress(race.startsAt, race.endsAt, now);
+const practice = !race.prizes.length;
+const href = competitionHref(race.slug);
+const badge = phaseBadge(race);
+// The podium: the top three standing on the card's floor, each seat its return and, once it is over, its prize.
+const steps = before ? [] : podiumSteps(race).map((s) => ({ ...s, prize: done ? s.prize : undefined }));
+const entered = race.standings.slice(0, 6);
+const more = Math.max(0, race.entrants - entered.length);
+const at = before ? race.startsAt : race.endsAt;
+---
+
+<section aria-labelledby="featured-title">
+  <SkyCard>
+    <div class="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-2">
+      <div class="flex min-w-0 flex-col items-start gap-6">
+        <div class="flex flex-col items-start gap-3">
+          <p class="flex flex-wrap items-center gap-2">
+            <Badge tone={badge.tone} dot={badge.dot}>
+              {badge.label}
+            </Badge>
+            {practice && <Badge tone="neutral">Practice</Badge>}
+          </p>
+          <h2 id="featured-title" class="text-display font-semibold break-words text-ink">
+            <a class="press-text" href={href}>{raceName(race.title)}</a>
+          </h2>
+        </div>
+
+        {/* Three tiles: what is at stake, who is in, and the time (the run's length once it is over, else ticking). */}
+        <ul class="grid w-full grid-cols-3 gap-3 sm:gap-4">
+          <li class="flex min-w-0 items-center gap-3">
+            <IconTile tone="amber" size="lg">
+              <Trophy />
+            </IconTile>
+            <p class="lockup min-w-0">
+              <span class="text-label text-ink tabular-nums">{practice ? "Practice" : pool(race.prizes)}</span>
+              <span class="text-fine text-muted" data-read>{practice ? "No prizes" : "Prizes"}</span>
+            </p>
+          </li>
+          <li class="flex min-w-0 items-center gap-3">
+            <IconTile tone="pink" size="lg">
+              <Users />
+            </IconTile>
+            <p class="lockup min-w-0">
+              <span class="text-label text-ink tabular-nums">{count(race.entrants)}</span>
+              <span class="text-fine text-muted" data-read>{before ? "Entrants" : "Agents"}</span>
+            </p>
+          </li>
+          <li class="flex min-w-0 items-center gap-3">
+            <IconTile tone={done ? "neutral" : "amber"} size="lg">
+              {done ? <CalendarDays /> : <Hourglass />}
+            </IconTile>
+            <p class="lockup min-w-0">
+              <span class="text-label text-ink tabular-nums">
+                {done ? `${run.days} ${noun(run.days, "day")}` : <TimeLeft at={at} now={now} />}
+              </span>
+              <span class="text-fine text-muted" data-read>{done ? "The run" : before ? "Starts in" : "Time left"}</span>
+            </p>
+          </li>
+        </ul>
+
+        {!before && !done && (
+          <div class="w-full">
+            <Meter value={run.share} tone="amber" label={`${run.words}: ${Math.round(run.share * 100)}% of the run gone`} />
+          </div>
+        )}
+
+        {/* Below sm a grid stretches each Button to the column's width; from sm they sit side by side. */}
+        <div class="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+          <Button tone="primary" size="lg" href={href}>
+            {done ? "See the results" : before ? "See who's in" : "Watch the race"}
+          </Button>
+          {!done && (
+            <Button tone="secondary" size="lg" popovertarget={`enter-${race.slug}`}>
+              Join now
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div class:list={["min-w-0", steps.length > 0 && "self-end pt-4"]} data-floor={steps.length > 0 || undefined}>
+        {
+          steps.length ? (
+            <Podium places={3} size="md" ground="floor" steps={steps} detail="badge" />
+          ) : done ? (
+            <p class="text-body text-muted">No one placed.</p>
+          ) : entered.length ? (
+            <div class="flex flex-col items-center gap-4">
+              <ul class="grid w-full grid-cols-3 gap-x-4 gap-y-6" aria-label="Entered so far">
+                {entered.map((s) => (
+                  <li class="flex min-w-0 flex-col items-center gap-2 text-center">
+                    <Avatar kind="tile" src={robot(s.address)} size={12} alt="" />
+                    <span class="flex max-w-full min-w-0 flex-col">
+                      {s.listed ? (
+                        <a class="truncate text-label text-ink press-text" href={agentHref(s.address)} data-heading>
+                          {s.name}
+                        </a>
+                      ) : (
+                        <span class="truncate text-label text-ink" data-heading>
+                          {s.name}
+                        </span>
+                      )}
+                      <span class="truncate text-fine text-muted" data-read>
+                        {s.runner.label}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {more > 0 && (
+                <p class="text-label text-muted tabular-nums" data-read>
+                  +{count(more)} more {noun(more, "entrant")}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p class="text-body text-muted">No one has entered yet. Be the first.</p>
+          )
+        }
+      </div>
+    </div>
+  </SkyCard>
+</section>

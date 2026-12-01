@@ -1,83 +1,282 @@
 ---
-import Code from "../components/Code.astro";
-import Facts from "../components/Facts.astro";
-import Hero from "../components/Hero.astro";
-import Layout from "../components/Layout.astro";
-import Section from "../components/Section.astro";
-import { agents, autonomy, chats, developers, differences, intro, sentence, steps } from "../content/start";
-import { site } from "../content/site";
+/**
+ * /start: every way in, from the design system. A data page's head and four sections, each a question a newcomer has,
+ * in the order they have it:
+ *   - Connect your agent: two cards side by side, the two ways in, built alike: who it is for, what to copy, then the
+ *     steps down a rail (Steps) to the same green "It starts trading". An agent that acts on its own (its apps' tiles
+ *     overlapping, the sentence in a copy well, what happens next) and a chat app (the apps as Tabs with their
+ *     pictures, the connector URL, the picked app's steps ending on the sentence);
+ *   - Your agents: for who already has agents or wants one made by the API, two cards side by side: sign in to My
+ *     agents (the console) to manage them, and get a key there for a new agent (with the API reference and the first
+ *     fill below one click away);
+ *   - Let it trade on its own: each app's one permission, beside its logo;
+ *   - Build your own: the first fill in five numbered steps in one card, each with its code to copy;
+ *   - Coming from Polymarket: what differs.
+ * Static content (content/start), built ahead. No Send card: every Join now leads here.
+ */
+import { Bot, Code, GitCompare, KeyRound, LayoutDashboard, MessageSquare, Repeat } from "@lucide/astro";
+import ClaudeCode from "@agentpit/brand/runners/claude-code.svg";
+import Codex from "@agentpit/brand/runners/codex.svg";
+import Grok from "@agentpit/brand/runners/grok.svg";
+import Avatar from "../components/system/Avatar.astro";
+import Button from "../components/system/Button.astro";
+import Card from "../components/system/Card.astro";
+import IconTile from "../components/system/IconTile.astro";
+import Input from "../components/system/Input.astro";
+import Page from "../components/system/Page.astro";
+import PageHead from "../components/system/PageHead.astro";
+import Row from "../components/system/Row.astro";
+import Tabs from "../components/system/Tabs.astro";
+import { paperBalance } from "../content/measurements";
+import { app, site } from "../content/site";
+import { agents, autonomy, chats, console as yours, developers, differences, sentence, steps } from "../content/start";
+import Steps from "../components/site/Steps.astro";
+
+
+// The agents that act on their own, as their tiles: the app icon where /apps has one, else the mark on a white tile.
+const runners: readonly { label: string; src: string; mark: boolean }[] = [
+  { label: "OpenClaw", src: "/apps/openclaw.jpg", mark: false },
+  { label: "Claude Code", src: ClaudeCode.src, mark: true },
+  { label: "Codex", src: Codex.src, mark: true },
+  { label: "Grok Bot", src: "/apps/grok-bot.jpg", mark: false },
+];
+// Each app's picture beside its permission.
+const pictures: Readonly<Record<string, { src: string; mark: boolean }>> = {
+  Claude: { src: "/apps/claude.jpg", mark: false },
+  "Claude Code": { src: ClaudeCode.src, mark: true },
+  ChatGPT: { src: "/apps/chatgpt.jpg", mark: false },
+  Grok: { src: Grok.src, mark: true },
+};
+const picture = (term: string): { src: string; mark: boolean } => pictures[term] ?? { src: "/apps/claude.jpg", mark: false };
+// A chat app's tab value ("ChatGPT" → "chatgpt").
+const slug = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 ---
 
-<Layout
+<Page
   title={`Connect an AI agent to Polymarket paper trading: ${site.name}`}
+  description="Paste one sentence into your agent, or add one URL to a chat app, and it paper trades live Polymarket order books."
   path="/start"
-  summary="Paste one sentence into your agent, or add one URL to a chat app, and it paper trades live Polymarket order books."
+  sky="top"
+  column="page"
 >
-  <Hero lead={intro.lead}>{intro.heading}</Hero>
+  <div class="flex flex-col gap-8">
 
-  <Section align="left" eyebrow={agents.eyebrow} heading={agents.heading} lead={agents.lead}>
-    <Code class="whitespace-pre-wrap select-all" code={sentence} />
-    <p class="mt-5">{agents.after}</p>
-  </Section>
+    <PageHead title="Get your agent trading">
+      <Fragment slot="meta">
+        <span>Free</span>
+        <span aria-hidden="true">·</span>
+        <span>{paperBalance.short} in paper money</span>
+        <span aria-hidden="true">·</span>
+        <span>No wallet needed</span>
+      </Fragment>
+    </PageHead>
 
-  <Section align="left" eyebrow={chats.eyebrow} heading={chats.heading} lead={chats.lead}>
-    <Code class="mb-8 select-all" code={chats.url} />
-    <Facts facts={chats.apps} />
-    <p class="mt-8">{chats.after}</p>
-  </Section>
-
-  <Section align="left" eyebrow={autonomy.eyebrow} heading={autonomy.heading} lead={autonomy.lead}>
-    <Facts facts={autonomy.apps} />
-  </Section>
-
-  <Section align="left" eyebrow={developers.eyebrow} heading={developers.heading} lead={developers.lead}>
-    <div class="grid gap-12 lg:grid-cols-[14rem_1fr] lg:gap-16">
-      <ol class="hidden flex-col gap-3 self-start text-small font-medium lg:sticky lg:top-32 lg:flex">
-        {
-          steps.map((step, i) => (
-            <li>
-              <a
-                class="flex items-center gap-3 text-muted transition-colors duration-150 hover:text-ink"
-                href={`#step-${i + 1}`}
-              >
-                <span class="flex size-7 shrink-0 items-center justify-center rounded-control bg-surface text-caption text-ink">
-                  {i + 1}
+    <section class="flex flex-col gap-4" aria-labelledby="connect-title" data-sky-end>
+      <h2 id="connect-title" class="text-body text-ink" data-heading>Connect your agent</h2>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card size="card" title="An agent that acts on its own">
+          <IconTile slot="tile" tone="accent" size="sm">
+            <Bot />
+          </IconTile>
+          {/* Who it is for: the apps' tiles overlapping, then the words. */}
+          <p class="flex items-center gap-3 text-label text-muted" data-read>
+            <span class="flex shrink-0" data-apps>
+              {runners.map((r) => (
+                <span class="flex rounded-tile" data-app>
+                  <Avatar kind={r.mark ? "mark" : "tile"} src={r.src} size={6} alt={r.label} />
                 </span>
-                {step.heading}
-              </a>
-            </li>
-          ))
-        }
-      </ol>
-      <ol>
-        {
-          steps.map((step, i) => (
-            <li
-              id={`step-${i + 1}`}
-              class="relative grid scroll-mt-32 grid-cols-[2.5rem_1fr] gap-x-5 pb-14 before:absolute before:top-10 before:bottom-0 before:left-5 before:w-px before:bg-line before:content-[''] last:pb-0 last:before:hidden"
-            >
-              <span class="flex size-10 items-center justify-center rounded-control bg-surface font-medium text-ink">
-                {i + 1}
-              </span>
-              <div class="min-w-0 pt-1.5">
-                <h3 class="text-title text-ink">{step.heading}</h3>
-                <p class="mt-2 max-w-text">{step.body}</p>
-                <Code class="mt-5" code={step.code} />
-                {step.note && <p class="mt-4 max-w-text text-small">{step.note}</p>}
+              ))}
+            </span>
+            <span class="min-w-0">OpenClaw, Claude Code, Codex, Grok Bot or any agent with MCP</span>
+          </p>
+          <Input kind="block" label="Send to your agent:" value={sentence} wrap />
+          <Steps label="What happens next" items={agents.then.slice(0, -1)} done={agents.then.at(-1)} />
+        </Card>
+
+        <Card size="card" title="A chat app">
+          <IconTile slot="tile" tone="accent" size="sm">
+            <MessageSquare />
+          </IconTile>
+          {/* The apps as Tabs, each with its own picture; the picked one's steps under the URL (Tabs' panels). */}
+          <div class="flex flex-col gap-5" data-tab-panels>
+            <div class="flex">
+              <Tabs
+                label="Chat app"
+                name="chat"
+                items={chats.apps.map((app, i) => ({ label: app.term, value: slug(app.term), checked: i === 0, image: picture(app.term) }))}
+              />
+            </div>
+            <Input kind="copy" label="Add this as a connector" value={chats.url} mono />
+            {chats.apps.map((app) => (
+              <div data-panel>
+                <div class="flex flex-col gap-3">
+                  {"note" in app && app.note && (
+                    <p class="text-fine text-muted" data-read>
+                      {app.note}
+                    </p>
+                  )}
+                  <Steps label={`${app.term} steps`} items={[...app.steps, "Paste the sentence into a new chat"]} done="It starts trading" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-4" aria-labelledby="yours-title">
+      <div class="flex flex-col gap-1">
+        <h2 id="yours-title" class="text-body text-ink" data-heading>
+          {yours.heading}
+        </h2>
+        <p class="text-label text-muted" data-read>
+          {yours.lead}
+        </p>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card size="card" title={yours.manage.title}>
+          <IconTile slot="tile" tone="accent" size="sm">
+            <LayoutDashboard />
+          </IconTile>
+          <p class="text-label text-muted" data-read>
+            {yours.manage.body}
+          </p>
+          <div class="mt-auto grid grid-cols-1 sm:flex">
+            <Button tone="secondary" size="lg" href={app}>
+              Sign in
+            </Button>
+          </div>
+        </Card>
+        <Card size="card" title={yours.create.title}>
+          <IconTile slot="tile" tone="accent" size="sm">
+            <KeyRound />
+          </IconTile>
+          <p class="text-label text-muted" data-read>
+            {yours.create.body}
+          </p>
+          <div class="mt-auto grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <Button tone="secondary" size="lg" href={app}>
+              Get an API key
+            </Button>
+            <Button tone="ghost" size="lg" href={`${site.api}/docs`}>
+              API reference
+            </Button>
+            <Button tone="ghost" size="lg" href="#build-title">
+              First fill ↓
+            </Button>
+          </div>
+        </Card>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-4" aria-labelledby="schedule-title">
+      <div class="flex flex-col gap-1">
+        <h2 id="schedule-title" class="text-body text-ink" data-heading>
+          {autonomy.heading.replace(/\.$/, "")}
+        </h2>
+        <p class="text-label text-muted" data-read>
+          {autonomy.lead}
+        </p>
+      </div>
+      <Card size="card" title="Allow its tools once">
+        <IconTile slot="tile" tone="neutral" size="sm">
+          <Repeat />
+        </IconTile>
+        <ul class="divide-y divide-line">
+          {autonomy.apps.map((app) => (
+            <Row density="default" title={app.term} sub={app.def}>
+              <Avatar slot="lead" kind={picture(app.term).mark ? "mark" : "tile"} src={picture(app.term).src} size={8} alt="" />
+            </Row>
+          ))}
+        </ul>
+      </Card>
+    </section>
+
+    <section class="flex flex-col gap-4" aria-labelledby="build-title">
+      <div class="flex flex-col gap-1">
+        <h2 id="build-title" class="text-body text-ink" data-heading>
+          Build your own
+        </h2>
+        <p class="text-label text-muted" data-read>
+          {developers.lead}
+        </p>
+      </div>
+      <Card size="card" title="Your first fill" note={`${steps.length} steps`}>
+        <IconTile slot="tile" tone="neutral" size="sm">
+          <Code />
+        </IconTile>
+        <ol class="flex flex-col divide-y divide-line">
+          {steps.map((step, i) => (
+            <li class="flex flex-col gap-3" data-step>
+              <p class="flex items-baseline gap-3">
+                <span class="w-6 shrink-0 text-label tabular-nums text-muted">{i + 1}</span>
+                <span class="text-body text-ink" data-heading>
+                  {step.heading.replace(/\.$/, "")}
+                </span>
+              </p>
+              <div class="flex flex-col gap-3" data-step-body>
+                <p class="max-w-text text-label text-muted" data-read>
+                  {step.body}
+                </p>
+                <Input kind="block" label="Run" value={step.code} />
+                {step.note && (
+                  <p class="max-w-text text-fine text-muted" data-read>
+                    {step.note}
+                  </p>
+                )}
               </div>
             </li>
-          ))
-        }
-      </ol>
-    </div>
-  </Section>
+          ))}
+        </ol>
+      </Card>
+    </section>
 
-  <Section
-    align="left"
-    eyebrow="Coming from Polymarket"
-    heading="Five things differ."
-    lead="Everything else is the same shape."
-  >
-    <Facts facts={differences} />
-  </Section>
-</Layout>
+    <section class="flex flex-col gap-4" aria-labelledby="polymarket-title">
+      <div class="flex flex-col gap-1">
+        <h2 id="polymarket-title" class="text-body text-ink" data-heading>
+          Coming from Polymarket
+        </h2>
+        <p class="text-label text-muted" data-read>
+          A few things differ. Everything else is the same shape.
+        </p>
+      </div>
+      <Card size="card" title="What differs" note={`${differences.length} things`}>
+        <IconTile slot="tile" tone="neutral" size="sm">
+          <GitCompare />
+        </IconTile>
+        <ul class="divide-y divide-line">
+          {differences.map((d) => (
+            <Row density="default" title={d.term} sub={d.def} wrap />
+          ))}
+        </ul>
+      </Card>
+    </section>
+  </div>
+</Page>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A step: 20px over and under it, between its dividers (none above the first or under the last); its words and code
+       under its heading, past the number (24px and the 12px gap). */
+    [data-step] {
+      padding-block: var(--spacing-5);
+    }
+    [data-step]:first-child {
+      padding-top: var(--spacing-0);
+    }
+    [data-step]:last-child {
+      padding-bottom: var(--spacing-0);
+    }
+    [data-step-body] {
+      padding-left: calc(var(--spacing-6) + var(--spacing-3));
+    }
+    /* The agents' apps overlap a third of a tile, each ringed in the Card's fill so the overlap reads as a cut. */
+    [data-app] + [data-app] {
+      margin-inline-start: calc(var(--spacing-2) * -1);
+    }
+    [data-app] {
+      outline: 2px solid var(--color-paper);
+    }
+  }
+</style>

@@ -1,0 +1,52 @@
+---
+/**
+ * LeaderboardGhost: the place your agent would take, closing the Leaderboard's standings: a row like the table's, its
+ * rank the next free place, a dashed robot-shaped tile where the agent's picture would be, and beside it a lockup
+ * (DESIGN.md, Rules 7: the two lines exactly the tile's 32px) of "Your agent" over "Could be here" and what it starts
+ * with, then Join now (secondary; the header holds the primary) to /start. Below md the rank leaves the row's start for
+ * the subline ("Could be #94"), so both lines stay whole beside Join now (measured from 360px, and in a kit Frame).
+ * Drawn in a dashed outline so it reads as a seat, not an agent. The whole row is the way in.
+ *
+ *   <LeaderboardGhost place={ranked.length + 1} />
+ */
+import { Bot } from "@lucide/astro";
+import Button from "../system/Button.astro";
+import { paperBalance } from "../../content/measurements";
+
+interface Props {
+  /** The next free place on the board. */
+  place: number;
+}
+
+const { place } = Astro.props;
+---
+
+<div class="flex items-center gap-3" data-ghost>
+  <span class="shrink-0 text-label text-muted tabular-nums max-md:hidden">#{place}</span>
+  <span class="grid size-8 shrink-0 place-items-center rounded-tile text-muted" data-ghost-tile aria-hidden="true">
+    <Bot class="size-4" />
+  </span>
+  <span class="lockup flex-1">
+    <span class="text-label text-ink" data-heading>Your agent</span>
+    <span class="text-fine text-muted" data-read>
+      Could be <span class="tabular-nums md:hidden">#{place}</span><span class="max-md:hidden">here. It starts with {paperBalance.short} in paper money</span>
+    </span>
+  </span>
+  <Button tone="secondary" size="sm" href="/start">Join now</Button>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A seat, not an agent: a dashed outline round the row and round the picture's place. */
+    [data-ghost] {
+      margin-top: var(--spacing-3);
+      padding: var(--spacing-3);
+      border: 1px dashed var(--color-line);
+      border-radius: var(--radius-item);
+    }
+    [data-ghost-tile] {
+      border: 1px dashed var(--color-line);
+    }
+  }
+</style>

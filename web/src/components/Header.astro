@@ -1,6 +1,7 @@
 ---
 import { Menu, X } from "@lucide/astro";
-import Logo from "@agentpit/brand/logo.svg";
+// Experiment: the new mark (web/src/assets/logo-new.svg). The old one is still @agentpit/brand/logo.svg.
+import Logo from "../assets/logo-new.svg";
 import { cta, nav, site } from "../content/site";
 import Button from "./Button.astro";
 
@@ -13,18 +14,19 @@ const path = Astro.url.pathname;
 ---
 
 <header
-  class="group fixed inset-x-0 top-0 z-10 h-15 bg-paper/60 px-4 backdrop-blur-xl sm:px-12"
+  class="group font-ui pointer-events-none fixed inset-x-0 top-0 z-10 h-15 px-3 sm:px-12"
   data-overlay={overlay || undefined}
 >
-  <div class="mx-auto flex h-full w-full max-w-page items-center justify-between gap-4">
+  {/* At the top of the page the header is a plain bar as wide as the content; scrolling folds it into a floating glass capsule. */}
+  <div class="capsule pointer-events-auto mx-auto mt-2 flex h-11 w-full max-w-[720px] items-center justify-between gap-4 rounded-full pr-2 pl-4.5">
     <a class="light text-ink" href="/" aria-label={site.name}>
-      <Logo class="h-4 w-auto" aria-hidden="true" />
+      <Logo class="h-3.5 w-auto" aria-hidden="true" />
     </a>
-    <nav class="flex items-center gap-5 text-small font-medium tracking-[-0.01em]" aria-label="Site">
+    <nav class="flex items-center gap-0.5 text-[13px]" aria-label="Site">
       {
         nav.map((link) => (
           <a
-            class="light text-ink opacity-65 transition-opacity duration-150 hover:opacity-100 aria-[current=page]:opacity-100 max-md:hidden"
+            class="light flex h-7 items-center rounded-full px-2.5 font-[440] text-ink opacity-80 transition-[opacity,background-color] duration-150 hover:bg-ink/5 hover:opacity-100 aria-[current=page]:bg-ink/6 aria-[current=page]:opacity-100 max-md:hidden"
             href={link.href}
             aria-current={path.startsWith(link.href) ? "page" : undefined}
           >
@@ -32,22 +34,22 @@ const path = Astro.url.pathname;
           </a>
         ))
       }
-      <span class="flex w-24 justify-end max-md:hidden"><Button class="cta" href={cta.href} size="sm">{cta.label}</Button></span>
-      <button class="light grid size-8 cursor-pointer place-items-center rounded-control text-ink md:hidden" type="button" popovertarget="menu" aria-label="Menu">
+      <Button class="cta ml-2 h-7! rounded-full! px-3! text-[13px]! font-[500]! max-md:hidden" href={cta.href} size="sm">{cta.label}</Button>
+      <button class="light grid size-8 cursor-pointer place-items-center rounded-full text-ink transition-colors duration-150 hover:bg-ink/5 md:hidden" type="button" popovertarget="menu" aria-label="Menu">
         <Menu class="size-5 group-has-open:hidden" aria-hidden="true" />
         <X class="hidden size-5 group-has-open:block" aria-hidden="true" />
       </button>
     </nav>
     <nav
       id="menu"
-      class="inset-auto top-13 right-4 m-0 w-60 rounded-card bg-paper p-2.5 text-small tracking-[-0.01em] text-ink shadow-overlay transition-[opacity,display,overlay] transition-discrete duration-150 not-open:opacity-0 starting:open:opacity-0"
+      class="font-ui inset-auto top-13 right-4 m-0 w-60 rounded-card bg-paper p-2 text-[15px] text-ink shadow-overlay transition-[opacity,display,overlay] transition-discrete duration-150 not-open:opacity-0 starting:open:opacity-0"
       popover
       aria-label="Menu"
     >
       {
         nav.map((link) => (
           <a
-            class="flex h-9 items-center rounded-item px-2.5 transition-colors duration-150 hover:bg-surface"
+            class="flex h-10 items-center rounded-item px-3 font-[440] transition-colors duration-150 hover:bg-surface"
             href={link.href}
             aria-current={path.startsWith(link.href) ? "page" : undefined}
           >
@@ -55,23 +57,36 @@ const path = Astro.url.pathname;
           </a>
         ))
       }
+      <a class="mt-1 flex h-10 items-center justify-center rounded-full bg-ink px-3 font-[500] text-paper transition-opacity duration-150 hover:opacity-85" href={cta.href}>{cta.label}</a>
     </nav>
   </div>
 </header>
 
 <style>
+  /* The capsule is the resting state, so browsers without scroll-driven animations get it as is. */
+  .capsule {
+    background: light-dark(rgb(255 255 255 / 0.72), rgb(15 23 42 / 0.72));
+    backdrop-filter: blur(20px) saturate(1.4);
+    box-shadow:
+      inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.08)),
+      0 0 0 1px light-dark(rgb(2 8 23 / 0.06), rgb(255 255 255 / 0.08)),
+      0 1px 2px rgb(2 8 23 / 0.06),
+      0 12px 32px -12px rgb(2 8 23 / 0.18);
+  }
+
   @media (prefers-reduced-motion: no-preference) {
-    header,
+    .capsule,
     [data-overlay] .light,
     [data-overlay] :global(.cta) {
       animation-timing-function: linear;
       animation-fill-mode: both;
       animation-timeline: scroll();
-      animation-range: 0 60px;
+      animation-range: 0 80px;
     }
 
-    header {
-      animation-name: condense;
+    .capsule {
+      animation-name: dock;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
     }
 
     [data-overlay] .light {
@@ -85,9 +100,16 @@ const path = Astro.url.pathname;
     }
   }
 
-  @keyframes condense {
+  /* From a full-width bar flush with the page content, with no surface of its own. */
+  @keyframes dock {
     from {
+      max-width: var(--container-page);
+      height: 60px;
+      margin-top: 0;
+      padding-left: 0;
+      padding-right: 0;
       background-color: transparent;
+      box-shadow: none;
       backdrop-filter: none;
     }
   }

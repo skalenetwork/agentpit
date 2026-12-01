@@ -1,0 +1,241 @@
+---
+/**
+ * Input: text entry and copyable values (search, sign-in fields, API keys, agent prompts, wallet addresses, code).
+ * A 40px tinted pill (theme.css, tint: paper inside a Card) and a required visible label above it: the label is how
+ * the field is identified (WCAG 1.4.11; the fill is decoration). A search field alone may hide its label (labelHidden):
+ * screen readers still read it, and the ⌕ and a placeholder that names what is searched ("Search agents") say what the
+ * field is. States: one wash over the fill on hover (not inside a popover), the accent outline hugging the pill on
+ * focus, a negative edge when invalid, wash and quiet text when disabled. In a dialog or menu a field (and the copy
+ * field) keeps its hairline edge on a clear fill. The placeholder is muted (quiet once disabled). Text is 13/20 at the
+ * reading weight; on touch screens it is 16px, so iOS never zooms.
+ *
+ *   <Input kind="text" label="Search markets" type="search" name="q" placeholder="Bitcoin, elections…" />
+ *   <Input kind="copy" label="API key" value="ap_live_…" mono />
+ *   <Input kind="block" label="Send to your agent" value={prompt} wrap />
+ *
+ * The copy kinds run copy.js (already hashed in astro.config.ts): it copies the text of the first <p> beside it and
+ * writes "Copy" and "Copied" into the button, so their button is a word, not an icon.
+ */
+import type { HTMLAttributes } from "astro/types";
+import copy from "../../scripts/copy.js?raw";
+
+interface Base {
+  /** The visible label above the field (screen readers only on a search field with labelHidden). Required: it, not the hairline, identifies the field. */
+  label: string;
+  /** A muted line under the field at the reading weight, linked by aria-describedby. */
+  hint?: string;
+  /** The field's id (a script's hook, such as #x-search); a random one otherwise. Copy and block kinds put it on the group. */
+  id?: string;
+}
+/** Native input attributes pass through (name, value, placeholder, required, autocomplete, maxlength, inputmode…). */
+type Native = Omit<HTMLAttributes<"input">, "class" | "class:list" | "style" | "id" | "type" | "aria-invalid" | "aria-describedby">;
+type Text = Base &
+  Native & {
+    /** text: one of the seven single-line types below; type="search" adds a leading ⌕. */
+    kind: "text";
+    /** An error message: marks the field invalid (aria-invalid) and replaces the hint, in negative. */
+    error?: string;
+  } & (
+    | {
+        type: "search";
+        /** Hide the label visually (screen readers still read it): the ⌕ and a placeholder naming what is searched say what the field is. Search only. */
+        labelHidden?: boolean;
+      }
+    | {
+        type?: "text" | "email" | "url" | "password" | "tel" | "number";
+        /** Every other field keeps its label visible. */
+        labelHidden?: never;
+      }
+  );
+type Copy = Base & {
+  /** copy: a read-only one-line value with a Copy button. */
+  kind: "copy";
+  value: string;
+  /** Keys, addresses and code: set in Geist Mono. */
+  mono?: boolean;
+};
+type Block = Base & {
+  /** block: multi-line code or a long prompt in a card-radius well, with Copy inside it at its top end, as the copy field has it. */
+  kind: "block";
+  value: string;
+  /** A prompt or a sentence, not code: wrap its long lines (breaking a long URL) instead of scrolling them sideways. */
+  wrap?: boolean;
+};
+type Props = Text | Copy | Block;
+
+const props = Astro.props;
+const { label, hint } = props;
+const id = props.id ?? `input-${Math.random().toString(36).slice(2, 8)}`;
+const error = props.kind === "text" ? props.error : undefined;
+const note = error ?? hint;
+const described = note ? `${id}-note` : undefined;
+const search = props.kind === "text" && props.type === "search";
+const labelHidden = props.kind === "text" && props.type === "search" && props.labelHidden === true;
+let native: Native = {};
+if (props.kind === "text") {
+  const { kind: _kind, label: _label, hint: _hint, error: _error, type: _type, id: _id, labelHidden: _labelHidden, ...rest } = props;
+  native = rest;
+}
+// The copy field is tinted (paper inside a Card), not washed, so its button hovers to wash like the block's. relative
+// and data-hit: on a touch screen its hit area grows to 44px, as an sm Button's does.
+const button = "relative h-control cursor-pointer rounded-full px-3 text-label text-muted transition-colors hover:bg-wash hover:text-ink";
+---
+
+{/* Copy sits inside the field on both copy kinds, at the same place: the copy field's end, a block's top end. */}
+<div
+  class="flex flex-col gap-2"
+  id={props.kind === "text" ? undefined : props.id}
+  role={props.kind === "block" ? "group" : undefined}
+  aria-labelledby={props.kind === "block" ? `${id}-label` : undefined}
+  aria-describedby={props.kind === "block" ? described : undefined}
+>
+  {
+    props.kind === "text" ? (
+      <label class:list={["text-label text-muted", labelHidden && "sr-only"]} for={id}>
+        {label}
+      </label>
+    ) : props.kind === "copy" ? (
+      <span class="text-label text-muted" id={`${id}-label`}>
+        {label}
+      </span>
+    ) : (
+      <span class="text-label text-muted" id={`${id}-label`}>
+        {label}
+      </span>
+    )
+  }
+  {
+    props.kind === "text" && (
+      <div class="relative flex items-center text-label">
+        {search && (
+          <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-body text-muted" aria-hidden="true">
+            ⌕
+          </span>
+        )}
+        <input
+          {...native}
+          class:list={["h-field w-full rounded-full border tint placeholder:text-muted disabled:placeholder:text-quiet", search ? "pr-4 pl-8" : "px-4"]}
+          id={id}
+          data-input
+          type={props.type ?? "text"}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={described}
+        />
+      </div>
+    )
+  }
+  {
+    props.kind === "copy" && (
+      <div class="flex h-field min-w-0 items-center gap-2 rounded-full border tint pl-4" role="group" aria-labelledby={`${id}-label`} aria-describedby={described} data-field>
+        <p class:list={["min-w-0 flex-1 truncate text-label text-ink select-all", props.mono && "font-mono"]}>{props.value}</p>
+        <span class="shrink-0" hidden>
+          <button class={button} type="button" aria-live="polite" data-hit>
+            Copy
+          </button>
+        </span>
+        <script is:inline set:html={copy} />
+      </div>
+    )
+  }
+  {/* One line: whitespace-pre would show any indentation inside the <p>, and copy.js would copy it. A wrapped block
+      keeps the value's own line breaks (pre-wrap) and breaks a long word or URL at the edge. */}
+  {
+    props.kind === "block" && (
+      <div class="relative" data-well>
+        <p class:list={["rounded-card bg-wash text-label font-mono text-ink", props.wrap ? "break-words whitespace-pre-wrap" : "whitespace-pre"]} data-code><code class:list={[!props.wrap && "block overflow-x-auto"]}>{props.value}</code></p>
+        <span class="absolute" hidden data-well-copy>
+          <button class={button} type="button" aria-live="polite" data-hit>
+            Copy
+          </button>
+        </span>
+        <script is:inline set:html={copy} />
+      </div>
+    )
+  }
+  {note && (
+    <p class:list={["text-label", error ? "text-negative" : "text-muted"]} id={described} data-hint>
+      {note}
+    </p>
+  )}
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The copy field nests the 28px button in the 40px pill: (40 - 28) / 2 = 6px inside its 1px edge. The edge is
+       line here and transparent under the tint, which hands it back in a dialog or menu (revert-layer). */
+    /* A block's Copy: inside the well at its top end, where the copy field's sits, 6px in from the edge and centred on
+       the first line (16px padding, half the 20px line, less half the 28px button); the code keeps clear of it (the
+       button and its inset), and a long line scrolls inside the code, which stops short of the button. copy.js copies the well's <p>. */
+    [data-well-copy] {
+      top: calc(var(--spacing-4) + var(--spacing-5) / 2 - var(--height-control) / 2);
+      right: calc((var(--height-field) - var(--height-control)) / 2);
+    }
+    [data-code] {
+      padding: var(--spacing-4);
+      padding-inline-end: calc(var(--spacing-16) + var(--spacing-2));
+    }
+    [data-field] {
+      padding-inline-end: calc((var(--height-field) - var(--height-control)) / 2);
+      border-color: var(--color-line);
+    }
+    /* The hint is running text: the reading weight. An error keeps it, in negative. */
+    [data-hint] {
+      --tw-font-weight: var(--font-weight-normal);
+    }
+
+    /* Field states. The input takes no utility for its type, edge or text colour: it inherits 13/20 from its wrapper's
+       text-label, and this layer sets the rest, so the states and the touch size below can override them (a utility
+       class would outrank this layer). Its one utility is tint, the fill at rest, which hands disabled, invalid and a
+       field in a dialog or menu back to this layer (revert-layer): there the line edge below shows. Reading weight;
+       16px on touch screens, so iOS never zooms on focus. */
+    [data-input] {
+      font-weight: var(--font-weight-normal);
+      border-color: var(--color-line);
+      color: var(--color-ink);
+      outline-offset: -1px; /* The global 2px focus outline hugs the pill and covers its hairline. */
+      /* Fill and edge ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+    }
+    @media (pointer: coarse) {
+      [data-input] {
+        font-size: var(--spacing-4);
+      }
+    }
+    /* Hover: one wash laid over the fill (the tint, or paper inside a Card), as an image, so it composes with whatever
+       fill the tint gives the field. */
+    @media (hover: hover) {
+      [data-input]:hover:not(:focus, :disabled) {
+        background-image: linear-gradient(var(--color-wash), var(--color-wash));
+      }
+      /* Not inside a dialog or menu, where a field stays clear on hover. This kept the old quiet placeholder at 4.5:1;
+         the placeholder is muted now, which passes on a wash over the dark surface too, so the rule is kept only so
+         behaviour does not change here. */
+      :global([popover]) [data-input]:hover:not(:focus, :disabled) {
+        background-image: none;
+      }
+    }
+    [data-input][aria-invalid="true"] {
+      border-color: var(--color-negative);
+    }
+    [data-input][aria-invalid="true"]:focus-visible {
+      outline-color: var(--color-negative);
+    }
+    [data-input]:disabled {
+      background-color: var(--color-wash);
+      border-color: transparent;
+      color: var(--color-quiet);
+      cursor: not-allowed;
+    }
+    /* On a touch screen the 28px Copy button reaches the 44px target with an invisible 8px ring, as an sm Button does. */
+    @media (pointer: coarse) {
+      [data-hit]::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing-2) * -1);
+      }
+    }
+  }
+</style>

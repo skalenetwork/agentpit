@@ -1,0 +1,115 @@
+---
+/**
+ * Reading: a long page of words (the official rules, about, the terms, the privacy policy), from one Markdown file.
+ * Plain paper and nothing competing with the text: the PageHead (the title, then when it was updated and how long it
+ * reads, the breadcrumb when the page has a parent), then, from lg, a quiet list of its sections that stays in view
+ * beside the text on a reading rail, the sections on screen marked in the accent (toc.js), and the text itself in `prose` at the reading measure. A page
+ * may close with the Send card (about); the legal pages end on their words.
+ *
+ *   <Reading doc={terms} path="/terms" />
+ *   <Reading doc={rules} path="/competitions/rules" trail={[{ label: "Competitions", href: "/competitions" }]} />
+ *   <Reading doc={about} path="/about" schema={schema} send />
+ */
+import type { MarkdownInstance } from "astro";
+import Page from "../system/Page.astro";
+import PageHead from "../system/PageHead.astro";
+import { site } from "../../content/site";
+import type { Node } from "../../lib/seo";
+import toc from "../../scripts/toc.js?raw";
+import Send from "./Send.astro";
+
+interface Props {
+  doc: MarkdownInstance<Record<string, string>>;
+  /** The page's own path: its canonical URL. */
+  path: string;
+  /** Extra schema.org nodes (about's page and FAQ). */
+  schema?: readonly Node[];
+  /** The breadcrumb's ancestors, when the page has a parent (the rules under Competitions). */
+  trail?: readonly { label: string; href: string }[];
+  /** Close with the Send card. */
+  send?: boolean;
+}
+
+const { doc, path, schema, trail, send = false } = Astro.props;
+const { Content, frontmatter } = doc;
+const sections = doc.getHeadings().filter((heading) => heading.depth === 2);
+const updated = new Date(`${frontmatter.updated}T00:00:00Z`);
+const day = updated.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+// At about 230 words a minute.
+const minutes = Math.max(1, Math.round(doc.rawContent().split(/\s+/).filter(Boolean).length / 230));
+---
+
+<Page title={frontmatter.seoTitle ?? `${frontmatter.title}: ${site.name}`} description={frontmatter.summary} path={path} schema={schema} sky={false} column="page">
+  <div class="flex flex-col gap-8">
+    <PageHead title={frontmatter.title} trail={trail}>
+      <Fragment slot="meta">
+        <span>
+          Updated <time datetime={frontmatter.updated}>{day}</time>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>{minutes} min read</span>
+      </Fragment>
+    </PageHead>
+
+    <div class="grid grid-cols-1 gap-12 lg:grid-cols-4">
+      <nav class="flex flex-col max-lg:hidden" aria-label="Sections" data-toc>
+        {
+          sections.map((section) => (
+            <a class="text-label" href={`#${section.slug}`} data-read>
+              {section.text}
+            </a>
+          ))
+        }
+      </nav>
+      <article class="prose max-w-text text-body text-muted lg:col-span-3" data-reading>
+        <Content />
+      </article>
+      <script is:inline set:html={toc} />
+    </div>
+
+    {send && <Send />}
+  </div>
+</Page>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The sections stay in view beside the text, under the header. */
+    [data-toc] {
+      position: sticky;
+      top: calc(var(--height-header) + var(--spacing-8));
+      align-self: start;
+    }
+    /* The section links stand on a reading rail: a 2px line down their left, its stretch beside the sections on
+       screen (toc.js marks them) in the accent and their words in ink, so where you are reads at a glance. Muted words
+       otherwise, ink under the pointer. The colours live here, not in classes, since a utility would outrank them. */
+    [data-toc] > a {
+      padding: calc(var(--spacing-1) * 3 / 2) 0 calc(var(--spacing-1) * 3 / 2) var(--spacing-4);
+      border-left: calc(var(--spacing-1) / 2) solid var(--color-line);
+      color: var(--color-muted);
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+    }
+    [data-toc] > a:hover {
+      color: var(--color-ink);
+    }
+    [data-toc] > a[data-visible] {
+      border-color: var(--color-accent);
+      color: var(--color-ink);
+    }
+    /* The words are muted and what they lean on is ink: the headings, the bold, the links, the table's heads. */
+    [data-reading] :global(:is(strong, a, th)) {
+      color: var(--color-ink);
+    }
+    /* A heading clears the header when a section link scrolls to it. */
+    [data-reading] :global(h2) {
+      scroll-margin-top: calc(var(--height-header) + var(--spacing-6));
+    }
+    /* A table keeps to the measure and scrolls on a narrow screen rather than squeezing its columns. */
+    [data-reading] :global(table) {
+      display: block;
+      overflow-x: auto;
+    }
+  }
+</style>

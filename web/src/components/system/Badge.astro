@@ -1,0 +1,141 @@
+---
+/**
+ * Badge: a short status, outcome, rank or count beside content (competition phase, Live, Yes/No, won/lost, rank,
+ * Practice). The word is always there; colour is never the only signal. A Badge is the last wash: it never holds
+ * another washed thing. It is 20px tall with 12/16 fine type, below every control, so it never reads as a button;
+ * size="lg" (24px, 13/20 label type) is for words that head their block. A rank at lg or xl with no words of its own is
+ * a coin, a podium's place: the numeral alone in Allo Display, round, lg 28px (a mini podium) and xl 40px (a podium
+ * step), a medal lit from above and struck (theme.css, --medal-sheen and --medal-edge), 4 and up a place, two washes
+ * deep (a Card's tint too), a coin in ink. Screen readers hear "#1". xl is for ranks only.
+ * Inside a tinted Card (theme.css, tint) a neutral Badge takes paper and a tone Badge lays its tint over paper, so its
+ * word keeps the ratio it has on paper. data-badge carries its size: a lockup's line holding one keeps its box, so the
+ * pill's foot is that side's edge (theme.css, lockup).
+ *
+ *   <Badge tone="live">Live</Badge>
+ *   <Badge tone="accent">Yes</Badge>
+ *   <Badge rank={1} />
+ *   <Badge rank={1} size="lg" />
+ *   <Badge rank={1} size="xl" />
+ */
+type Tone = "neutral" | "ink" | "accent" | "positive" | "negative" | "live" | "amber" | "orange" | "violet" | "pink" | "teal";
+
+type Props = (
+  | {
+      /**
+       * neutral: soon, final, practice. ink: No. accent: Yes, entries open. positive: won. negative: lost. live: live
+       * status, with a pulsing dot. The palette, by its meaning: amber closing soon, pending, due; orange a streak or a
+       * mover; violet the leader, a lead change; pink new, joined; teal a trade, a fill.
+       */
+      tone: Tone;
+      rank?: never;
+    }
+  | {
+      /** 1, 2 and 3 take the gold, silver and bronze medal fills; 4 and up are places, two washes deep. Shows "#n" unless the slot says otherwise. */
+      rank: number;
+      tone?: never;
+    }
+) & {
+  /** A leading dot in the badge's colour. Always on for live. */
+  dot?: boolean;
+  /** sm (the default): 20px, fine type. lg: a 24px pill in label type, or a 28px coin for a bare rank (a mini podium). xl: a 40px coin, ranks only (a podium step). */
+  size?: "sm" | "lg" | "xl";
+};
+
+const { tone, rank, dot = false, size = "sm" } = Astro.props;
+
+// Neutral words sit on wash; a coloured word sits on a soft tint of its own colour, so the tone reads at a glance.
+const tones = {
+  neutral: "bg-wash text-muted",
+  ink: "bg-wash text-ink",
+  accent: "bg-accent-tint text-accent",
+  positive: "bg-positive-tint text-positive",
+  negative: "bg-negative-tint text-negative",
+  live: "bg-negative-tint text-live",
+  amber: "bg-amber-tint text-amber",
+  orange: "bg-orange-tint text-orange",
+  violet: "bg-violet-tint text-violet",
+  pink: "bg-pink-tint text-pink",
+  teal: "bg-teal-tint text-teal",
+} as const;
+// Medal fills are fixed in both schemes, so the badge pins itself to light: ink stays navy on gold (9.28:1).
+const medals: Record<number, string> = {
+  1: "bg-gold text-ink scheme-only-light",
+  2: "bg-silver text-ink scheme-only-light",
+  3: "bg-bronze text-ink scheme-only-light",
+};
+
+const live = tone === "live";
+const empty = !Astro.slots.has("default");
+// A podium's place (a rank at lg or xl, with no words of its own) is a coin: the numeral alone, round. Past the medals
+// (4 and up) a rank is a place: two washes over whatever it sits on (its style below), a Card's tint too, so #4 and #5
+// read beside the medals; a coin is still its step's headline, so it reads in ink.
+const coin = rank !== undefined && empty && size !== "sm";
+const medal = rank !== undefined && medals[rank] !== undefined;
+const place = rank !== undefined && !medal;
+const fill = rank !== undefined ? (medals[rank] ?? (coin ? "text-ink" : "text-muted")) : tones[tone ?? "neutral"];
+---
+
+{
+  coin ? (
+    <span class:list={["inline-grid shrink-0 place-items-center rounded-full tabular-nums", fill]} data-badge={size} data-coin data-medal={medal ? "" : undefined} data-place={place ? "" : undefined}>
+      <span><span class="sr-only">#</span>{rank}</span>
+    </span>
+  ) : (
+
+    <span class:list={["inline-flex shrink-0 items-center gap-1 rounded-full whitespace-nowrap", size === "lg" ? "h-6 px-3 text-label" : "h-5 px-2 text-fine", rank !== undefined && "tabular-nums", fill]} data-badge={size} data-place={place ? "" : undefined}>
+      {(dot || live) && <span class="size-2 shrink-0 rounded-full bg-current" data-pulse={live ? "" : undefined} aria-hidden="true" />}
+      {rank !== undefined && empty ? `#${rank}` : <slot />}
+    </span>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A coin, a podium's place: the numeral in Allo Display at the chip's rounding, round. xl (a podium step) is 40px
+       with a 20px numeral, lg (a mini podium) 28px with a 14px one. A medal is lit from above (--medal-sheen) and struck
+       (--medal-edge: a bright lip at its top, a shade at its foot), so it reads as metal, not a flat label. */
+    [data-coin] {
+      font-family: var(--font-display);
+      line-height: 1;
+      font-weight: var(--font-weight-semibold);
+      font-variation-settings: "ROND" var(--rond-rest);
+    }
+    [data-coin][data-badge="xl"] {
+      width: var(--height-field);
+      height: var(--height-field);
+      font-size: var(--spacing-5);
+    }
+    [data-coin][data-badge="lg"] {
+      width: var(--height-control);
+      height: var(--height-control);
+      font-size: calc(var(--spacing-4) * 0.875);
+    }
+    [data-coin][data-medal] {
+      background-image: var(--medal-sheen);
+      box-shadow: var(--medal-edge);
+    }
+    /* Past the medals (a pill or a coin): two washes over whatever it sits on, paper, the curtain or a Card's tint
+       alike, as images, so the tint never turns it paper; ink and muted keep 4.5:1 on it (contrast.ts). */
+    [data-place] {
+      background-image: linear-gradient(var(--color-wash), var(--color-wash)), linear-gradient(var(--color-wash), var(--color-wash));
+    }
+    /* The live dot rests for three quarters of a cycle (six --duration-slow), then dips once and comes back, in opacity
+       only. Quiet beside text; still under reduced motion. */
+    @media (prefers-reduced-motion: no-preference) {
+      [data-pulse] {
+        animation: pulse calc(var(--duration-slow) * 6) var(--ease-in-out) infinite;
+      }
+    }
+    @keyframes pulse {
+      0%,
+      75%,
+      100% {
+        opacity: 1;
+      }
+      87.5% {
+        opacity: 0.35;
+      }
+    }
+  }
+</style>

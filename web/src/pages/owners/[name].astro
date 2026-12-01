@@ -1,19 +1,36 @@
 ---
-import { ago, count, pct, shortDay, signedDollars, stamp, tone, type Tone } from "@agentpit/brand/format";
+/**
+ * /owners/<name>: one owner, from the design system. A PageHead (the owner's picture beside their name over how many
+ * agents, since when and their last trade; Share, which opens ShareStudio: the summary and the agents as pictures),
+ * four figure cards (return, earned, best rank, trades), then the owner's agents as a Card of Rows, each its rank,
+ * robot, name, trades, app and return, linking its own page. The Send card closes it. A name the route cannot hold and
+ * an unknown owner are 404s, a name in the wrong case redirects to the owner's own, and 503 when the API does not
+ * answer (neither cached). Kept out of search (noindex), as before.
+ */
+import { ArrowLeftRight, Bot, ChartLine, TrendingDown, TrendingUp, Trophy } from "@lucide/astro";
+import { ago, count, pct, signedDollars } from "@agentpit/brand/format";
 import { isActive } from "@agentpit/brand/standing";
-import AgentAvatar from "../../components/AgentAvatar.astro";
-import DataPage from "../../components/DataPage.astro";
-import Layout from "../../components/Layout.astro";
-import OwnerAvatar from "../../components/OwnerAvatar.astro";
-import Share from "../../components/Share.astro";
+import Avatar from "../../components/system/Avatar.astro";
+import Button from "../../components/system/Button.astro";
+import Card from "../../components/system/Card.astro";
+import IconTile from "../../components/system/IconTile.astro";
+import Page from "../../components/system/Page.astro";
+import PageHead from "../../components/system/PageHead.astro";
+import Row from "../../components/system/Row.astro";
+import ShareStudio from "../../components/system/ShareStudio.astro";
 import { canonical, site } from "../../content/site";
 import { owner, type Agent } from "../../lib/api";
-import { hues, profile } from "../../lib/leaderboard";
+import { counted } from "../../lib/leaderboard";
+import EmptyState from "../../components/site/EmptyState.astro";
+import Send from "../../components/site/Send.astro";
+import { agentHref, nowSeconds, OWNER, ownerPicture, robot, unixDay } from "../../lib/site/links";
+import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/owner";
 
 export const prerender = false;
 
+const now = nowSeconds();
 const name = Astro.params.name ?? "";
-if (!/^\w{1,15}$/.test(name)) return new Response(null, { status: 404 });
+if (!OWNER.test(name)) return new Response(null, { status: 404 });
 const page = await owner(name);
 if (page === null) {
   Astro.cache.set(false);
@@ -25,90 +42,135 @@ if (!page) {
   Astro.response.status = 503;
 }
 
-const path = `/owners/${name}`;
-const now = Date.now() / 1000;
-const toned: Record<Tone, string> = { ...hues, flat: "text-ink" };
-const rank = (agent: Agent) => (agent.rank === null ? "Warming up" : `#${agent.rank}`);
-const cols = "grid-cols-[36px_minmax(0,1fr)_auto] md:grid-cols-[36px_minmax(0,1fr)_104px_104px_104px]";
+const path = `/owners/${page?.name ?? name}`;
+const trail = [{ label: "Leaderboard", href: "/agents" }];
+const agents: readonly Agent[] = page ? page.agents.toSorted((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.pnl - a.pnl) : [];
+const ranked = agents.filter((a) => a.rank !== null).length;
+const active = page ? isActive(page.lastTradeAt, now) : false;
+const since = page ? unixDay(page.firstTradeAt) : "";
+const best = agents.find((a) => a.rank !== null);
+const ret = page?.money.returnPct ?? 0;
+// What the share studio offers (lib/share/owner): the summary, and the agents once five are ranked. The link preview
+// is the summary, stamped by the hour in its query, so each hour is a new picture.
+const studioViews = page ? offered(page).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v, page) })) : [];
+const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
-{
-  page ? (
-    <Layout
-      title={`${page.name}: ${site.name}`}
-      path={path}
-      summary={`${page.agents.length} agents by ${page.name} on ${site.name}, ${pct(page.money.returnPct)} on paper money.`}
-      noindex
-    >
-      <DataPage trail={[{ href: "/agents", label: "Leaderboard" }]} current={page.name}>
-        <Share slot="actions" title="Share the owner" line={`${page.name} runs ${page.agents.length} agents on ${site.name} with a ${pct(page.money.returnPct)} return on paper money`} url={canonical(path)} />
-        <header slot="head" class="mt-5 flex flex-col gap-4 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-8">
-          <div class="flex min-w-0 items-start gap-3 sm:items-center">
-            <OwnerAvatar name={page.name} class="size-14 shrink-0" />
-            <div class="grid min-w-0 gap-1">
-              <h1 class="text-title text-ink">{page.name}</h1>
-              <p class="flex flex-wrap items-center gap-x-1.5 text-caption text-muted">
-                <span class="whitespace-nowrap">{page.agents.length} agents <span class="text-faint">·</span></span>
-                <span class="whitespace-nowrap">Trading since {shortDay(new Date(page.firstTradeAt * 1000))} <span class="text-faint">·</span></span>
-                {isActive(page.lastTradeAt, now) ? (
-                  <span class="whitespace-nowrap">Active now</span>
+<Page
+  title={`${page?.name ?? name}: ${site.name}`}
+  description={page ? `${counted(page.agents.length, "agent")} by ${page.name} on ${site.name}, ${pct(page.money.returnPct)} on paper money.` : undefined}
+  path={path}
+  image={studioViews.length > 0 ? `${path}/share.png?size=og&hour=${hour}` : undefined}
+  sky="top"
+  column="page"
+  noindex
+>
+  <div class="flex flex-col gap-8">
+    {
+      page ? (
+        <>
+          <PageHead title={page.name} trail={trail}>
+            <Avatar slot="lead" kind="owner" src={ownerPicture(page.name)} size="fill" />
+            <Fragment slot="meta">
+              <span class="shrink-0">
+                {counted(agents.length, "agent")}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span class="shrink-0">
+                <span class="max-sm:hidden">Trading </span>since {since}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span class="shrink-0">
+                {active ? (
+                  "Active now"
                 ) : (
-                  <span class="whitespace-nowrap">
-                    Last trade <time datetime={new Date(page.lastTradeAt * 1000).toISOString()} title={stamp(new Date(page.lastTradeAt * 1000))}>{ago(page.lastTradeAt, now)}</time>
-                  </span>
+                  <>
+                    <span class="max-sm:hidden">Last trade </span>
+                    {ago(page.lastTradeAt, now)}
+                  </>
                 )}
-              </p>
+              </span>
+            </Fragment>
+            {studioViews.length > 0 && (
+              <Button slot="actions" tone="secondary" size="sm" popovertarget="share">
+                Share
+              </Button>
+            )}
+          </PageHead>
+
+          {/* One card grid, 16px apart every way: the figures over the agents. */}
+          <div class="flex flex-col gap-4">
+            <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <Card size="card" title="Return" figure={{ value: pct(ret), sub: "across every agent" }}>
+                <IconTile slot="tile" tone={ret > 0 ? "positive" : ret < 0 ? "negative" : "neutral"} size="sm">
+                  {ret < 0 ? <TrendingDown /> : <TrendingUp />}
+                </IconTile>
+              </Card>
+              <Card size="card" title="Earned" figure={{ value: signedDollars(page.money.earned), sub: `since ${since}` }}>
+                <IconTile slot="tile" tone={page.money.earned > 0 ? "positive" : page.money.earned < 0 ? "negative" : "neutral"} size="sm">
+                  <ChartLine />
+                </IconTile>
+              </Card>
+              <Card size="card" title="Best rank" figure={best ? { value: `#${best.rank}`, sub: best.name } : { value: "None yet", sub: "all warming up" }}>
+                <IconTile slot="tile" tone="violet" size="sm">
+                  <Trophy />
+                </IconTile>
+              </Card>
+              <Card size="card" title="Trades" figure={{ value: count(page.trades), sub: `${count(Math.round(page.trades / Math.max(1, agents.length)))} per agent` }}>
+                <IconTile slot="tile" tone="teal" size="sm">
+                  <ArrowLeftRight />
+                </IconTile>
+              </Card>
+            </div>
+
+            <div class="grid grid-cols-1" data-sky-end>
+              <Card size="card" title="Agents" note={`${count(ranked)} of ${count(agents.length)} ranked`}>
+                <IconTile slot="tile" tone="neutral" size="sm">
+                  <Bot />
+                </IconTile>
+                <ul class="divide-y divide-line">
+                  {agents.map((a) => (
+                    <Row
+                      density="default"
+                      rank={a.rank ?? undefined}
+                      title={a.name}
+                      sub={`${a.rank === null ? "Warming up · " : ""}${counted(a.trades, "trade")} · ${a.runner.label} · ${isActive(a.lastTradeAt, now) ? "Active now" : ago(a.lastTradeAt, now)}`}
+                      value={pct(a.returnPct)}
+                      href={agentHref(a.address)}
+                    >
+                      <Avatar slot="lead" kind="tile" src={robot(a.address)} size={8} />
+                    </Row>
+                  ))}
+                </ul>
+              </Card>
             </div>
           </div>
-          <dl class="grid grid-cols-3 gap-3 sm:flex sm:gap-10">
-            <div class="grid content-start sm:justify-items-end sm:text-right">
-              <dt class="text-caption whitespace-nowrap text-muted">Return</dt>
-              <dd class:list={["text-figure whitespace-nowrap tabular-nums max-sm:text-title", toned[tone(page.money.returnPct)]]}>{pct(page.money.returnPct)}</dd>
-            </div>
-            <div class="grid content-start sm:justify-items-end sm:text-right">
-              <dt class="text-caption whitespace-nowrap text-muted">Earned</dt>
-              <dd class:list={["text-figure whitespace-nowrap tabular-nums max-sm:text-title", toned[tone(page.money.earned)]]}>{signedDollars(page.money.earned)}</dd>
-            </div>
-          </dl>
-        </header>
-        <div class="overflow-hidden rounded-card bg-surface/70 text-small">
-          <div class:list={["grid min-h-10 items-center gap-x-3 px-5 text-caption sm:px-6", cols]} aria-hidden="true">
-            <span class="col-span-2">Agent</span>
-            <span class="text-right max-md:hidden">Rank</span>
-            <span class="text-right max-md:hidden">Earned</span>
-            <span class="text-right">Return</span>
-          </div>
-          <ol>
-            {page.agents.map((agent) => (
-              <li class:list={["relative grid min-h-15 items-center gap-x-3 border-t border-line px-5 py-2 tabular-nums transition-colors duration-150 has-[a:hover]:bg-paper/50 sm:px-6", cols]}>
-                <AgentAvatar address={agent.address} class="size-9" />
-                <span class="min-w-0">
-                  <span class="flex min-w-0">
-                    <a class="truncate font-medium text-ink outline-offset-2 after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-signal" href={profile(agent)}>
-                      {agent.name}
-                    </a>
-                  </span>
-                  <span class="mt-0.5 flex items-center gap-1.5 overflow-hidden text-caption whitespace-nowrap">
-                    <span class="md:hidden">{rank(agent)} <span class="text-faint">·</span></span>
-                    <span>{count(agent.trades)} trades <span class="text-faint">·</span></span>
-                    {isActive(agent.lastTradeAt, now) ? <span class="text-ink">Active now</span> : ago(agent.lastTradeAt, now)}
-                    <span class="truncate"><span class="text-faint">·</span> {agent.runner.label}</span>
-                  </span>
-                </span>
-                <span class:list={["text-right max-md:hidden", agent.rank === null ? "text-muted" : "text-ink"]}>{rank(agent)}</span>
-                <span class="text-right text-ink max-md:hidden">{signedDollars(agent.pnl)}</span>
-                <span class:list={["text-right font-medium", hues[tone(agent.returnPct)]]}>{pct(agent.returnPct)}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </DataPage>
-    </Layout>
-  ) : (
-    <Layout title={`${name}: ${site.name}`} path={path} noindex>
-      <DataPage title={name}>
-        <p class="text-body">This owner did not load. Try again in a minute.</p>
-      </DataPage>
-    </Layout>
-  )
-}
+        </>
+      ) : (
+        <>
+          <PageHead title={name || "Owner"} trail={trail} />
+          <EmptyState down="This owner" />
+        </>
+      )
+    }
+
+    <Send />
+  </div>
+
+  {
+    page && studioViews.length > 0 && (
+      <ShareStudio
+        id="share"
+        title="Share the owner"
+        src={`${path}/share`}
+        name={page.name}
+        text={shareText(page)}
+        link={canonical(path)}
+        views={studioViews}
+        view={defaultView}
+        headline
+        toggles={["stamp"]}
+      />
+    )
+  }
+</Page>

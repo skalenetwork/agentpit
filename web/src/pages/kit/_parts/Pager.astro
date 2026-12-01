@@ -1,0 +1,52 @@
+---
+/**
+ * Previous and Next at the foot of every kit page, in _nav.ts's reading order, two across at every width. A missing
+ * side keeps its column empty, so Next stays on the right.
+ */
+import { link, neighbours, type Scheme } from "../_nav";
+
+interface Props {
+  slug: string;
+  scheme: Scheme;
+}
+
+const { slug, scheme } = Astro.props;
+const { prev, next } = neighbours(slug);
+// Each step is a tinted card (theme.css, tint), which lays one wash over itself on hover.
+const card = "flex min-w-0 flex-col gap-1 rounded-card tint p-4";
+---
+
+<nav aria-label="Pages" class="grid grid-cols-2 gap-2">
+  {
+    prev ? (
+      <a rel="prev" class={card} href={link(prev.path, scheme)} data-step>
+        <span class="text-fine text-muted">← Previous</span>
+        <span class="truncate text-label text-ink">{prev.slug === "overview" ? "Overview" : prev.title}</span>
+      </a>
+    ) : (
+      <span />
+    )
+  }
+  {
+    next ? (
+      <a rel="next" class:list={[card, "items-end text-right"]} href={link(next.path, scheme)} data-step>
+        <span class="text-fine text-muted">Next →</span>
+        <span class="truncate text-label text-ink">{next.title}</span>
+      </a>
+    ) : (
+      <span />
+    )
+  }
+</nav>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    [data-step] {
+      /* Colour and fill ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out);
+    }
+  }
+</style>

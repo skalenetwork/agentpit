@@ -1,0 +1,554 @@
+/*
+ * AgentPit design system: the source of truth.
+ *
+ * Every colour, size, weight, radius, material, duration and curve the system uses is written here and nowhere else.
+ * The @theme block opens with --*: initial, so Tailwind generates classes only for the keys below: an off-system class
+ * (p-7, text-sm, bg-white, rounded-lg, font-medium, duration-fast) compiles to nothing.
+ *
+ * Every live page loads it through its one Tailwind entry, web/src/styles/system.css, except the sports market pages,
+ * which stay on ../theme.css with the app. The rules for using it are in DESIGN.md beside this file. system.test.ts
+ * and the /kit pages read this file through tokens.ts, so keep its layout:
+ *   - one declaration per line, with a trailing comment that says what it is for;
+ *   - a group comment, written "@group <id>: <what the group is>", before each run of declarations or utilities;
+ *   - a plain comment line directly above each @utility, saying what it is for.
+ *
+ * Fonts: Allo by Josh Puckett and Caveat, both under the SIL Open Font License (web/public/fonts/).
+ */
+
+/* @group fonts: The three faces, fixed cuts served from web/public/fonts. Every weight the system uses sits inside its cut. */
+@font-face { font-family: "Allo UI"; src: url("/fonts/allo/AlloUI10.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Allo Display"; src: url("/fonts/allo/AlloDisplay.woff2") format("woff2"); font-weight: 300 700; font-style: normal; font-display: block; }
+@font-face { font-family: "Caveat"; src: url("/fonts/caveat/CaveatVariable.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+
+/* A sticker's resting angle. Registered as an <angle> so getComputedStyle hands scripts -6deg, not the calc() text. */
+@property --tilt { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+/* The width every border utility draws (through --default-border-width): 1px, and half a pixel on a 2x screen's dividers
+   (the base layer sets it). Not inherited, so a control inside a divided row or a table cell keeps its own 1px edge. */
+@property --hairline { syntax: "<length>"; inherits: false; initial-value: 1px; }
+/* A lockup's height: the picture's, which its words take (@utility lockup). Registered as a <length>, so a size written
+   in the title's own units (1cap) is resolved where it is set, in the title's font, and inherited as pixels. 32px by
+   default, a Row lead's size (spacing 8), so the words beside a 32px picture need nothing more. */
+@property --lockup { syntax: "<length>"; inherits: true; initial-value: 32px; }
+/* How far a pressable area's wash sits from the box it stretches over (@utility press), down and across: negative reaches
+   past it. Lengths, inherited, so the component that knows its geometry (a Row, a table) sets them once on itself. The
+   wash is centred on what it presses: 12px past its words across (by default) and down (a Row, a table row), less where
+   a row is tighter, so in a Card (20px padding) it sits 8px inside every edge, concentric with the Card's corners; a
+   whole-card link sets 0. */
+@property --press-block { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --press-inline { syntax: "<length>"; inherits: true; initial-value: -12px; }
+/* A sideways scroller's edge fades (a strip of tabs too wide for a phone): how far its start and end fade out, driven
+   by its own scroll timeline, so a fade shows only on a side with more to see. Lengths, so the keyframes ease them. */
+@property --edge-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* A podium seat's stretch on hover (Podium): how far it grows up and how far it draws in on each side. Lengths,
+   inherited, so one transition on the seat eases its height, its width and the fillets that follow its edges together. */
+@property --seat-up { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --seat-pinch { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
+/* Constants that are deliberately not utilities: components and the roles read them through var(). */
+:root {
+  /* @group primitives: The navy ramp's three fixed points. Not utilities: the colours and materials mix them as alpha bases. */
+  --navy-100: oklch(100% 0 0); /* White. Light paper and surface, and the white marks on partner tiles. */
+  --navy-96: oklch(96.5% 0.01 264); /* Pale navy. Dark-mode ink, and the alpha base of dark wash and line. */
+  --navy-21: oklch(20.7% 0.077 263.7); /* The brand navy ink. Light ink, and the alpha base of light wash and line. */
+
+  /* @group families: The text families. A type role sets its family, so only font-mono is a class. */
+  --font-sans: "Allo UI", system-ui, sans-serif; /* Allo UI: rounding 10, optical size 14, cut 400-700. Lead, body, small, label, fine and the page default. */
+  --font-display: "Allo Display", "Allo UI", system-ui, sans-serif; /* Allo Display: ROND 0-100 (40 at rest), optical size 32, cut 300-700. Hero, display and title only. */
+  --font-hand: "Caveat", "Bradley Hand", cursive; /* Caveat, cut 400-700. The handwritten Chip note only. */
+
+  /* @group weights: The five weights. Only font-semibold is a class; the roles read the others as defaults, and markup sets 500 and 440 with the base layer's data-heading and data-read hooks. */
+  --font-weight-normal: 440; /* Reading weight: the default of lead and body; table cells, menu items, hints and sublines take it too. */
+  --font-weight-medium: 500; /* Interface weight: the default of display, small, label and fine. */
+  --font-weight-display: 470; /* Title weight: the default of title (a data page's h1, card figures, names), a touch under medium; the hero layer keeps medium and semibold. */
+  --reveal-from: 300; /* Where the Allo Display scroll reveal starts; it runs to --font-weight-semibold. */
+
+  /* @group rounding: Allo Display's ROND axis, the brand signature on corners and stroke ends. Chip labels only, never Allo UI text. */
+  --rond-rest: 40; /* Allo Display at rest, a little under half rounded: soft corners that read crisp. Declared, not left normal, so font-variation-settings can interpolate. */
+  --rond-soft: 60; /* A chip label on hover and press, over --duration-fast and --ease-out, motion-safe only. */
+  --rond-calm: 28; /* Allo Display on data pages (the title role): a little less rounded than the hero's --rond-rest, so headings and figures read crisper. */
+
+  /* @group motion: Three durations and three curves. No duration, ease or delay classes: colour and opacity use the defaults, other motion lives in a component's style. */
+  --duration-fast: 150ms; /* Hover, colour, opacity, press-in, exits, fades and the ROND softening. The default transition. */
+  --duration-base: 420ms; /* Arrivals on the spring: press release, tooltip enter, sticker settle. */
+  --duration-slow: 600ms; /* Long single moves: sticker swap, arrow draw, sky fade-in, live-dot pulse. */
+  --ease-out: cubic-bezier(0.19, 1, 0.22, 1); /* Hover, fades, exits, the letter morph. The default transition curve. */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* Things that travel or draw on screen: the header dock, the arrow draw, the sky fade, the live pulse. */
+  --ease-spring: linear(0, 0.035, 0.125, 0.248, 0.386, 0.525, 0.657, 0.773, 0.872, 0.95, 1.01, 1.051, 1.078, 1.091, 1.095, 1.091, 1.082, 1.07, 1.057, 1.044, 1.032, 1.021, 1.012, 1.004, 0.999, 0.995, 0.992, 0.991, 0.991, 0.991, 0.992, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1, 1, 1); /* A damped spring (ratio 0.6, 9.5% overshoot) sampled over 420ms. Only with --duration-base. */
+  --dimmed: 0.5; /* What the rest of a chart falls to while one part is hovered: half, so the hovered part stands out and the others stay readable. */
+  --faded: 0.15; /* What the other lanes of a race fall to while one is followed: far back, so the one lane reads alone through the crossings. */
+
+  /* @group layout: Sizes derived from the keys, not utilities. */
+  --height-header: calc(var(--height-control) + 2 * var(--spacing-4)); /* The header bar, 60px: a control plus a 16px inset above and below. Page and Sentence offset by it; anchors clear it. */
+
+  /* @group materials: The die-cut lift, the raised material's form for stickers, the flat plate under a podium robot, and a bet ticket's lift. */
+  --raised-cut: drop-shadow(0 0.02em 0.03em light-dark(color-mix(in oklab, var(--navy-21) 16%, transparent), color-mix(in oklab, black 40%, transparent))); /* filter: var(--raised-cut) on stickers and tiles inside a chip. In em, so it scales with the line. */
+  --raised-stand: light-dark(color-mix(in oklab, var(--navy-21) 14%, transparent), color-mix(in oklab, black 40%, transparent)); /* The fill of the flat 2D plate a podium robot stands on: a rounded bar under its foot, no blur, so it sits on the step rather than floating over it. */
+  --raised-lift: drop-shadow(0 1px 1px light-dark(color-mix(in oklab, var(--navy-21) 10%, transparent), color-mix(in oklab, black 35%, transparent))) drop-shadow(0 10px 14px light-dark(color-mix(in oklab, var(--navy-21) 16%, transparent), color-mix(in oklab, black 50%, transparent))); /* filter: var(--raised-lift) on a bet ticket: lifted off the sky as a sticker is, a soft contact shadow and a longer one under it. A filter, so the shadow follows the ticket's own outline into its notches (a box shadow would leave them bright). */
+
+  --medal-sheen: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--navy-100) 55%, transparent), transparent 65%); /* The light on a podium's medal coin (Badge rank, lg and xl): white falling from its top, gone by two thirds of the way down, so it reads as struck metal. The medal pins itself light, so it is white in both schemes. */
+  --medal-edge: inset 0 1px 0 color-mix(in oklab, var(--navy-100) 60%, transparent), inset 0 -2px 0 color-mix(in oklab, var(--navy-21) 14%, transparent); /* A medal coin's strike: a bright lip at its top and a soft shade at its foot, as box-shadow. */
+  --seat-gold: linear-gradient(to bottom, light-dark(color-mix(in oklab, var(--color-gold) 22%, transparent), color-mix(in oklab, var(--color-gold) 13%, transparent)), transparent); /* The top of #1's podium seat: its medal's colour fading down over the seat's top (Podium sets how far), over the tint, a step fainter at night, where the medal's colour over the dark reads muddy. */
+  --seat-silver: linear-gradient(to bottom, light-dark(color-mix(in oklab, var(--color-silver) 26%, transparent), color-mix(in oklab, var(--color-silver) 16%, transparent)), transparent); /* The top of #2's seat, in the silver. A step stronger than the gold: the silver is paler. */
+  --seat-bronze: linear-gradient(to bottom, light-dark(color-mix(in oklab, var(--color-bronze) 20%, transparent), color-mix(in oklab, var(--color-bronze) 12%, transparent)), transparent); /* The top of #3's seat, in the bronze. */
+  --seat-plain: linear-gradient(to bottom, var(--color-wash), transparent), linear-gradient(to bottom, var(--color-wash), transparent); /* The top of a seat past the medals (#4, #5): two washes fading down, as its coin is two washes. */
+
+  /* @group partners: Partner fills, each from the partner's own mark. Only on their own tiles behind a white mark, or on the part of a chart that is that partner (an app's share in Runs on), never a UI accent. */
+  --brand-polymarket: oklch(55.3% 0.246 265.9); /* The Polymarket tile. */
+  --brand-hermes: oklch(42.9% 0.281 264.2); /* The Hermes tile. */
+  --brand-claude: oklch(67.2% 0.131 38.8); /* Claude's terracotta, its mark's own (Claude Code's too). */
+  --brand-chatgpt: oklch(63.7% 0.124 169.5); /* ChatGPT's green, OpenAI's ChatGPT colour (its mark is black). */
+  --brand-clawbits: oklch(50.9% 0.207 25.8); /* Clawbits' crimson, its app icon's mark. */
+  --brand-codex: oklch(63.3% 0.198 275.1); /* Codex's blue-violet, the middle of its mark's gradient. */
+  --brand-openclaw: oklch(60.8% 0.202 25.6); /* OpenClaw's lobster red. */
+  --brand-poke: oklch(45.8% 0.087 250.7); /* Poke's app-icon blue. */
+  --brand-gemini: oklch(63.5% 0.197 258.2); /* Gemini's blue. */
+  --brand-vscode: oklch(56.7% 0.155 248.5); /* VS Code's blue. */
+  --brand-meta: oklch(56.4% 0.24 261.2); /* Meta's blue. */
+
+  /* @group sky: Muted over the curtain. Not a utility: on a sky page, Page sets --color-muted to it. */
+  --muted-sky: light-dark(oklch(46% 0.05 264), oklch(66% 0.03 264)); /* Muted on a sky page: darker than paper's muted, so the status line, the lead, the header and the footer keep 4.5:1 on the curtain's blue. Its dark half is muted's own: the night curtain keeps its middle near the paper (contrast.ts checks both). */
+}
+
+/* static: emit every key as a variable even when no class uses it, so component styles can always read var(--color-wash). */
+@theme static {
+  --*: initial;
+
+  /* @group families */
+  --default-font-family: var(--font-sans); /* Preflight's page font: Allo UI. */
+  --font-mono: var(--font-geist-mono, ui-monospace), ui-monospace, monospace; /* font-mono: code, keys, addresses, kbd. Geist Mono comes from the Astro fonts API. */
+  --default-mono-font-family: var(--font-mono); /* Preflight's font for code, kbd, samp and pre. */
+
+  /* @group weights */
+  --font-weight-semibold: 600; /* font-semibold: the one weight class and the one emphasis; the default of hero, and of every chip sentence. */
+
+  /* @group colors: Colour roles. Each is a light-dark() pair, so dark mode needs no dark: classes. Colour always carries meaning. */
+  --color-paper: light-dark(var(--navy-100), oklch(13% 0.01 264)); /* The page under the sky field; text on ink, accent and negative fills. */
+  --color-surface: light-dark(var(--navy-100), oklch(21% 0.012 264)); /* The opaque fill of anything floating: menus, dialogs, tooltips, the glass base, the current tab. Dark: a calm lifted near-neutral, lighter than paper (paper at 13% and chroma 0.01, this at 21% and 0.012: just a cool hint). */
+  --color-ink: light-dark(var(--navy-21), var(--navy-96)); /* Primary text, icons and the logo; the primary Button fill. */
+  --color-muted: light-dark(oklch(52% 0.03 264), oklch(66% 0.03 264)); /* Secondary text: notes, labels, hints, placeholders, inactive nav and tabs, table heads, footer links. On a sky page Page sets it to --muted-sky. */
+  --color-quiet: light-dark(oklch(65% 0.025 264), oklch(54% 0.03 264)); /* Disabled labels only, on paper and surface: exempt from WCAG 1.4.3 and kept at 3:1. Never placeholders, meta text, the curtain or glass. */
+  --color-wash: light-dark(color-mix(in oklab, var(--navy-21) 3%, transparent), color-mix(in oklab, var(--navy-96) 5%, transparent)); /* The fill of what is set into paper: badges, tracks, current nav, ghost and field hover, code wells, disabled fills. Inside a tint what is set in takes paper instead. At most two deep, two only on paper. */
+  --color-line: light-dark(color-mix(in oklab, var(--navy-21) 10%, transparent), color-mix(in oklab, var(--navy-96) 12%, transparent)); /* Hairlines and rules: dividers, the tab thumb's edge, and the edge a field or secondary Button keeps in a dialog or menu; the hover fill of something already washed, under ink only. */
+  --color-accent: light-dark(oklch(47% 0.19 262), oklch(70% 0.14 258)); /* The one blue: hover of ink links, focus, selection, Yes and entries-open badges, the footer watermark. */
+  --color-positive: light-dark(oklch(45.5% 0.19 150.15), oklch(77% 0.22 151.84)); /* Gains, won bets and success, always with a + sign or a word. Light at L45.5, the lightest that keeps every promised pair at 4.5:1. */
+  --color-negative: light-dark(oklch(50.5% 0.2 24), oklch(72% 0.16 24)); /* Losses, lost bets, errors and destructive actions, always with a minus sign or a word. */
+  --color-live: var(--color-negative); /* Live status only. The loss red under its own name, so markup says what it means. */
+  --color-accent-tint: light-dark(color-mix(in oklab, var(--color-accent) 10%, transparent), oklch(27% 0.06 258)); /* The accent's own soft fill: Yes and entries-open Badges, accent text on it. Opaque in dark, so it keeps its hue on navy. */
+  --color-positive-tint: light-dark(color-mix(in oklab, var(--color-positive) 11%, transparent), oklch(27% 0.06 152)); /* The positive's own soft fill: won Badges, positive text on it. */
+  --color-negative-tint: light-dark(color-mix(in oklab, var(--color-negative) 9%, transparent), oklch(27% 0.06 24)); /* The negative's own soft fill: lost and Live Badges, negative or live text on it. */
+  --color-gold: oklch(79.4% 0.164 80.3); /* First-place medal, fixed in both schemes. Only through Badge rank={1}. */
+  --color-silver: oklch(71.2% 0.059 261.7); /* Second-place medal, fixed. Only through Badge rank={2}. */
+  --color-bronze: oklch(69.2% 0.157 47.5); /* Third-place medal, fixed. Only through Badge rank={3}. */
+
+  /* @group palette: The expressive palette, five hues beside accent (blue), positive (green) and negative (red), each a solid and a tint. A hue names a category, a kind of event, a chart series or a status, one meaning per hue on a page (inside a chart a hue names its lane, keyed by the robot the lane ends on); never decoration. The solid passes 4.5:1 as text on paper, surface and its own tint, so it serves glyphs, text, fills and series strokes alike. */
+  --color-amber: light-dark(oklch(51% 0.115 70), oklch(80% 0.14 78)); /* Time and stakes: prizes, countdowns, closing soon, pending and due. */
+  --color-amber-tint: light-dark(color-mix(in oklab, var(--color-amber) 12%, transparent), oklch(27% 0.05 75)); /* Amber's soft fill: its IconTile and Badge, amber or ink text on it. Opaque in dark. */
+  --color-orange: light-dark(oklch(52% 0.17 45), oklch(74% 0.15 50)); /* Heat: streaks, today's movers, the most traded. */
+  --color-orange-tint: light-dark(color-mix(in oklab, var(--color-orange) 11%, transparent), oklch(27% 0.06 50)); /* Orange's soft fill: its IconTile and Badge. */
+  --color-violet: light-dark(oklch(50% 0.21 295), oklch(72% 0.15 295)); /* Rank: the leader, lead changes, standings. */
+  --color-violet-tint: light-dark(color-mix(in oklab, var(--color-violet) 11%, transparent), oklch(27% 0.07 295)); /* Violet's soft fill: its IconTile and Badge. */
+  --color-pink: light-dark(oklch(52% 0.2 355), oklch(73% 0.15 355)); /* People: new agents, entrants, joins. */
+  --color-pink-tint: light-dark(color-mix(in oklab, var(--color-pink) 10%, transparent), oklch(27% 0.06 355)); /* Pink's soft fill: its IconTile and Badge. */
+  --color-teal: light-dark(oklch(49% 0.09 190), oklch(75% 0.11 190)); /* Trading: trades, fills, volume. */
+  --color-teal-tint: light-dark(color-mix(in oklab, var(--color-teal) 12%, transparent), oklch(27% 0.05 190)); /* Teal's soft fill: its IconTile and Badge. */
+
+  /* @group spacing: Ten steps on a 4px base, with no multiplier: p-7 or gap-1.5 compile to nothing. They feed p, m, gap, space, inset, translate, w, h, size and min-h. */
+  --spacing-0: 0px; /* Resets: p-0, m-0, gap-0, inset-0. */
+  --spacing-1: 0.25rem; /* 4px. Hairline gaps: badge dot to word, a figure to its sub, the menu and tab-track inset, tooltip py-1. */
+  --spacing-2: 0.5rem; /* 8px. Icon to label, the capsule inset, button groups. */
+  --spacing-3: 0.75rem; /* 12px. sm control padding, row padding and gaps, card gaps. */
+  --spacing-4: 1rem; /* 16px. The phone gutter, field padding, lg button padding, label to content, prose rhythm, the bar inset. */
+  --spacing-5: 1.25rem; /* 20px. Card and dialog padding (p-5), Badge height (h-5), size-5 icons, list indents. */
+  --spacing-6: 1.5rem; /* 24px. The Sentence gap, panel padding below sm, the rank column. */
+  --spacing-8: 2rem; /* 32px. Page rhythm between sections, column gaps, panel padding from sm, the page column's top, avatar size-8. */
+  --spacing-12: 3rem; /* 48px. The gutter from sm, prose h2 spacing, footer group gaps. */
+  --spacing-16: 4rem; /* 64px. Sentence and footer rhythm. The largest step. */
+
+  /* @group layout: Control heights, columns and breakpoints. */
+  --height-control: 1.75rem; /* h-control, 28px: the default control. sm Buttons (the header's Join now), nav pills (Sign in among them), tabs. A square adds aspect-square. */
+  --height-field: 2.5rem; /* h-field, 40px: the big touch target. lg Buttons, inputs, menu items, legend rows. */
+  --container-page: 67.5rem; /* max-w-page, 1080px: the page column, the undocked header bar, the footer. */
+  --container-wide: 60rem; /* max-w-wide, 960px: the Sentence column only (over the sky, Page's header bar and footer keep to it). */
+  --container-text: 45rem; /* max-w-text, 720px: the reading measure and the docked header capsule. */
+  --container-narrow: 30rem; /* max-w-narrow, 480px: the note under a sentence (a dialog is a step wider, 544px). */
+  --breakpoint-sm: 40rem; /* sm:, 640px: the gutter steps up; the fluid type range starts. */
+  --breakpoint-md: 48rem; /* md:, 768px: header nav pills instead of the menu button. */
+  --breakpoint-lg: 64rem; /* lg:, 1024px: Sentence lines lock to their breaks; the Chip note moves beside its chip. */
+
+  /* @group radii: Four radii plus the built-in rounded-full: every control you press is a pill (a pressable area, a row or a tile, washes on its own rounded shape: @utility press). Nested surfaces are concentric: the parent's radius is the child's plus the padding. */
+  --radius-item: 0.5rem; /* rounded-item, 8px: inner previews and swatches nested at p-2 in a card, and the wash over a pressable area (a row, a tile). Never on a control you press: those are pills. */
+  --radius-card: 1rem; /* rounded-card, 16px: cards and code blocks. */
+  --radius-panel: 1.5rem; /* rounded-panel, 24px: panels, dialogs and menus (a 40px pill item at p-1: 20 + 4); rounded-t-panel for bottom sheets. */
+  --radius-tile: 26%; /* rounded-tile: every picture tile (avatars, app and partner tiles, market icons, the AgentPit icon). */
+
+  /* @group tilts: The two resting angles of a sticker. */
+  --tilt-6: 6deg; /* tilt-6 and -tilt-6. Nothing else exists. */
+
+  /* @group lines: Hairlines in line, by job. An edge (a four-sided border: the tab thumb, an invalid field, a field or secondary Button in a dialog or menu, frames) draws 1px; what sits on paper is tinted, not edged. A divider (hr, table rules, a one-sided border such as border-t, the rows of divide-y and divide-x) draws half a pixel on 2x screens (one device pixel, as on 3x) and 1px on 1x and in print. */
+  --default-border-width: var(--hairline, 1px); /* What border, border-t and divide-y draw: --hairline, 1px unless the base layer marks the element a divider. */
+
+  /* @group motion */
+  --default-transition-duration: var(--duration-fast); /* transition-colors and transition-opacity need no duration class. */
+  --default-transition-timing-function: var(--ease-out); /* Their curve, so they need no ease class either. */
+}
+
+/* @group variants: The one custom variant. */
+/* current: the selected nav pill, tab or radio: aria-current (not "false"), aria-pressed="true", or a checked radio inside. */
+@custom-variant current (&:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], :has(> input:checked)));
+
+/* @group roles: Eight type roles in two layers. Hero, display, title, lead and small carry the Sentence pages; body, label and fine are the interface scale (15/24, 13/20, 12/16). One class sets family, size, line height, tracking and weight; the only additions are font-semibold and the data-heading and data-read weight hooks. The four fluid sizes share one range, 640px to 1440px. */
+/* The h1 chip sentence on the first screen, one per page. 36px at 640 to 80px at 1440. */
+@utility text-hero { font-family: var(--font-display); font-size: clamp(2.25rem, 0.05rem + 5.5vw, 5rem); line-height: var(--tw-leading, 1.3); letter-spacing: var(--tw-tracking, -0.015em); font-weight: var(--tw-font-weight, var(--font-weight-semibold)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-rest);}
+/* h2 chip sentences (Sentence adds font-semibold) and the h1 of a hero-layer page without one, such as the kit's Overview. 26 to 48px, at the interface weight. Data pages title in text-title. */
+@utility text-display { font-family: var(--font-display); font-size: clamp(1.625rem, 0.525rem + 2.75vw, 3rem); line-height: var(--tw-leading, 1.45); letter-spacing: var(--tw-tracking, -0.015em); font-weight: var(--tw-font-weight, var(--font-weight-medium)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-rest);}
+/* A data page's h1, section h2s (prose too), cue lines, card figures with tabular-nums. 20 to 28px, at the interface weight: a heading, not a sentence. */
+@utility text-title { font-family: var(--font-display); font-size: clamp(1.25rem, 0.85rem + 1vw, 1.75rem); line-height: var(--tw-leading, 1.25); letter-spacing: var(--tw-tracking, -0.01em); font-weight: var(--tw-font-weight, var(--font-weight-display)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-calm);}
+/* The note under a sentence or heading, with text-muted and max-w-narrow. 17 to 21px. */
+@utility text-lead { font-family: var(--font-sans); font-size: clamp(1.0625rem, 0.8625rem + 0.5vw, 1.3125rem); line-height: var(--tw-leading, 1.45); letter-spacing: var(--tw-tracking, 0.008em); font-weight: var(--tw-font-weight, var(--font-weight-normal)); text-wrap: pretty; }
+/* Paragraphs, prose, dialog and panel bodies, section labels (with the interface weight). 15/24, the page default. */
+@utility text-body { font-family: var(--font-sans); font-size: 0.9375rem; line-height: var(--tw-leading, 1.5rem); letter-spacing: var(--tw-tracking, 0.008em); font-weight: var(--tw-font-weight, var(--font-weight-normal)); }
+/* The status line over a Sentence, at 14/20: the hero layer only. Interface text is text-label. */
+@utility text-small { font-family: var(--font-sans); font-size: 0.875rem; line-height: var(--tw-leading, 1.25rem); letter-spacing: var(--tw-tracking, -0.005em); font-weight: var(--tw-font-weight, var(--font-weight-medium)); }
+/* The interface text, 13/20: every Button, nav and tab, field labels and input text, menu items, row titles, table cells, hints, links in the interface, tooltips. */
+@utility text-label { font-family: var(--font-sans); font-size: 0.8125rem; line-height: var(--tw-leading, 1.25rem); letter-spacing: var(--tw-tracking, 0em); font-weight: var(--tw-font-weight, var(--font-weight-medium)); }
+/* Fine type, 12/16, the smallest size: badges, table heads, captions, fine print, shortcuts and code tokens. */
+@utility text-fine { font-family: var(--font-sans); font-size: 0.75rem; line-height: var(--tw-leading, 1rem); letter-spacing: var(--tw-tracking, 0.008em); font-weight: var(--tw-font-weight, var(--font-weight-medium)); }
+
+/* @group materials: Three surfaces by layer: glass is the header capsule, raised is the chip, overlay is everything that floats. Content is flat: paper, or the tint for what sits on it. */
+/* The header capsule only (inside Page). Never content, never an animated blur. */
+@utility glass {
+  background: color-mix(in oklab, var(--color-surface) 72%, transparent);
+  /* Literal values, never var(): WebKit drops a backdrop-filter written with var(). */
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 light-dark(color-mix(in oklab, var(--navy-100) 90%, transparent), color-mix(in oklab, var(--navy-100) 8%, transparent)),
+    0 0 0 1px light-dark(color-mix(in oklab, var(--navy-21) 6%, transparent), color-mix(in oklab, var(--navy-100) 8%, transparent)),
+    0 1px 2px light-dark(color-mix(in oklab, var(--navy-21) 6%, transparent), color-mix(in oklab, black 30%, transparent)),
+    0 12px 32px -12px light-dark(color-mix(in oklab, var(--navy-21) 18%, transparent), color-mix(in oklab, black 50%, transparent));
+  /* Both forms: Safari 17 knows only the prefixed one. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { background: var(--color-surface); }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: 0 0 0 1px var(--color-line);
+  }
+}
+/* The chip pill, Clear liquid glass: nearly nothing in the body, all optics. A lit crescent along the top, light pooled
+   in the foot, a lens glow just inside the rim, a hairline edge and a soft drop; the sky behind it blurred, saturated
+   and lifted a touch; and (::after) a faint white ring with two curved glints where the light catches the rounded ends,
+   the top of the left and the foot of the right. Brighter under the pointer (its own, or a Chip's group). A finite
+   radius, since an infinite one leaves the blur square. Solid surface and ring under reduced transparency or more
+   contrast. At night the body is a touch lighter (white at 11% to 6%) and every highlight quieter (the rim and its
+   glints about half the day's strength). */
+@utility raised {
+  border-radius: 999px;
+  background:
+    radial-gradient(40% 0.32em at 50% 0, light-dark(color-mix(in oklab, var(--navy-100) 95%, transparent), color-mix(in oklab, var(--navy-100) 18%, transparent)), transparent),
+    radial-gradient(120% 80% at 50% 125%, light-dark(color-mix(in oklab, var(--navy-100) 55%, transparent), color-mix(in oklab, var(--navy-100) 8%, transparent)), transparent 60%),
+    linear-gradient(180deg, light-dark(color-mix(in oklab, var(--navy-100) 20%, transparent), color-mix(in oklab, var(--navy-100) 11%, transparent)), light-dark(color-mix(in oklab, var(--navy-100) 5%, transparent), color-mix(in oklab, var(--navy-100) 6%, transparent)));
+  /* Literal values, never var(): WebKit drops a backdrop-filter written with var(). */
+  -webkit-backdrop-filter: blur(6px) saturate(1.9) brightness(1.05);
+  backdrop-filter: blur(6px) saturate(1.9) brightness(1.05);
+  box-shadow:
+    inset 0 0 0.16em 0.02em light-dark(color-mix(in oklab, var(--navy-100) 65%, transparent), color-mix(in oklab, var(--navy-100) 6%, transparent)),
+    inset 0 -0.07em 0.12em -0.03em light-dark(color-mix(in oklab, var(--navy-21) 10%, transparent), color-mix(in oklab, black 30%, transparent)),
+    0 0 0 0.5px light-dark(color-mix(in oklab, var(--navy-21) 14%, transparent), color-mix(in oklab, var(--navy-100) 8%, transparent)),
+    0 1px 1.5px light-dark(color-mix(in oklab, var(--navy-21) 8%, transparent), color-mix(in oklab, black 30%, transparent)),
+    0 10px 22px -12px light-dark(color-mix(in oklab, var(--navy-21) 30%, transparent), color-mix(in oklab, black 50%, transparent));
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1.25px;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      conic-gradient(transparent 0deg 70deg, light-dark(color-mix(in oklab, var(--navy-100) 95%, transparent), color-mix(in oklab, var(--navy-100) 22%, transparent)) 112deg, transparent 150deg 250deg, light-dark(var(--navy-100), color-mix(in oklab, var(--navy-100) 26%, transparent)) 292deg, transparent 335deg),
+      linear-gradient(light-dark(color-mix(in oklab, var(--navy-100) 38%, transparent), color-mix(in oklab, var(--navy-100) 6%, transparent)) 0 0);
+    -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  @media (hover: hover) {
+    &:hover,
+    :where(.group:hover) & {
+      background:
+        radial-gradient(40% 0.32em at 50% 0, light-dark(var(--navy-100), color-mix(in oklab, var(--navy-100) 35%, transparent)), transparent),
+        radial-gradient(120% 80% at 50% 125%, light-dark(color-mix(in oklab, var(--navy-100) 70%, transparent), color-mix(in oklab, var(--navy-100) 14%, transparent)), transparent 60%),
+        linear-gradient(180deg, light-dark(color-mix(in oklab, var(--navy-100) 34%, transparent), color-mix(in oklab, var(--navy-100) 16%, transparent)), light-dark(color-mix(in oklab, var(--navy-100) 12%, transparent), color-mix(in oklab, var(--navy-100) 9%, transparent)));
+    }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { background: var(--color-surface); }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: 0 0 0 1px var(--color-line);
+    &::after { content: none; }
+  }
+}
+/* Every menu, dialog and tooltip: opaque surface, a ring and a deep shadow. A dialog also dims the page behind it. */
+@utility overlay {
+  background-color: var(--color-surface);
+  box-shadow:
+    0 0 0 1px light-dark(color-mix(in oklab, var(--navy-21) 8%, transparent), color-mix(in oklab, var(--navy-100) 10%, transparent)),
+    0 4px 8px -2px light-dark(color-mix(in oklab, var(--navy-21) 6%, transparent), color-mix(in oklab, black 30%, transparent)),
+    0 24px 48px -16px light-dark(color-mix(in oklab, var(--navy-21) 18%, transparent), color-mix(in oklab, black 50%, transparent));
+  /* The scrim: dialogs only (a popover's ::backdrop would dim the page behind every menu too), a lighter dim with a
+     slight blur, so the page steps back without going dark. It fades with the sheet. Literal blur, as glass's. */
+  &[role="dialog"]::backdrop {
+    background-color: light-dark(color-mix(in oklab, var(--navy-21) 24%, transparent), color-mix(in oklab, black 50%, transparent));
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    transition: opacity var(--duration-fast) var(--ease-out), display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    &[role="dialog"]::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  &[role="dialog"]:not(:popover-open)::backdrop { opacity: 0; }
+  @starting-style { &[role="dialog"]:popover-open::backdrop { opacity: 0; } }
+}
+
+/* @group tint: What sits on paper takes the tint, a slight fill and no edge: Cards, the podium's steps, fields, the copy field and secondary Buttons. Inside a tint the nesting inverts, and dialogs and menus keep their hairlines. Not a material: no shadow, no blur, no edge. */
+/* The tint: 2.5% of the navy into white in light (lighter than one wash); in dark a lift, halfway from paper to the surface. Card, Input and Button set it; elsewhere write it on what sits on paper (a podium step, a pill that opens a list). */
+@utility tint {
+  background-color: light-dark(color-mix(in oklab, var(--navy-21) 2.5%, var(--navy-100)), color-mix(in oklab, var(--color-surface) 50%, var(--color-paper)));
+  border-color: transparent;
+  /* States stay the component's own. revert-layer hands them back to its layer: a disabled control keeps its wash, an
+     invalid field its negative edge, and a field, the copy field or a secondary Button in a dialog or menu its hairline
+     on a clear fill (the dark tint would sit a step under the overlay's surface, a hole with nothing to edge it). */
+  &:disabled,
+  [popover] & {
+    background-color: revert-layer;
+  }
+  &[aria-invalid="true"],
+  [popover] & {
+    border-color: revert-layer;
+  }
+  /* Hover on what you press: one wash over whatever fill it has (the tint, paper inside a Card, clear in a dialog), so
+     it reads in light, where the tint is about one wash itself. A field hovers in Input's own style. */
+  @media (hover: hover) {
+    &:is(a, button, summary):hover {
+      background-image: linear-gradient(var(--color-wash), var(--color-wash));
+    }
+  }
+  /* Inside a tint the nesting inverts: what is set in (a neutral Badge or IconTile, a code well, a disabled link's
+     wash) and what sits on it (a field, the copy field, a secondary Button, a podium step) take paper, white in light
+     and the darker paper in dark. Never across into a dialog or menu, whose markup can sit inside a Card. */
+  & :is([class~="tint"], [class~="bg-wash"]:not(:has(> [data-tab]))):not(:disabled, [popover] *) {
+    background-color: var(--color-paper);
+  }
+  /* A Tabs track steps one level instead: wash over the tint in light (its paper thumb would vanish on a paper track),
+     paper in dark (the surface thumb needs the step). */
+  & [class~="bg-wash"]:has(> [data-tab]):not([popover] *) {
+    background-color: light-dark(var(--color-wash), var(--color-paper));
+  }
+  /* A tone Badge lays its own tint over paper, as it sits on paper: the light tints are translucent, so over the tint
+     they darken and the word drops under 4.5:1 (contrast.ts promises the word on its tint over paper). Dark tints are
+     opaque, so dark is unchanged. An IconTile keeps its tint over the fill: its glyph needs 3:1, and has it. */
+  & [class~="rounded-full"][class~="bg-accent-tint"]:not([popover] *) { background: linear-gradient(var(--color-accent-tint), var(--color-accent-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-positive-tint"]:not([popover] *) { background: linear-gradient(var(--color-positive-tint), var(--color-positive-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-negative-tint"]:not([popover] *) { background: linear-gradient(var(--color-negative-tint), var(--color-negative-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-amber-tint"]:not([popover] *) { background: linear-gradient(var(--color-amber-tint), var(--color-amber-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-orange-tint"]:not([popover] *) { background: linear-gradient(var(--color-orange-tint), var(--color-orange-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-violet-tint"]:not([popover] *) { background: linear-gradient(var(--color-violet-tint), var(--color-violet-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-pink-tint"]:not([popover] *) { background: linear-gradient(var(--color-pink-tint), var(--color-pink-tint)) var(--color-paper); }
+  & [class~="rounded-full"][class~="bg-teal-tint"]:not([popover] *) { background: linear-gradient(var(--color-teal-tint), var(--color-teal-tint)) var(--color-paper); }
+}
+
+/* @group lockup: A picture beside its words, a hard rule: an Avatar, an IconTile, a market's tile or a mark beside a title over one line is exactly as tall as the words, from the title's cap height to the last line's baseline (or the foot of the pills on it), so the two sides start and end on the same lines. */
+/* The words of a lockup: two lines, each one line long with an ellipsis (a third line or a wrapped one would outgrow the picture), trimmed to their ink with text-box (the first from its cap height, the last to its baseline; a line holding a Badge keeps its box, whose foot is the edge) and spread over --lockup, the picture's height, which the component sets beside the picture it sizes: a Row's 32px lead, a PageHead's title cap height, 12px and a 20px Badge. Truncation clips across only, so the ink trimmed off the box (an ascender, a descender) still paints. */
+@utility lockup {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  height: var(--lockup);
+  & > * {
+    min-width: 0;
+    overflow-x: clip;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & > :first-child {
+    text-box: trim-start cap alphabetic;
+  }
+  & > :last-child:not(:has([data-badge])) {
+    text-box: trim-end cap alphabetic;
+  }
+}
+
+/* @group press: Everything you press that is not a control (a Row, a table row, a whole-card link, a tile, a crumb) answers the same way: one subtle wash over the whole area you can press, rounded, on hover and while pressed, with the focus ring on the same shape. Never a colour change of its words, never a Details button beside it. Where pressing is not obvious, a muted → from Allo trails it. */
+/* The pressable area: the link's (or button's) own ::after, stretched over its nearest positioned ancestor and set in from it by --press-block and --press-inline (negative reaches past it, so the wash never hugs the words: a Row's reaches 8px past its words, into a Card's padding), rounded by --press-radius (8px, item; a whole-card link takes the card's). It is the hit area too, so what lights is what you can press. The wash is translucent and lies over the words without dimming them. */
+@utility press {
+  &::after {
+    content: "";
+    position: absolute;
+    /* --press-block-end: the foot alone, for a last row whose room under the words its Card took back. */
+    inset: var(--press-block) var(--press-inline) var(--press-block-end, var(--press-block));
+    border-radius: var(--press-radius, var(--radius-item));
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  /* --press-wash and --press-ring: transparent where the area answers in its own way (a podium step rings its robot). */
+  &:active::after {
+    background-color: var(--press-wash, var(--color-wash));
+  }
+  @media (hover: hover) {
+    &:hover::after {
+      background-color: var(--press-wash, var(--color-wash));
+    }
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::after {
+    outline: 2px solid var(--press-ring, var(--color-accent));
+    outline-offset: 0;
+  }
+}
+
+/* A standalone link of words (a name, a crumb, Show all): its own press, a wash 4px over and under and 8px beside the words, so it never reaches past what you can read. Inline links in running text stay `link`. */
+@utility press-text {
+  /* The insets ride on one line with position: the theme's token count reads a line that opens with -- as a token. */
+  position: relative; --press-block: calc(var(--spacing-1) * -1); --press-inline: calc(var(--spacing-2) * -1);
+}
+
+/* @group utilities: The remaining recipes. */
+/* The footer's paper band over the sky (Page only): the curtain dissolves into paper over 240px on an eased curve, so nothing below it sits on blue. */
+@utility fade-paper {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-paper) 0%, transparent) 0,
+    color-mix(in oklab, var(--color-paper) 2%, transparent) var(--spacing-6),
+    color-mix(in oklab, var(--color-paper) 7%, transparent) calc(var(--spacing-6) * 2),
+    color-mix(in oklab, var(--color-paper) 16%, transparent) calc(var(--spacing-6) * 3),
+    color-mix(in oklab, var(--color-paper) 32%, transparent) calc(var(--spacing-6) * 4),
+    color-mix(in oklab, var(--color-paper) 50%, transparent) calc(var(--spacing-6) * 5),
+    color-mix(in oklab, var(--color-paper) 68%, transparent) calc(var(--spacing-6) * 6),
+    color-mix(in oklab, var(--color-paper) 84%, transparent) calc(var(--spacing-6) * 7),
+    color-mix(in oklab, var(--color-paper) 93%, transparent) calc(var(--spacing-6) * 8),
+    color-mix(in oklab, var(--color-paper) 98%, transparent) calc(var(--spacing-6) * 9),
+    var(--color-paper) calc(var(--spacing-6) * 10)
+  );
+}
+/* An inline text link: an underline drawn from the font. Pair with hover:text-accent. */
+@utility link {
+  text-decoration-line: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.2em;
+}
+/* Rendered Markdown (legal pages, guides): headings, lists, links and code blocks, all from the roles. */
+@utility prose {
+  & > * + * { margin-top: var(--spacing-4); }
+  & h2 { @apply text-title text-ink; margin-top: var(--spacing-12); }
+  & h3 { @apply text-body font-semibold text-ink; margin-top: var(--spacing-8); }
+  & > :first-child { margin-top: 0; }
+  & :is(ul, ol) { padding-left: var(--spacing-5); }
+  & ul { list-style: disc; }
+  & ol { list-style: decimal; }
+  & li + li { margin-top: var(--spacing-2); }
+  & a { @apply link; }
+  & a:hover { color: var(--color-accent); }
+  & pre { @apply rounded-card bg-wash p-4 text-label font-mono; overflow-x: auto; }
+}
+/* tilt-6: a sticker's clockwise rest. Sets --tilt, which the sticker layer rotates by. */
+@utility tilt-* { --tilt: --value(--tilt-*); }
+/* -tilt-6: the anticlockwise rest. */
+@utility -tilt-* { --tilt: calc(--value(--tilt-*) * -1); }
+
+@layer base {
+  /* Both schemes: every colour is a light-dark() pair, sky pages included (the curtain has a night palette). */
+  :root { color-scheme: light dark; }
+  html {
+    color: var(--color-ink);
+    /* Chrome turns calt and liga off whenever letter-spacing is not 0, and most roles are tracked. Inherited by everything.
+       font-feature-settings is not additive: an element that sets it (for ss02, say) must list "calt" 1, "liga" 1 again.
+       Prefer font-variant-numeric (tabular-nums, slashed-zero), which combines with it. */
+    font-feature-settings: "calt" 1, "liga" 1;
+    font-synthesis-weight: none;
+    accent-color: var(--color-accent); /* Native checkboxes, radios and ranges in the one blue. */
+    scroll-padding-top: var(--height-header);
+    scrollbar-gutter: stable;
+  }
+  /* On body, not html, so it propagates to the canvas and Page's sky field (at -z-10) still paints above it. */
+  body { background-color: var(--color-paper); }
+
+  /* The scrollbars, minimal. Inner scrollers (a dialog's body, a table, a code well): a 6px rounded thumb of muted at
+     40%, 64% under the pointer, on no track. The page itself: where the browser can drive it from the scroll, no native
+     bar at all but a floating thumb, 4×48 and 2px in from the top right, that rides down the screen's edge as the page
+     scrolls and shows only on a page that scrolls. Firefox (no ::-webkit-scrollbar) takes the thin native bar in the
+     same muted. The colour is never set where Chrome can see it: scrollbar-color (inherited) would switch every
+     ::-webkit-scrollbar style off. */
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--color-muted) 40%, transparent) transparent; }
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { border-radius: 3px; background-color: color-mix(in oklab, var(--color-muted) 40%, transparent); }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--color-muted) 64%, transparent); }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background-color: transparent; }
+  @supports (animation-timeline: scroll()) {
+    :root { scrollbar-width: none; }
+    body::after {
+      content: "";
+      position: fixed;
+      z-index: 100;
+      top: 2px;
+      right: 2px;
+      width: 4px;
+      height: 48px;
+      border-radius: 2px;
+      background-color: color-mix(in oklab, var(--color-muted) 40%, transparent);
+      opacity: 0;
+      pointer-events: none;
+      animation: scroll-thumb linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+  /* While a dialog is open the page behind it holds still: it does not scroll and no pointer reaches it (no hover, no
+     click), so a click outside only closes the dialog. The gutter stays, so nothing shifts when the scrollbar goes. */
+  :root:has([role="dialog"]:popover-open) { overflow: hidden; scrollbar-gutter: stable; }
+  :root:has([role="dialog"]:popover-open) body { pointer-events: none; }
+  [role="dialog"]:popover-open { pointer-events: auto; }
+  strong, b { font-weight: var(--font-weight-semibold); }
+  /* The two weight hooks, the only way markup sets a weight besides font-semibold, on the element that carries the role:
+     data-heading for the interface weight (section labels, the titles of listed items), data-read for the reading weight
+     (descriptions, captions, footer and side-list links). Attributes, not classes: the weights stay off the vocabulary. */
+  [data-heading] { --tw-font-weight: var(--font-weight-medium); }
+  [data-read] { --tw-font-weight: var(--font-weight-normal); }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  /* The ring's colour at rest is its focus colour, so transition-colors (which includes outline-color) has nothing to
+     fade: a focused link or button shows its accent ring at once instead of easing in from its text colour. */
+  :where(a, button, summary, input, select, textarea, [tabindex]) { outline-color: var(--color-accent); }
+  ::selection { background-color: var(--color-accent); color: var(--color-paper); }
+
+  /* Dividers: half a pixel on 2x screens, so rules sit lighter than the 1px edges of what you press. Keyed on the
+     elements and classes that divide (never a four-sided border, which is an edge, even as a divide-y row); --hairline
+     does not inherit, so nothing inside a divider thins. Screens only: print keeps 1px. Write the plain class
+     (border-t, divide-y), not a variant of it. */
+  @media screen and (resolution >= 2dppx) {
+    :where(hr, th, td, [class~="border-t"], [class~="border-b"], [class~="border-y"], [class~="border-l"], [class~="border-r"], [class~="border-x"], [class~="divide-y"] > :not([class~="border"]), [class~="divide-x"] > :not([class~="border"])) { --hairline: 0.5px; }
+  }
+  hr { border-top-width: var(--hairline, 1px); }
+
+  /* Tabular data is a plain <table>: fine muted heads (a 37px row), interface cells at the reading weight (49px rows),
+     tabular figures, a divider under every row (the last one too, except inside a Card, which closes it with the end of
+     its tint) and a 16px cell gap. Heads pad 10px; cells pad 14px (a bit more breathing room), so a 13/20 row lands on
+     49px with its 1px rule and a two-line cell (an agent over its subline) on 68px, the height of a two-line Row. */
+  table { width: 100%; font-variant-numeric: tabular-nums; }
+  th { @apply text-fine text-muted; text-align: start; }
+  :is(th, td) { padding-block: calc(var(--spacing-2) + var(--spacing-1) / 2); border-bottom: var(--hairline, 1px) solid var(--color-line); }
+  td { padding-block: calc(var(--spacing-3) + var(--spacing-1) / 2); }
+  td { @apply text-label; --tw-font-weight: var(--font-weight-normal); }
+  :is(th, td) + :is(th, td) { padding-inline-start: var(--spacing-4); }
+  /* A table row with a pressable name presses as a whole: the name's wash (@utility press) stretches over the row. */
+  tr:has(.press) { position: relative; --press-block: calc(var(--spacing-1) / 2); }
+  /* A table's scroll wrapper clips its overflow, so it reaches 12px past the table on each side and under it: a row's
+     wash then reaches past the words, as a Row's does, instead of being cut at them, and a last row's wash (12px under
+     its words in a Card) fits inside, so the wrapper never scrolls up and down. */
+  :where([class~="overflow-x-auto"]):has(> table) { margin: 0 calc(var(--spacing-3) * -1) calc(var(--spacing-3) * -1); padding: 0 var(--spacing-3) var(--spacing-3); }
+}
+
+/* The page's floating scrollbar thumb (the base layer's body::after): from the top of the screen to its foot. */
+@keyframes scroll-thumb {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 1; translate: 0 calc(100dvh - 52px); }
+}

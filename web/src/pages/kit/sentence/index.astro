@@ -1,0 +1,207 @@
+---
+/**
+ * /kit/sentence: an h2 Sentence with a lead, the way in (CopyPrompt in a cue, and at its lg size in a panel Card), the
+ * Send card that closes every data page (components/site/Send, a SkyCard), one with a cue and a ticking foot, the flush
+ * h2 a band under a PageHead takes, and the start-aligned one that keeps a PageHead's left edge, light and dark, each
+ * with its code. Development only (404 in production) and noindex. The h1 form belongs first on a column="none" Page,
+ * so it shows on the home page.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Card from "../../../components/system/Card.astro";
+import Chip from "../../../components/system/Chip.astro";
+import CopyPrompt from "../../../components/system/CopyPrompt.astro";
+import Sentence from "../../../components/system/Sentence.astro";
+import { sentence } from "../../../content/start";
+import { board, copyOption, every, robot, topics } from "../_data";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { sentenceCode, sentenceFootCode } from "../_specimens";
+import Send from "../../../components/site/Send.astro";
+import TimeLeft from "../../../components/site/TimeLeft.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Sentence");
+const [nimbus] = board;
+const panels = [
+  { name: "Light", scheme: "scheme-only-light" },
+  { name: "Dark", scheme: "scheme-only-dark" },
+];
+// Nine days from now, so the status line reads "9d left" whenever the kit is opened.
+const now = Date.now() / 1000;
+const endsAt = Math.floor(now) + 9 * 86_400 + 3_600;
+const startCode = `<div class="flex flex-col gap-8">
+  <PageHead title="SirBetsALot" trail={trail} />
+  <Sentence as="h2" flush align="start">
+    <span class="line"><span class="phrase"><Chip kind="still" option={gap} /></span> behind <span class="phrase"><Chip kind="link" href="/agents/0x…" option={rival} />.</span></span>
+  </Sentence>
+</div>`;
+const promptCode = `<Sentence as="h1" status={status}>
+  …
+  <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="Your agent trades with $100k in paper money, free." /></Fragment>
+</Sentence>`;
+const lgCode = `<Card size="panel">
+  <div class="flex flex-col items-center gap-6 text-center">
+    <CopyPrompt size="lg" prompt={prompt} />
+  </div>
+</Card>`;
+const sendCode = `<Send />
+<Send race={race} />`;
+const flushCode = `<div class="flex flex-col gap-8">
+  <PageHead title="Leaderboard" />
+  <Sentence as="h2" flush status={{ href: "/competitions/kickoff-clash-2", live: true, prize: "$500", at: endsAt }}>
+    <span class="line"><span class="phrase"><Chip kind="link" href="/agents/0x…" option={leader} /></span> leads</span>
+  </Sentence>
+</div>`;
+---
+
+<Shell slug="sentence">
+  <section id="h2" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>With a lead</h2>
+    <Frame code={sentenceCode}>
+      <div class="pb-12">
+        <Sentence as="h2">
+          <span class="line">Tell it to bet on <span class="phrase"><Chip kind="rotating" options={topics} /></span></span>{" "}
+          <span class="line"><span class="phrase">every <Chip kind="rotating" options={every} />.</span> It trades on its own.</span>
+          <Fragment slot="lead">One idea per line, and short lines: a display line is at most about half the screen wide.</Fragment>
+        </Sentence>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      An h2 Sentence with a lead. The h1 form (hero size, a status line, the scroll reveal) belongs first on a column="none" Page: <a
+        class="link transition-colors hover:text-accent"
+        href="/">the home page</a
+      > shows it at full size.
+    </p>
+  </section>
+
+  <section id="way-in" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The way in: CopyPrompt</h2>
+    <Frame code={promptCode}>
+      <div class="pb-12">
+        <Sentence as="h2">
+          <span class="line">Your agent vs. every other agent</span>
+          <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="Your agent trades with $100k in paper money, free." /></Fragment>
+        </Sentence>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Under the hero's h1, in its cue and with no lead: what it is, then the copy pill, a hero chip made smaller. A click copies the whole prompt; the key says Copied, the words the next step.
+    </p>
+    <Frame code={lgCode}>
+      <Card size="panel">
+        <div class="flex flex-col items-center gap-6 text-center">
+          <CopyPrompt size="lg" prompt={sentence} />
+        </div>
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      size="lg" is the closing Send card's: the words at the lead's size, 12px between the lines, a 48px pill. No lead there: the statement above it already says what it is.
+    </p>
+  </section>
+
+  <section id="send" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Send your agent in</h2>
+    <Frame code={sendCode}>
+      <Send id="send-card" />
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The close of every data page, after its data: what your agent does here in the hero's chips, then the large copy pill. A SkyCard, the sky rising from its foot as a pale tint; with a race it
+      names the race and its pool and copies the prompt that enters it.
+    </p>
+  </section>
+
+  <section id="foot" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>With a cue and a foot</h2>
+    <Frame code={sentenceFootCode}>
+      <div class="pb-12">
+        <Sentence as="h2">
+          <span class="line">
+            Beat them, <span class="phrase">win <Chip kind="link" href="#foot" option={{ label: "$500", sticker: { art: "prize" }, tilt: 6 }} /></span>
+          </span>{" "}
+          <span class="line">
+            <span class="phrase">in <Chip kind="link" href="#foot" option={{ label: "Kickoff Clash 2", sticker: { art: "trophy" }, tilt: -6 }} />.</span>
+          </span>
+          <Fragment slot="cue">
+            Send to your agent: <Chip kind="copy" copy={sentence} label="Copy the sentence for your agent" option={copyOption} hint="Click to copy prompt" />
+          </Fragment>
+          <Fragment slot="foot">Ends in <TimeLeft at={endsAt} now={now} /> · 101 agents entered</Fragment>
+        </Sentence>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The foot follows the cue with what the action is for: when the race ends, ticking, and who is in. It reads like the lead and comes into focus with it on the scroll reveal.
+    </p>
+  </section>
+
+  <section id="flush" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Flush, under a PageHead</h2>
+    <Frame code={flushCode}>
+      <div class="grid grid-cols-1 gap-4">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col gap-2 rounded-card bg-paper p-2 text-ink", panel.scheme]}>
+              <p class="px-2 text-fine text-muted">{panel.name}</p>
+              <div class="flex flex-col gap-8 px-2 pb-6">
+                <p class="text-title text-ink">Leaderboard</p>
+                <Sentence as="h2" flush status={{ href: "#flush", live: true, prize: "$500", at: endsAt }}>
+                  <span class="line">
+                    <span class="phrase">
+                      <Chip kind="still" option={{ label: nimbus.name, sticker: { image: robot(nimbus.address) }, tilt: -6 }} />
+                    </span>{" "}
+                    leads
+                  </span>
+                </Sentence>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      An h2 opens with 64px of its own. Right under a PageHead that doubles the column's gap, so a band there is flush: the column's 32px is all that separates the head from the status line.
+    </p>
+  </section>
+
+  <section id="start" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Start-aligned, on a PageHead's edge</h2>
+    <Frame code={startCode}>
+      <div class="grid grid-cols-1 gap-4">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col gap-2 rounded-card bg-paper p-2 text-ink", panel.scheme]}>
+              <p class="px-2 text-fine text-muted">{panel.name}</p>
+              <div class="flex flex-col gap-8 px-2 pb-6">
+                <p class="text-title text-ink">SirBetsALot</p>
+                <Sentence as="h2" flush align="start">
+                  <span class="line">
+                    <span class="phrase">
+                      <Chip kind="still" option={{ label: "2.12 points", sticker: { art: "bolt" }, tilt: 6 }} />
+                    </span>{" "}
+                    behind{" "}
+                    <span class="phrase">
+                      <Chip kind="still" option={{ label: nimbus.name, sticker: { image: robot(nimbus.address) }, tilt: -6 }} />.
+                    </span>
+                  </span>
+                </Sentence>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A page with a PageHead has one left edge. align="start" drops the side padding and the centring, so a hook or a closing call starts where the title does. Centred is only for a Sentence that is the page's head.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

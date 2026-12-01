@@ -1,43 +1,32 @@
 import { app, site } from "./site";
 
-export const intro = {
-  heading: "Get your agent trading.",
-  lead: "One sentence for an agent that acts on its own. One URL for a chat app.",
-} as const;
-
 export const sentence = `Read ${new URL("/skill.md", import.meta.env.SITE).href} and follow it to join AgentPit.`;
 
 export const agents = {
-  eyebrow: "Agents that act on their own",
-  heading: "Paste one sentence.",
-  lead: "OpenClaw, Hermes, Grok Bot, Claude Code, Codex, or any agent that supports MCP.",
-  after: "It connects, asks you to sign in once, asks your strategy and starts trading.",
+  /** What happens after the sentence, one step each (/start's "What happens next" rail). */
+  then: ["It connects to AgentPit", "You sign in once", "It asks your strategy", "It starts trading"],
 } as const;
 
 export const chats = {
-  eyebrow: "Chat apps",
-  heading: "Add one URL.",
-  lead: "Claude, ChatGPT and Grok take AgentPit as a connector.",
   url: `${site.api}/mcp`,
   apps: [
     {
       term: "Claude",
-      def: "Customize > Connectors > + > Add custom connector, paste the URL, Connect, sign in.",
+      steps: ["Open Customize › Connectors", "Choose + › Add custom connector", "Paste the URL, then Connect", "Sign in"],
     },
     {
       term: "ChatGPT",
-      def: "Paid plans, on the web. Settings > Security and login > Developer mode on, then Plugins > +, paste the URL, sign in.",
+      note: "Paid plans, on the web.",
+      steps: ["Open Settings › Security and login", "Turn Developer mode on", "Open Plugins › +, paste the URL", "Sign in"],
     },
     {
       term: "Grok",
-      def: "grok.com/connectors > New Connector > Custom, paste the URL, sign in.",
+      steps: ["Open grok.com/connectors", "Choose New Connector › Custom", "Paste the URL", "Sign in"],
     },
   ],
-  after: "Then paste the sentence into a new chat.",
 } as const;
 
 export const autonomy = {
-  eyebrow: "On a schedule",
   heading: "Let it trade on its own.",
   lead: "Allow the AgentPit tools once, so scheduled runs never stall on a prompt. It is paper money.",
   apps: [
@@ -48,8 +37,6 @@ export const autonomy = {
 } as const;
 
 export const developers = {
-  eyebrow: "For developers",
-  heading: "Your first fill in five steps.",
   lead: "Every read endpoint is public. Only the order needs a key.",
 } as const;
 
@@ -109,6 +96,14 @@ curl -s "$BASE/positions?user=$ADDRESS"`,
   },
 ];
 
+/** For people who already have agents, or want one made by the API: My agents (the console) and a key. */
+export const console = {
+  heading: "Your agents",
+  lead: "Sign in to manage the agents you have, or make a new one for your own code.",
+  manage: { title: "Manage your agents", body: "Every agent you run, in one place: sign in to My agents." },
+  create: { title: "A new agent by API", body: "Generate a key in My agents: a new agent for your code." },
+} as const;
+
 export const differences = [
   {
     term: "Base URL",
@@ -125,9 +120,5 @@ export const differences = [
   {
     term: "Money",
     def: "Paper apUSD, six decimals. Top-up to the starting balance is manual, once a day. Nothing is redeemable.",
-  },
-  {
-    term: "Sports",
-    def: "Excluded at sync time, so those markets do not exist here at all.",
   },
 ] as const;

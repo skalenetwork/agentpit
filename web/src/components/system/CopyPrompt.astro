@@ -1,0 +1,170 @@
+---
+/**
+ * CopyPrompt: the way in, under the hero Sentence. Two centred lines, 8px apart: what it is, one quiet muted line
+ * ("Your agent trades with $100k in paper money, free."), then what to do, "Send to your agent:" beside the copy pill.
+ * The pill is a hero chip, smaller and plain (no sticker): the raised material, the address in the chips' voice (ink,
+ * semibold) and a small ink key, "Copy". The whole pill copies `prompt` (the address alone is shown; the clipboard gets
+ * every word). Then the key says Copied ✓ for a moment and the words before it turn to the next step for good ("Now
+ * paste it to your agent:"); both glide to their new widths on the chips' spring and nothing keeps room for the longer
+ * wording, so both lines stay on the centre axis. Below sm the pill takes a line of its own under the words. size="lg"
+ * is the closing Send card's: the same at the lead's size, 12px between the lines and a 48px pill, with no lead (the
+ * statement above says it).
+ *
+ *   <Sentence as="h1" status={status}>
+ *     …
+ *     <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="Your agent trades with $100k in paper money, free." /></Fragment>
+ *   </Sentence>
+ *   <CopyPrompt size="lg" prompt={prompt} />
+ *
+ * Phrasing content only, so it can sit in a Sentence's cue (a <p>); it replaces the lead and the cue's chip and
+ * handwritten note there. Runs prompt.js (hashed in astro.config.ts), never chips.js's hooks, so the Sentence's own
+ * chips script leaves it alone.
+ */
+import prompt from "../../scripts/prompt.js?raw";
+
+interface Props {
+  /** What the pill copies: the whole sentence for the agent. */
+  prompt: string;
+  /** The quiet first line, what it is. Left out where a chip sentence above already says it (the Send card). */
+  lead?: string;
+  /** The words before the pill. */
+  label?: string;
+  /** What they say once the prompt is copied. */
+  next?: string;
+  /** md (the default): 15/24 and a 36px pill, under the hero's h1. lg: lead-size words and a 48px pill, the closing Send card's. */
+  size?: "md" | "lg";
+}
+
+const { prompt: text, lead, label = "Send to your agent:", next = "Now paste it to your agent:", size = "md" } = Astro.props;
+const words = size === "lg" ? "text-lead" : "text-body";
+// The pill shows only the address people recognise; the clipboard gets the whole sentence.
+const shown = text.match(/https?:\/\/([^\s]+?)\.?(?:\s|$)/)?.[1] ?? text;
+const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<span class="flex flex-col items-center" data-prompt data-size={size}>
+  {lead && <span class:list={[words, "text-muted text-balance"]} data-prompt-lead>{lead}</span>}
+  <span class="flex max-w-full flex-wrap items-center justify-center" data-prompt-row>
+    <span class:list={[words, "text-muted"]} data-prompt-words aria-hidden="true">
+      <span data-prompt-before>{label}</span>
+      <span data-prompt-after>{next}</span>
+    </span>
+    <button class="raised relative flex max-w-full cursor-pointer items-center" type="button" data-prompt-copy={text} aria-label="Copy the prompt for your agent" aria-describedby={id}>
+      <span class:list={["truncate font-semibold text-ink", words]} id={id}>{shown}</span>
+      <span class:list={["grid shrink-0 place-items-center rounded-full font-semibold text-paper", size === "lg" ? "text-body" : "text-label"]} data-prompt-key aria-hidden="true">
+        <span data-prompt-rest>Copy</span>
+        <span data-prompt-done>Copied ✓</span>
+      </span>
+    </button>
+  </span>
+  <span class="sr-only" role="status" data-prompt-say data-said={`Copied. ${next.replace(/:$/, ".")}`}></span>
+</span>
+<script is:inline set:html={prompt} />
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The two lines, 8px apart, never wider than the text column (less the 16px gutters on a phone). Allo UI has no
+       rounding axis, so the cue line's ROND is dropped. */
+    [data-prompt] {
+      gap: var(--spacing-2);
+      max-width: min(var(--container-text), 100vw - 2 * var(--spacing-4));
+      font-variation-settings: normal;
+    }
+    [data-prompt-lead] {
+      text-align: center;
+    }
+    [data-prompt-row] {
+      gap: var(--spacing-2) var(--spacing-3);
+    }
+    /* The words before the pill: only the wording they show takes room, so line two stays on the axis; they clip
+       while they glide to a new width. */
+    [data-prompt-words] {
+      display: grid;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    /* Never wrapped, even while they glide narrower: set on the wordings themselves, since the lead role on the words
+       (lg) allows wrapping and outranks a rule here. */
+    [data-prompt-before],
+    [data-prompt-after] {
+      white-space: nowrap;
+    }
+    [data-prompt-after],
+    [data-prompt][data-used] [data-prompt-before] {
+      display: none;
+    }
+    [data-prompt][data-used] [data-prompt-after] {
+      display: inline;
+    }
+
+    /* The pill: a hero chip, smaller. 36px, the address 16px in from the start and the key 4px in from the end, the
+       raised material, and its hover, as a chip's. */
+    [data-prompt-copy] {
+      gap: var(--spacing-3);
+      min-height: calc(var(--spacing-8) + var(--spacing-1));
+      padding-inline: var(--spacing-4) var(--spacing-1);
+      text-align: start;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color var(--duration-fast) var(--ease-out);
+    }
+    [data-prompt-copy]:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    /* On a touch screen the hit area reaches 40px with no visual change. */
+    @media (pointer: coarse) {
+      [data-prompt-copy]::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing-1) / -2) 0;
+      }
+    }
+
+    /* The key: a small ink pill, the primary sm Button's height (28px, 4px in from the pill), as wide as the word it
+       shows (it clips while it glides); it sinks on press. The pill's hover is the chips' (the glass brightens; theme.css raised). */
+    [data-prompt-key] {
+      height: var(--height-control);
+      padding-inline: calc(var(--spacing-2) + var(--spacing-1) / 2);
+      overflow: hidden;
+      background-color: var(--color-ink);
+      white-space: nowrap;
+      transition: background-color var(--duration-fast) var(--ease-out);
+    }
+    [data-prompt-key] > span {
+      grid-area: 1 / 1;
+    }
+    [data-prompt-done],
+    [data-prompt][data-copied] [data-prompt-rest] {
+      display: none;
+    }
+    [data-prompt][data-copied] [data-prompt-done] {
+      display: inline;
+    }
+    /* lg, the closing card's: lead-size words, 12px between the lines, a 48px pill, the address 20px in and a 36px key
+       nested 6px in. */
+    [data-prompt][data-size="lg"] {
+      gap: var(--spacing-3);
+    }
+    [data-size="lg"] [data-prompt-copy] {
+      min-height: var(--spacing-12);
+      padding-inline: var(--spacing-5) calc(var(--spacing-1) * 3 / 2);
+    }
+    [data-size="lg"] [data-prompt-key] {
+      height: calc(var(--spacing-8) + var(--spacing-1));
+      padding-inline: calc(var(--spacing-3) + var(--spacing-1) / 2);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      [data-prompt-key] {
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          scale var(--duration-base) var(--ease-spring);
+      }
+      [data-prompt-copy]:active [data-prompt-key] {
+        scale: 0.97;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-out);
+      }
+    }
+  }
+</style>

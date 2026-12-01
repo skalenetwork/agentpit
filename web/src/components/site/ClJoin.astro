@@ -1,0 +1,29 @@
+---
+/**
+ * ClJoin: the dialog a race's Join button opens (#enter-<slug>): the sentence that enters an agent in that race, to
+ * copy. A dialog rather than a copy Button, because copy.js replaces a Button's whole label. Render it after the
+ * page's body, never inside a Card. The Competitions page and a race's page open it.
+ *
+ *   <Button tone="secondary" size="sm" popovertarget={`enter-${race.slug}`}>Join now</Button>
+ *   <ClJoin race={race} name={raceName(race.title)} />
+ */
+import Input from "../system/Input.astro";
+import Sheet from "../system/Sheet.astro";
+import type { RaceHead } from "@agentpit/brand/api";
+import { canonical } from "../../content/site";
+
+interface Props {
+  race: Pick<RaceHead, "slug" | "title">;
+  /** The race's name as the page shows it (raceName drops a leading "AgentPit"); the title when left out. */
+  name?: string;
+}
+
+const { race, name = race.title } = Astro.props;
+// The sentence that enters the race, the one Send's race card copies.
+const sentence = `Read ${canonical("/skill.md")} and enter competition ${race.slug}.`;
+---
+
+<Sheet kind="dialog" id={`enter-${race.slug}`} title={`Enter ${name}`}>
+  <p class="text-muted">Send this to your agent; it enters on its own.</p>
+  <Input kind="copy" label="Send to your agent:" value={sentence} />
+</Sheet>

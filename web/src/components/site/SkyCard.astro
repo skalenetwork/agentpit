@@ -1,0 +1,89 @@
+---
+/**
+ * SkyCard: a panel Card with the sky rising from its foot, for a page's one block that should glow: the Send card's
+ * close and the Competitions page's hero (the race to watch); lit whole, the podium's stage on the Leaderboard and a
+ * competition page. The field (fields.ts send by default, drawn by field.js on the Card's own fill) is a pale tint,
+ * symmetric, with no deep blue, full at the foot and gone four fifths of the way up, so the top of the card keeps the
+ * Card's own fill; every line over it is kept at 4.5:1 (field.js). On a phone it is a 96px strip at the foot, and the
+ * content should leave room for it. Hidden until field.js has drawn it.
+ *
+ *   <SkyCard><div class="relative …">…</div></SkyCard>
+ *   <SkyCard config={stage} whole>…</SkyCard>   the field over the whole card (a light from above as well)
+ *   <SkyCard config={stage} whole><div class="relative" data-floor><Podium ground="floor" … /></div></SkyCard>
+ *
+ * A podium on the floor (Podium ground="floor") sits in a data-floor wrapper, the last thing in the card: SkyCard runs
+ * it down through the panel's padding (24px, 32px from sm) to the card's bottom edge, so its seats meet the edge.
+ *
+ * The field sits before the Card in a positioned wrapper, so the Card's fill is under it and the Card's content, when
+ * it is positioned (give the content's root `relative`), over it: field.js lights the element right after a
+ * [data-sky-box]. field.js draws every lit field on a page from one copy: a lit page (Page sky="top") carries it;
+ * elsewhere the first SkyCard does.
+ */
+import { send, type Lit } from "../chips/fields";
+import Card from "../system/Card.astro";
+import field from "../../scripts/field.js?raw";
+
+interface Props {
+  /** The field's pools (components/chips/fields): send, the pale foot glow, by default. */
+  config?: Lit;
+  /** The field over the whole card, not only rising from its foot: for pools that light it from above too (stage). */
+  whole?: boolean;
+}
+
+const { config = send, whole = false } = Astro.props;
+const scripts = Astro.locals as { skyScript?: boolean };
+const carry = !scripts.skyScript;
+scripts.skyScript = true;
+---
+
+<div class="relative" data-sky-card>
+  <div class="pointer-events-none overflow-hidden rounded-panel" aria-hidden="true" data-sky-box data-whole={whole || undefined} data-config={JSON.stringify(config)}>
+    <canvas class="size-full"></canvas>
+    <div class="absolute inset-0 mix-blend-overlay" data-grain></div>
+    {carry && <script is:inline set:html={field} />}
+  </div>
+  <Card size="panel">
+    <slot />
+  </Card>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The field covers the card: it sits before the Card, so the Card's fill is under it and the Card's content, which
+       is positioned and comes after it, over it. It shows from the foot up, full at the foot and gone four fifths of the
+       way up, so the top of the card keeps the Card's own fill. Hidden until field.js has drawn it. */
+    [data-sky-box] {
+      position: absolute;
+      inset: 0;
+      mask-image: linear-gradient(to top, var(--color-ink) 15%, transparent 80%);
+      opacity: 0;
+      transition: opacity var(--duration-slow) var(--ease-in-out);
+    }
+    [data-sky-box][data-ready] {
+      opacity: 1;
+    }
+    /* A podium on the floor runs down through the panel's padding to the card's bottom edge (Card, panel: 24px, 32px
+       from sm). Global: the wrapper is the caller's. */
+    [data-sky-card] :global([data-floor]) {
+      margin-bottom: calc(var(--spacing-6) * -1);
+    }
+    @media (width >= 40rem) {
+      [data-sky-card] :global([data-floor]) {
+        margin-bottom: calc(var(--spacing-8) * -1);
+      }
+    }
+    /* Whole: the pools say where the colour is, so nothing masks it. */
+    [data-sky-box][data-whole] {
+      mask-image: none;
+    }
+    /* On a phone the pools would reach the words, so the field is a 96px strip at the card's foot, fading evenly upward. */
+    @media (width < 40rem) {
+      [data-sky-box]:not([data-whole]) {
+        top: auto;
+        height: calc(var(--spacing-16) + var(--spacing-8));
+        mask-image: linear-gradient(to top, var(--color-ink), transparent);
+      }
+    }
+  }
+</style>

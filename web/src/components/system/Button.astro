@@ -1,0 +1,166 @@
+---
+/**
+ * Button: every action and every control-shaped link (Join now, submits, dialog actions, nav pills, pager steps, icon
+ * buttons). With href it renders <a>, otherwise <button type="button">. Never restyle it from outside: add a variant
+ * here. Primary is the one main action of a view, plus one per item in a list of equal items (DESIGN.md). Switching
+ * views of one page is Tabs, not a row of ghost Buttons.
+ *
+ *   <Button tone="primary" size="sm" href="/start">Join now</Button>
+ *   <Button tone="ghost" size="sm" href="/agents" aria-current="page">Leaderboard</Button>
+ *   <Button tone="ghost" size="sm" icon label="Close" popovertarget="share" popovertargetaction="hide">✕</Button>
+ */
+import type { HTMLAttributes } from "astro/types";
+
+type Tone = "primary" | "secondary" | "ghost" | "nav";
+type Size = "sm" | "lg";
+
+interface Base {
+  /**
+   * primary: the one main action of a view, plus one per item in a list of equal items (Open competition on each
+   * competition card); the site's main action, Join now, is the header's primary on every page (Page), so a page adds
+   * no primary beside it; Sign in is a nav-tone link. secondary: a tinted action (theme.css, tint: a slight fill, no
+   * edge; one wash over it on hover; paper inside a Card; in a dialog or menu its hairline edge on a clear fill).
+   * ghost: quiet actions, muted until hovered or current (an icon-only ghost is ink, so a lone symbol never looks
+   * disabled). nav: the header's links only (Page), ink so they read over the curtain's blue sides, at the reading
+   * weight so the row stays light. A primary or secondary Button is semibold at lg and keeps the label's interface
+   * weight at sm.
+   */
+  tone: Tone;
+  /**
+   * sm: 28px, the default control (header, nav, inline, card actions); on touch screens its hit area grows to 44px.
+   * lg: 40px, the big touch target (forms, dialogs, menus). Both set 13/20 label type.
+   */
+  size: Size;
+  /** Quiet text (on wash for the filled tones), the not-allowed cursor, no hover or press. A link loses its href. */
+  disabled?: boolean;
+}
+/** A square button whose slot holds only a symbol (✕ ⌕ ⌄) or an icon; label is what screen readers hear. */
+type Icon = { icon: true; label: string } | { icon?: false; label?: never };
+type Link = Omit<HTMLAttributes<"a">, "class" | "class:list" | "style"> & { href: string };
+type Action = Omit<HTMLAttributes<"button">, "class" | "class:list" | "style" | "disabled"> & { href?: never };
+type Props = Base & Icon & (Link | Action);
+
+const { tone, size, icon = false, label, disabled = false, ...rest } = Astro.props;
+
+const shape = "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full whitespace-nowrap";
+const sizes = { sm: "h-control text-label", lg: "h-field text-label" } as const;
+const pads = { sm: "px-3", lg: "px-4" } as const;
+// An icon-only Button sets no role: its glyph size comes from data-icon in the style below (16px at sm, 20px at lg).
+const squares = { sm: "h-control aspect-square", lg: "h-field aspect-square" } as const;
+// primary's navy fill is set in the style below, so that its hover can mix toward paper. secondary sits on paper, so it
+// takes the tint (which lays one wash over itself on hover); its 1px edge is line in the style below and transparent
+// under the tint, which hands it back in a dialog or menu.
+const tones = {
+  primary: "text-paper",
+  secondary: "border tint text-ink",
+  ghost: "text-muted hover:bg-wash hover:text-ink current:bg-wash current:text-ink",
+  nav: "text-ink hover:bg-wash current:bg-wash",
+} as const;
+// Disabled: the quiet text level, on wash for the filled tones (the secondary drops its edge).
+const off = { primary: "bg-wash text-quiet", secondary: "bg-wash text-quiet", ghost: "text-quiet", nav: "text-quiet" } as const;
+const symbol = "text-ink hover:bg-wash";
+// Weight: a primary or secondary lg Button is semibold, so the big touch target carries the most weight (the secondary
+// kept it as its fill became a hairline edge and then the tint); at sm they keep the label's interface weight, since a row of 28px
+// semibold pills reads heavy. Ghost stays at the interface weight; the header's nav links go one lighter, to the
+// reading weight (the data-nav rule below).
+const heavy = tone === "primary" || tone === "secondary";
+const weight = heavy && size === "lg" ? "font-semibold" : undefined;
+
+const classes = [shape, icon ? squares[size] : [sizes[size], pads[size]], disabled ? off[tone] : icon && tone === "ghost" ? symbol : tones[tone], weight];
+const data = {
+  "data-fill": !disabled && tone === "primary" ? "" : undefined,
+  "data-edge": !disabled && tone === "secondary" ? "" : undefined,
+  "data-press": disabled ? undefined : "",
+  "data-nav": tone === "nav" ? "" : undefined,
+  "data-icon": icon ? size : undefined,
+  "data-hit": !disabled && size === "sm" ? "" : undefined,
+};
+const link = "href" in rest && typeof rest.href === "string";
+---
+
+{
+  link ? (
+    disabled ? (
+      <a {...rest} href={undefined} role="link" aria-disabled="true" aria-label={label} data-icon={data["data-icon"]} class:list={classes}>
+        <slot />
+      </a>
+    ) : (
+      <a {...rest} {...data} aria-label={label} class:list={classes}>
+        <slot />
+      </a>
+    )
+  ) : (
+    <button type="button" {...rest} {...data} disabled={disabled} aria-label={label} class:list={[classes, !disabled && "cursor-pointer"]}>
+      <slot />
+    </button>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    :is(a, button) {
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+    }
+    [data-fill] {
+      background-color: var(--color-ink);
+    }
+    /* The secondary's edge: line, shown only where the tint hands it back, in a dialog or menu (revert-layer). */
+    [data-edge] {
+      border-color: var(--color-line);
+    }
+    /* The header's links at the reading weight: the label role reads --tw-font-weight before its own default. Ink, so
+       they hold over the curtain; lighter, so a row of them never reads heavy. */
+    [data-nav] {
+      --tw-font-weight: var(--font-weight-normal);
+    }
+    /* Icon-only: a 16px glyph in the 28px square, 20px in the 40px one (an Allo symbol, or an svg at 1em). An explicit
+       size-* on an icon still wins. */
+    [data-icon="sm"] {
+      font-size: var(--spacing-4);
+      line-height: 1;
+    }
+    [data-icon="lg"] {
+      font-size: var(--spacing-5);
+      line-height: 1;
+    }
+    [data-icon] :global(svg) {
+      width: 1em;
+      height: 1em;
+    }
+    :is(a, button):is([disabled], [aria-disabled="true"]) {
+      cursor: not-allowed;
+    }
+    /* On a touch screen a 28px Button reaches the 44px target with an invisible 8px ring: no visual change. */
+    @media (pointer: coarse) {
+      [data-hit]::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing-2) * -1);
+      }
+    }
+    /* The one counted colour literal outside theme.css: the primary fill mixes toward paper on hover (contrast.ts
+       PRIMARY_HOVER, checked at 4.5:1 and over). Hover never dims and never turns the navy pill blue. */
+    @media (hover: hover) {
+      [data-fill]:hover {
+        background-color: color-mix(in oklab, var(--color-ink) 88%, var(--color-paper));
+      }
+    }
+    /* Press: in on --duration-fast, released on the spring. Motion-safe only. */
+    @media (prefers-reduced-motion: no-preference) {
+      [data-press] {
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out),
+          scale var(--duration-base) var(--ease-spring);
+      }
+      [data-press]:active {
+        scale: 0.97;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-out);
+      }
+    }
+  }
+</style>

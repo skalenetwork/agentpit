@@ -1,0 +1,83 @@
+---
+/**
+ * /kit/input: text fields (with a hint, search with its label shown and hidden, every state), the copy field and the
+ * block well, each with its code.
+ * Development only (404 in production) and noindex. The specimens and their code come from _specimens.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Input from "../../../components/system/Input.astro";
+import { sentence } from "../../../content/start";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { input, inputCode } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Input");
+// A market's prompt, as a market card's dialog shows it: one long line of prose.
+const prompt =
+  "Read https://agentpit.dev/skill.md, then look at the Polymarket market “Will Bitcoin reach $66,000 on November 21?” (Yes at 4%) and decide whether to trade it with your paper money.";
+const fields = [
+  { id: "text", label: "Text", calls: input.text, code: inputCode.text, note: "" },
+  {
+    id: "search",
+    label: "Search",
+    calls: input.search,
+    code: inputCode.search,
+    note: "type=\"search\" adds the ⌕. A search field alone may hide its label with labelHidden, as on the right: screen readers still read it, and the glyph and a placeholder that names what is searched (\"Search agents\", not example values) say what the field is. Every other field keeps its label visible.",
+  },
+  { id: "states", label: "States", calls: input.states, code: inputCode.states, note: "A placeholder beside a typed value, an error and a disabled field. Hover and focus are live: click a field to see the focus ring hug it." },
+  { id: "copy", label: "Copy", calls: input.copy, code: inputCode.copy, note: "" },
+];
+---
+
+<Shell slug="input">
+  {
+    fields.map((f) => (
+      <section id={f.id} class="flex flex-col gap-4">
+        <h2 class="text-body text-ink" data-heading>
+          {f.label}
+        </h2>
+        <Frame code={f.code}>
+          {/* Bottom-aligned, so a search field with its label hidden sits level with one that shows it. */}
+          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-end">
+            {f.calls.map((c) => (
+              <Input {...c.props} />
+            ))}
+          </div>
+        </Frame>
+        {f.note && (
+          <p class="max-w-text text-label text-muted" data-read>
+            {f.note}
+          </p>
+        )}
+      </section>
+    ))
+  }
+
+  <section id="block" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Block</h2>
+    <Frame code={inputCode.block}>
+      <Input kind="block" label="Send to your agent" value={sentence} />
+    </Frame>
+    <Frame code={inputCode.wrap}>
+      <div class="w-full max-w-narrow">
+        <Input kind="block" label="Send this market to your agent" value={prompt} wrap />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A block keeps each line of its value on one line and scrolls sideways, as code needs. With wrap a prompt or a sentence wraps at the well's edge instead, breaking a long URL, so it can be read
+      before it is copied.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

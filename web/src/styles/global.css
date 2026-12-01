@@ -1,6 +1,37 @@
 @import "tailwindcss";
 @import "@agentpit/brand/theme.css";
 
+/* Allo by Josh Puckett, SIL Open Font License: public/fonts/allo/OFL.txt. The variable font is cut into two files, Latin
+   plus Allo's own interface symbols (⌘ ⌥ ⏎ ⌫ ✓ ✕ ★ ❮ ❯ arrows), with optical size fixed:
+   Allo UI (rounding fixed at 35, optical size 14, weight 400-700, 73 KB) for interface and body text, on every page;
+   Allo Display (optical size 32, weight 300-700, rounding still variable 0-100 with 85 as its default, 209 KB) for the big
+   chip sentences, fetched only where they appear. Its rounding can be set or animated with font-variation-settings "ROND". */
+@font-face {
+  font-family: "Allo UI";
+  src: url("/fonts/allo/AlloUI.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Allo Display";
+  src: url("/fonts/allo/AlloDisplay.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: block;
+}
+
+/* Allo set for interface text (navigation, buttons, labels): a weight between regular and medium that holds up at
+   13-15px, and tracking just under neutral. */
+.font-ui {
+  font-family: "Allo UI", var(--font-sans), system-ui, sans-serif;
+  /* Allo's typed arrows (-> becomes →) and punctuation that sits right beside capitals and figures (9:30, A-Z).
+     Chrome turns these off whenever letter-spacing is not zero, so they are switched on explicitly. */
+  font-feature-settings: "calt" 1, "liga" 1;
+  font-weight: 520;
+  letter-spacing: -0.005em;
+}
+
 @theme inline {
   --font-sans: var(--font-geist);
   --font-mono: var(--font-geist-mono);
