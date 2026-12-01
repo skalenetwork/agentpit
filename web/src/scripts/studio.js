@@ -6,7 +6,10 @@
   // followed agent is typed by name and sent as its address; an unticked box is sent as 0. Each studio once.
   for (const root of document.querySelectorAll("[data-studio]:not([data-studio-ready])")) {
     root.setAttribute("data-studio-ready", "");
-    const src = root.getAttribute("data-studio");
+    // The share route, as a path on this site: anything else (another origin, a script URL) draws nothing.
+    const route = new URL(root.getAttribute("data-studio") || "", location.href);
+    if (route.origin !== location.origin) continue;
+    const src = route.pathname;
     const form = root.querySelector("[data-studio-form]");
     const stage = root.querySelector("[data-studio-stage]");
     const img = root.querySelector("[data-studio-preview]");

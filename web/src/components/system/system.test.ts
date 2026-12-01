@@ -197,9 +197,9 @@ function parse(source: string): Parsed {
   let markup = blank(source, 0, end);
   const styles: Parsed["styles"] = [];
   const scripts: Parsed["scripts"] = [];
-  for (const m of markup.matchAll(/<style\b([^>]*)>([\s\S]*?)<\/style>/g)) styles.push({ attrs: m[1] ?? "", body: m[2] ?? "", at: (m.index ?? 0) + m[0].indexOf(">") + 1 });
-  for (const m of markup.matchAll(/<script\b([^>]*?)(?:\/>|>([\s\S]*?)<\/script>)/g)) scripts.push({ attrs: m[1] ?? "", body: m[2] ?? "", at: m.index ?? 0 });
-  for (const m of [...markup.matchAll(/<(style|script)\b[^>]*>([\s\S]*?)<\/\1>/g)]) {
+  for (const m of markup.matchAll(/<style\b([^>]*)>([\s\S]*?)<\/style\s*>/g)) styles.push({ attrs: m[1] ?? "", body: m[2] ?? "", at: (m.index ?? 0) + m[0].indexOf(">") + 1 });
+  for (const m of markup.matchAll(/<script\b([^>]*?)(?:\/>|>([\s\S]*?)<\/script\s*>)/g)) scripts.push({ attrs: m[1] ?? "", body: m[2] ?? "", at: m.index ?? 0 });
+  for (const m of [...markup.matchAll(/<(style|script)\b[^>]*>([\s\S]*?)<\/\1\s*>/g)]) {
     const start = (m.index ?? 0) + m[0].indexOf(">") + 1;
     markup = blank(markup, start, start + (m[2] ?? "").length);
   }
@@ -978,7 +978,7 @@ describe("migration audit (report only, never fails)", () => {
       ["dark: variants", /(?<![\w-])dark:/g],
       ["duration/ease/delay classes", /(?<![\w-])(?:duration|delay|ease)-[\w]+/g],
       ["hex colours", /(?<![\w&-])#[0-9a-fA-F]{6}(?![\w-])|(?<![\w&-])#[0-9a-fA-F]{3}(?![\w-])/g],
-      ["legacy token classes", new RegExp(`(?<![\\w-])(?:${legacy.map((k) => k.replace(/[-]/g, "\\-")).join("|")})(?![\\w-])`, "g")],
+      ["legacy token classes", new RegExp(`(?<![\\w-])(?:${legacy.map((k) => k.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")).join("|")})(?![\\w-])`, "g")],
     ];
     const totals = categories.map(([label, re]) => {
       const perFile = files
