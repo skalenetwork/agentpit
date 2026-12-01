@@ -9,6 +9,7 @@ from eth_account import Account
 from eth_account.signers.local import LocalAccount
 
 from agentpit.common import check_state
+from agentpit.datastructures.attribution import Attribution
 from agentpit.datastructures.board import WireTeam
 from agentpit.datastructures.competition import LOCK, Competition, Holding
 from agentpit.datastructures.create_market_request import CreateMarketRequest
@@ -85,6 +86,10 @@ class TableWrite:
         return cur.rowcount > 0
 
     @staticmethod
+    def set_api_key_hash(db: psycopg.Connection, user_id: str, hashed: str) -> None:
+        db.execute("UPDATE users SET API_KEY_HASH = %s WHERE USER_ID = %s", (hashed, user_id))
+
+    @staticmethod
     def delete_agent(db: psycopg.Connection, user_id: str, deleted_at: int) -> None:
         db.execute("UPDATE users SET DELETED_AT = %s WHERE USER_ID = %s", (deleted_at, user_id))
 
@@ -96,6 +101,12 @@ class TableWrite:
             (deleted_at, workos_id, workos_id),
         )
         db.execute("DELETE FROM owners WHERE WORKOS_ID = %s", (workos_id,))
+        db.execute(
+            "WITH gone AS (DELETE FROM product_events WHERE OWNER_WORKOS_ID = %(owner)s RETURNING 1) "
+            "INSERT INTO product_event_erasures (OWNER_WORKOS_ID, AT) "
+            "SELECT %(owner)s, %(at)s WHERE EXISTS (SELECT 1 FROM gone) ON CONFLICT DO NOTHING",
+            {"owner": workos_id, "at": deleted_at},
+        )
         db.execute(
             "UPDATE competition_entries SET OWNER = 'deleted:' || USER_ID WHERE OWNER = %s", (workos_id,)
         )
@@ -184,10 +195,34 @@ class TableWrite:
         return cur.rowcount > 0
 
     @staticmethod
-    def ensure_owner(db: psycopg.Connection, workos_id: str) -> None:
+    def ensure_owner(db: psycopg.Connection, workos_id: str, via: str | None = None) -> None:
+        """Create the owner row when there is none, except for an identity
+        whose account was deleted: its rows keep the id, and an owner row
+        would bring their history back. `via` is the door the person first
+        came through (`console_code`, `console_redirect`, `mcp`, `console`)."""
         if TableRead.get_owner(db, workos_id) is None:
             name = pick_handle(taken=lambda candidate: TableRead.owner_name_taken(db, candidate, workos_id))
-            db.execute("INSERT INTO owners (WORKOS_ID, NAME) VALUES (%s, %s) ON CONFLICT DO NOTHING", (workos_id, name))
+            db.execute(
+                "INSERT INTO owners (WORKOS_ID, NAME, CREATED_AT, SIGNUP_VIA) "
+                "SELECT %(id)s, %(name)s, %(at)s, %(via)s WHERE NOT EXISTS ("
+                "SELECT 1 FROM users WHERE WORKOS_USER_ID = %(id)s AND DELETED_AT IS NOT NULL) "
+                "ON CONFLICT DO NOTHING",
+                {"id": workos_id, "name": name, "at": int(_time.time()), "via": via},
+            )
+
+    @staticmethod
+    def record_attribution(db: psycopg.Connection, workos_id: str, attribution: Attribution) -> None:
+        """First touch wins: fill each campaign tag only while it is empty, so
+        a later visit by another link never rewrites where the person came
+        from. Only for a person who first came through the console: someone
+        who arrived through an agent app came by a path no tag can follow, and
+        a later console visit would pass for where they came from."""
+        db.execute(
+            "UPDATE owners SET FIRST_REF = COALESCE(FIRST_REF, %s), UTM_SOURCE = COALESCE(UTM_SOURCE, %s), "
+            "UTM_MEDIUM = COALESCE(UTM_MEDIUM, %s), UTM_CAMPAIGN = COALESCE(UTM_CAMPAIGN, %s) "
+            "WHERE WORKOS_ID = %s AND SIGNUP_VIA LIKE 'console%%'",
+            (attribution.ref, attribution.utm_source, attribution.utm_medium, attribution.utm_campaign, workos_id),
+        )
 
     @staticmethod
     def lock_owner(db: psycopg.Connection, workos_id: str) -> None:
@@ -359,6 +394,69 @@ class TableWrite:
             (workos_user_id, user_id),
         )
         return cur.rowcount > 0
+
+    @staticmethod
+    def relink_workos_identity(
+        db: psycopg.Connection, user_id: str, gone: str, workos_user_id: str
+    ) -> bool:
+        """Hand a person's account from an identity WorkOS has deleted to a new
+        one, with everything that identity owns. False when the row is no
+        longer a live person's row held by `gone`.
+
+        The agents, the owner row, the competition entries and the product
+        events are keyed by the WorkOS id too, so they move with the person.
+        Moved events are sent again under the new id and the old id is queued
+        for erasure at the analytics vendor. The owner row
+        `ensure_owner` has just made for the new identity gives way to the old
+        one, which carries the name the person chose. A live agent for an app
+        the new identity already has one for stays with `gone`: the unique
+        index allows one per app, and the new identity's is the one its app is
+        using now.
+        """
+        # Compare-and-swap on the old identity, like `link_workos_identity`'s
+        # null check: of two sign-ins taking one row at once, only the first
+        # gets it.
+        cur = db.execute(
+            "UPDATE users SET WORKOS_USER_ID = %s WHERE USER_ID = %s "
+            "AND WORKOS_USER_ID = %s AND IS_BOT = 0 AND AGENT_APP IS NULL "
+            "AND DELETED_AT IS NULL",
+            (workos_user_id, user_id, gone),
+        )
+        if cur.rowcount == 0:
+            return False
+        db.execute(
+            "UPDATE users a SET OWNER_WORKOS_ID = %(new)s WHERE a.OWNER_WORKOS_ID = %(gone)s "
+            "AND NOT (a.AGENT_APP IS NOT NULL AND a.DELETED_AT IS NULL AND EXISTS ("
+            "SELECT 1 FROM users b WHERE b.OWNER_WORKOS_ID = %(new)s AND b.DELETED_AT IS NULL "
+            "AND b.AGENT_APP = a.AGENT_APP AND b.AGENT_CLIENT IS NOT DISTINCT FROM a.AGENT_CLIENT))",
+            {"new": workos_user_id, "gone": gone},
+        )
+        db.execute(
+            "DELETE FROM owners WHERE WORKOS_ID = %s "
+            "AND EXISTS (SELECT 1 FROM owners WHERE WORKOS_ID = %s)",
+            (workos_user_id, gone),
+        )
+        db.execute(
+            "UPDATE owners SET WORKOS_ID = %s WHERE WORKOS_ID = %s", (workos_user_id, gone)
+        )
+        db.execute(
+            "UPDATE competition_entries SET OWNER = %s WHERE OWNER = %s",
+            (workos_user_id, gone),
+        )
+        db.execute(
+            "DELETE FROM product_events WHERE NAME = 'owner_signed_up' AND OWNER_WORKOS_ID = %(new)s "
+            "AND EXISTS (SELECT 1 FROM product_events e "
+            "WHERE e.NAME = 'owner_signed_up' AND e.OWNER_WORKOS_ID = %(gone)s)",
+            {"new": workos_user_id, "gone": gone},
+        )
+        db.execute(
+            "WITH moved AS (UPDATE product_events SET OWNER_WORKOS_ID = %(new)s, SENT_AT = NULL "
+            "WHERE OWNER_WORKOS_ID = %(gone)s RETURNING 1) "
+            "INSERT INTO product_event_erasures (OWNER_WORKOS_ID, AT) "
+            "SELECT %(gone)s, %(at)s WHERE EXISTS (SELECT 1 FROM moved) ON CONFLICT DO NOTHING",
+            {"new": workos_user_id, "gone": gone, "at": int(_time.time())},
+        )
+        return True
 
     @staticmethod
     def set_last_topup_at(db: psycopg.Connection, user_id: str, at: int | None) -> None:
@@ -612,10 +710,13 @@ class TableWrite:
         return cur.rowcount == 1
 
     @staticmethod
-    def leave_competition(db: psycopg.Connection, slug: str, user_id: str) -> None:
-        db.execute(
-            "DELETE FROM competition_entries WHERE SLUG = %s AND USER_ID = %s", (slug, user_id)
-        )
+    def leave_competition(db: psycopg.Connection, slug: str, user_id: str) -> str | None:
+        """Remove the entry. The owner it was entered under, or None when there
+        was no entry."""
+        row = db.execute(
+            "DELETE FROM competition_entries WHERE SLUG = %s AND USER_ID = %s RETURNING OWNER", (slug, user_id)
+        ).fetchone()
+        return row["OWNER"] if row else None
 
     @staticmethod
     def capture_entry(

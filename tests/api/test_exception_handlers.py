@@ -121,7 +121,7 @@ def test_a_refusal_on_our_side_is_logged_and_not_a_business_rule_error(
     caplog.set_level(logging.INFO, logger="agentpit.api.exception_handlers")
     r = _get(exc)
     assert r.status_code == status
-    assert r.json() == {"detail": detail}
+    assert r.json() == {"detail": detail, "code": "unavailable" if status == 503 else "conflict", "message": detail, "retry_after": None}
     ours = [rec for rec in caplog.records if rec.name == "agentpit.api.exception_handlers"]
     assert [rec.levelname for rec in ours] == [level]
     assert not issubclass(type(exc), BusinessRuleError)
@@ -138,5 +138,10 @@ def test_a_cancelled_query_is_a_logged_503(caplog):
     with caplog.at_level(logging.WARNING, logger="agentpit.api.exception_handlers"):
         r = TestClient(app).get("/slow")
     assert r.status_code == 503
-    assert r.json() == {"detail": "the database took too long to answer"}
+    assert r.json() == {
+        "detail": "the database took too long to answer",
+        "code": "db_timeout",
+        "message": "the database took too long to answer",
+        "retry_after": None,
+    }
     assert any("GET /slow" in m for m in caplog.messages)

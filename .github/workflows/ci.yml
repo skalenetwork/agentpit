@@ -100,6 +100,15 @@ jobs:
             diff <(grep -E '^[A-Za-z0-9]' "$lock.txt") <(grep -E '^[A-Za-z0-9]' "$RUNNER_TEMP/$lock.txt")
           done
 
+      # Baselines that pass today (ruff.toml, pyrightconfig.json): real lint
+      # errors everywhere, basic types with the noisy rules as warnings, strict
+      # on the modules written against it. Tighten them there.
+      - name: Lint
+        run: ruff check .
+
+      - name: Type check
+        run: pyright
+
       - uses: foundry-rs/foundry-toolchain@v1
 
       # Without a chain and deployments/local.json every onchain test skips, so

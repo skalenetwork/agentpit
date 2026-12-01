@@ -4,6 +4,12 @@
 -c requirements.txt
 pytest
 pytest-asyncio
+# tests/test_contract.py validates the golden fixtures against openapi.json.
+jsonschema
+# Lint and type checks CI runs; configs in ruff.toml and pyrightconfig.json.
+ruff
+# The nodejs extra ships node as a wheel, so CI needs no separate Node setup.
+pyright[nodejs]
 # Compiles both locks. Pinned so CI recompiles them with the same uv the
 # committed locks came from.
 uv==0.13.1

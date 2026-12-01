@@ -72,7 +72,7 @@ const ranked = race ? placed(race) : [];
 const me = race && agent ? race.standings.find((s) => s.address.toLowerCase() === agent.toLowerCase()) : undefined;
 const badge = race && phaseBadge(race);
 const entrants = race ? (race.entrants ? counted(race.entrants, "entrant") : open ? "Be the first" : "No entrants") : "";
-const link = race ? `${canonical(`/competitions/${race.slug}`)}${me ? `?agent=${me.address}` : ""}` : "";
+const link = race ? `${canonical(`/competitions/${race.slug}`)}?${me ? `agent=${me.address}&` : ""}ref=${race.slug}` : "";
 // The link preview (og:image, lib/share): the final card, or this hour's.
 const image = race ? `/competitions/${race.slug}/og/${race.final ? "final" : new Date(now * 1000).toISOString().slice(0, 13)}.png` : "";
 

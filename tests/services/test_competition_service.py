@@ -36,6 +36,7 @@ from agentpit.services.balance_service import BalanceService
 from agentpit.services.competition_service import (
     END_DEADLINE,
     RACE_TTL,
+    RACES,
     CompetitionService,
     Enrollment,
     HoldingsError,
@@ -1119,3 +1120,18 @@ def test_the_sync_changes_nothing_without_its_folder(tmp_path):
     CompetitionService.sync(conn, tmp_path / "competitions", STARTS)
 
     assert [c.slug for c, _ in TableRead.competitions(conn)] == [SLUG]
+
+
+def test_an_entry_shows_at_once_while_reads_are_served_stale():
+    """In production reads never rebuild, so the entering request rebuilds:
+    the console's next read must show the entry, not the build before it."""
+    conn = fresh_test_conn()
+    _competition(conn)
+    user_id, address, _ = _agent(conn)
+    service = _service()
+    RACES.serve_stale()
+    assert address.lower() not in service.races(LOCKS - 100)[SLUG].entries
+    service.enroll(user_id, SLUG, LOCKS - 50, switch=False)
+    assert address.lower() in service.races(LOCKS - 50)[SLUG].entries
+    service.leave(user_id, SLUG, LOCKS - 40)
+    assert address.lower() not in service.races(LOCKS - 40)[SLUG].entries

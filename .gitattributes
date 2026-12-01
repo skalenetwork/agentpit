@@ -1,0 +1,4 @@
+# Generated: openapi.json by `python -m agentpit.api.contract`, fixtures by
+# scripts/capture_contract_fixtures.py. Collapsed in diffs.
+packages/contract/openapi.json linguist-generated=true
+packages/contract/fixtures/** linguist-generated=true

@@ -2,7 +2,6 @@
 entry, the race every surface reads, and the hourly points and the start and
 end values the competition loop takes."""
 import logging
-import threading
 import time
 from bisect import bisect_right
 from collections import Counter
@@ -57,7 +56,9 @@ from agentpit.domain.exceptions import BusinessRuleError, NotFoundError
 from agentpit.domain.runner import runner_for
 from agentpit.liquidity import feed
 from agentpit.liquidity.replica import BookSnapshot
+from agentpit.services import product_events
 from agentpit.services.account_service import AccountService, sellable_against_bids
+from agentpit.services.snapshot import Built, Snapshot
 from agentpit.services.leaderboard_service import (
     DENSE_WINDOW,
     Holdings,
@@ -106,8 +107,12 @@ _bells: dict[str, dict[str, Exit]] = {}
 _overdue: set[tuple[str, str]] = set()
 _series: dict[str, _Series] = {}
 _archived: dict[str, RaceBuild] = {}
-_races: tuple[int, dict[str, RaceBuild]] | None = None
-_races_lock = threading.Lock()
+#: Every race from one build, with the time it turns wrong at: RACE_TTL after
+#: the build, or sooner when a competition reaches its lock, start, final day
+#: or end.
+RACES: "Snapshot[tuple[int, dict[str, RaceBuild]]]" = Snapshot(
+    "races", max_age=RACE_TTL, deadline=lambda built: built[0]
+)
 
 
 class Enrollment(BaseModel):
@@ -133,10 +138,8 @@ class Enrollment(BaseModel):
 
 
 def invalidate() -> None:
-    """Drop the shared build, so the next read sees an entry or a leave."""
-    global _races
-    with _races_lock:
-        _races = None
+    """Mark the shared build due, so the next read (or refresh) rebuilds it."""
+    RACES.expire()
 
 
 def _raw(whole: float) -> int:
@@ -497,12 +500,25 @@ class CompetitionService:
     def races(self, now: int) -> dict[str, RaceBuild]:
         """Every race, latest start first, from one build every caller shares
         until RACE_TTL has passed or a competition reaches its lock, start,
-        final day or end."""
-        global _races
-        with _races_lock:
-            if _races is None or now >= _races[0]:
-                _races = self._build(now)
-            return _races[1]
+        final day or end (see `snapshot` for when a read can still build it)."""
+        return self.races_snapshot(now).value[1]
+
+    def races_snapshot(self, now: int) -> "Built[tuple[int, dict[str, RaceBuild]]]":
+        return RACES.get(lambda: self._build(now), now=now)
+
+    def refresh_races(self) -> None:
+        """Rebuild the races if they are due; the refresher loop's job."""
+        RACES.refresh(lambda: self._build(int(time.time())))
+
+    def _rebuild_after_write(self, now: int) -> None:
+        """Rebuild now, in the writing request, so the next read shows the
+        entry or the leave. A failed rebuild leaves the build due instead:
+        the write itself succeeded and must not answer an error."""
+        try:
+            RACES.rebuild(lambda: self._build(now), now=now)
+        except Exception:
+            log.exception("Rebuilding the races after an entry change failed; the refresher retries")
+            invalidate()
 
     def _build(self, now: int) -> tuple[int, dict[str, RaceBuild]]:
         """Every race read in one transaction, and when the build expires. A
@@ -698,12 +714,30 @@ class CompetitionService:
         with self._db.write() as conn:
             TableWrite.ensure_owner(conn, seat.owner)
             TableWrite.lock_owner(conn, seat.owner)
+            replaced = TableRead.entered_addresses(conn, slug, seat.owner) if seat.taken else []
             entered = TableRead.seat(conn, slug, user_id) == seat and TableWrite.enter_competition(
                 conn, slug, seat.owner, user_id, now, seat.taken
             )
+            if entered:
+                for address in replaced:
+                    product_events.track(
+                        conn, "competition_left", owner=seat.owner, agent=address, at=now, competition=slug, switched=True
+                    )
+                product_events.track(
+                    conn,
+                    "competition_entered",
+                    owner=seat.owner,
+                    agent=seat.eth_address,
+                    at=now,
+                    competition=slug,
+                    phase=phase,
+                    switched=seat.taken,
+                    hours_before_start=round((competition.starts_at - now) / HOUR, 1),
+                    prizes=bool(competition.prizes),
+                )
         if not entered:
             return self.enroll(user_id, slug, now, switch)
-        invalidate()
+        self._rebuild_after_write(now)
         return Enrollment.of(competition, now)
 
     def leave(self, user_id: str, slug: str, now: int) -> None:
@@ -714,8 +748,13 @@ class CompetitionService:
                 f"Entries in {competition.title} are final from the lock, 24 hours before the start."
             )
         with self._db.write() as conn:
-            TableWrite.leave_competition(conn, slug, user_id)
-        invalidate()
+            seat = TableRead.seat(conn, slug, user_id)
+            owner = TableWrite.leave_competition(conn, slug, user_id)
+            if owner is not None and seat is not None:
+                product_events.track(
+                    conn, "competition_left", owner=owner, agent=seat.eth_address, at=now, competition=slug
+                )
+        self._rebuild_after_write(now)
 
     @staticmethod
     def sync(conn: psycopg.Connection, folder: Path, now: int) -> None:

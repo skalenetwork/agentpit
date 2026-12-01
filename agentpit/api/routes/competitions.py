@@ -2,33 +2,42 @@
 import time
 
 import httpx
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 
 from agentpit.api.deps import CompetitionServiceDep, SettingsDep
 from agentpit.api.og_card import race_card
+from agentpit.api.snapshot_response import render, respond, snapshot_response
 from agentpit.datastructures.competition import HOUR, RECAP, Line, Race, RaceEntries, Races
 from agentpit.domain.exceptions import NotFoundError
+from agentpit.services.competition_service import RaceBuild
+from agentpit.services.snapshot import Built, Rendered
 
 router = APIRouter(tags=["competitions"])
 
 
-@router.get("/competitions", response_model=Races)
-def list_competitions(service: CompetitionServiceDep) -> Races:
+class RacesPage(Races):
+    #: Unix second the races were built; also the `X-As-Of` header.
+    asOf: int
+
+
+@router.get("/competitions", response_model=RacesPage)
+def list_competitions(request: Request, service: CompetitionServiceDep) -> Response:
     """Every competition, latest start first, with its first standings. A
     prize is whole USD paid in SKL plus whole SKL; place `i + 1` is
     `prizes[i]`, and no prizes is practice."""
-    return Races(competitions=[build.summary for build in service.races(int(time.time())).values()])
+    built = service.races_snapshot(int(time.time()))
+    return respond(request, render_competitions(built), built.as_of, max_age=15)
 
 
-@router.get("/competitions/{slug}", response_model=Race)
-def get_competition(slug: str, service: CompetitionServiceDep, agent: str | None = None) -> Race:
-    """One race, 404 when there is none. With `agent`, the address of an
-    entrant in any letter case, `line` is that agent's sentence and the chart
-    carries its line; any other agent is ignored. Money is a base-unit
-    integer string; owners never appear."""
-    build = service.races(int(time.time())).get(slug)
-    if build is None:
-        raise NotFoundError(f"There is no competition called {slug}.")
+def render_competitions(built: "Built[tuple[int, dict[str, RaceBuild]]]") -> Rendered:
+    return render(
+        built,
+        "competitions",
+        lambda races: RacesPage(competitions=[build.summary for build in races[1].values()], asOf=int(built.as_of)),
+    )
+
+
+def _with_agent(build: RaceBuild, agent: str | None) -> Race:
     entry = build.entries.get((agent or "").lower())
     if entry is None:
         return build.race
@@ -37,6 +46,24 @@ def get_competition(slug: str, service: CompetitionServiceDep, agent: str | None
     if all(line.address != address for line in lines):
         lines = [*lines, Line(address=address, ranks=[*build.ranks.get(address, [None] * len(race.series.at)), entry.standing.rank])]
     return race.model_copy(update={"line": entry.line, "series": race.series.model_copy(update={"lines": lines})})
+
+
+@router.get("/competitions/{slug}", response_model=Race)
+def get_competition(request: Request, slug: str, service: CompetitionServiceDep, agent: str | None = None) -> Response:
+    """One race, 404 when there is none. With `agent`, the address of an
+    entrant in any letter case, `line` is that agent's sentence and the chart
+    carries its line; any other agent is ignored. Money is a base-unit
+    integer string; owners never appear. `X-As-Of` is when the race was built."""
+    built = service.races_snapshot(int(time.time()))
+    build = built.value[1].get(slug)
+    if build is None:
+        raise NotFoundError(f"There is no competition called {slug}.")
+    # Keyed by the entrant, not the raw query: the key space stays the
+    # entrants, whatever addresses callers send.
+    entrant = (agent or "").lower() if (agent or "").lower() in build.entries else None
+    return snapshot_response(
+        request, built, ("competition", slug, entrant), lambda _: _with_agent(build, entrant), max_age=15
+    )
 
 
 @router.get("/competitions/{slug}/card.png")

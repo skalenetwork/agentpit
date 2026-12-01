@@ -2,6 +2,7 @@ import asyncio
 import itertools
 import logging
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager, nullcontext
 from urllib.parse import urlsplit
 
@@ -22,25 +23,10 @@ from agentpit.api.deps import (
 )
 from agentpit.api.exception_handlers import register_exception_handlers
 from agentpit.api.mcp_server import McpEndpoint
-from agentpit.api.routes import (
-    admin,
-    agents,
-    auth,
-    competitions,
-    data_api,
-    events,
-    leaderboard,
-    live,
-    market_data,
-    markets,
-    orders,
-    personalities,
-    positions,
-    system,
-    tags,
-    usdc,
-    users,
-)
+from agentpit.api.contract import APP_INFO, include_routers
+from agentpit.api.http_cache import HttpCacheMiddleware
+from agentpit.api.routes import leaderboard as leaderboard_routes
+from agentpit.api.routes import live
 from agentpit.auth.authkit_tokens import (
     AuthKitVerifier,
     authkit_jwks_url,
@@ -76,9 +62,13 @@ from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.auth_service import AuthService
 from agentpit.services.competition_service import FOLDER, CompetitionService
 from agentpit.services.event_service import EventService
-from agentpit.services.leaderboard_service import LeaderboardService, drain
+from agentpit.services.board_service import SNAPSHOT as MARKETS_BOARD
+from agentpit.services.board_service import BoardService
+from agentpit.services.competition_service import RACES
+from agentpit.services.leaderboard_service import BOARD, LeaderboardService, drain
 from agentpit.services.market_service import ChainTask, sweep
 from agentpit.services.order_service import OrderService
+from agentpit.services import product_events
 
 log = logging.getLogger(__name__)
 
@@ -189,6 +179,33 @@ def _run_order_cleanup(db: DbSession, settings: Settings) -> None:
         TableWrite.purge_mirrored_trades(conn, now - 30 * 86_400, limit=10_000)
 
 
+def _start_product_events(db_session: DbSession, settings: Settings) -> asyncio.Task | None:
+    """Derive and forward product events once PostHog is fully configured."""
+    required = (
+        settings.posthog_project_token,
+        settings.posthog_personal_api_key,
+        settings.posthog_project_id,
+        settings.analytics_id_secret,
+    )
+    if not any(required):
+        return None
+    if not all(required):
+        log.error(
+            "Product events are not forwarded: set POSTHOG_PROJECT_TOKEN, POSTHOG_PERSONAL_API_KEY, "
+            "POSTHOG_PROJECT_ID and ANALYTICS_ID_SECRET together"
+        )
+        return None
+    forwarder = product_events.Forwarder(
+        db_session,
+        project_token=settings.posthog_project_token,
+        personal_api_key=settings.posthog_personal_api_key,
+        project_id=settings.posthog_project_id,
+        id_secret=settings.analytics_id_secret,
+    )
+    log.info("Forwarding product events to PostHog")
+    return asyncio.create_task(supervise("product events", forwarder.run))
+
+
 async def _order_cleanup_loop(db: DbSession, settings: Settings) -> None:
     while True:
         try:
@@ -248,6 +265,50 @@ async def _leaderboard_loop(service: LeaderboardService, settings: Settings) -> 
         except Exception:
             log.exception("Leaderboard tick failed")
         await asyncio.sleep(_LEADERBOARD_TICK_SECONDS)
+
+
+#: How often the snapshot loop looks for a due snapshot. Each refresh is a
+#: no-op until its snapshot is due, so this bounds how late past its expiry
+#: (or a race's phase turn) a rebuild starts.
+_SNAPSHOT_POLL_SECONDS = 1.0
+
+
+async def _snapshot_loop(jobs: "list[tuple[str, Callable[[], None]]]") -> None:
+    """Keep every public snapshot fresh, one rebuild at a time: the first
+    pass is the pre-warm, later ones rebuild whatever came due. One failing
+    leaves the others running and its previous build served."""
+    while True:
+        for name, refresh in jobs:
+            try:
+                await asyncio.to_thread(refresh)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Refreshing the %s snapshot failed", name)
+        await asyncio.sleep(_SNAPSHOT_POLL_SECONDS)
+
+
+def _start_snapshot_refresh(
+    db_session: DbSession, onchain_admin: OnchainAdmin, settings: Settings
+) -> asyncio.Task | None:
+    """Pre-warm the public snapshots and keep them fresh, and switch their
+    reads to serve-stale: from here no GET rebuilds one inline."""
+    if not settings.snapshot_refresh_enabled:
+        log.warning("Snapshot refresh is OFF: an expired board, race or /stats rebuilds inside a request")
+        return None
+    accounts = AccountService(db_session, onchain_admin, min_claim_micro=settings.min_claim_micro)
+    board = LeaderboardService(db_session, onchain_admin, accounts, settings)
+    races = CompetitionService(db_session, accounts, settings)
+    markets = BoardService(db_session, board, settings)
+    jobs: list[tuple[str, Callable[[], None]]] = [
+        ("leaderboard", board.refresh_board),
+        ("stats", lambda: leaderboard_routes.refresh_stats(db_session)),
+        ("races", races.refresh_races),
+        ("markets board", markets.refresh),
+    ]
+    for snapshot in (BOARD, RACES, leaderboard_routes.STATS, MARKETS_BOARD):
+        snapshot.serve_stale()
+    return asyncio.create_task(supervise("snapshots", lambda: _snapshot_loop(jobs)))
 
 
 async def _competition_loop(service: CompetitionService) -> None:
@@ -478,8 +539,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 db_session, account_service, settings
             )
             leaderboard_tasks = [
+                # Supervised like every other loop: a bare task that died
+                # would stop valuations and the board silently.
                 asyncio.create_task(
-                    _leaderboard_loop(leaderboard_service, settings)
+                    supervise(
+                        "leaderboard",
+                        lambda: _leaderboard_loop(leaderboard_service, settings),
+                    )
                 ),
                 asyncio.create_task(
                     supervise("competitions", lambda: _competition_loop(competition_service))
@@ -532,9 +598,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.order_cleanup_interval_seconds,
         )
         order_cleanup_task: asyncio.Task | None = asyncio.create_task(
-            _order_cleanup_loop(db_session, settings)
+            supervise("order cleanup", lambda: _order_cleanup_loop(db_session, settings))
         )
         live_task = asyncio.create_task(supervise("live", live.run))
+        snapshot_task = _start_snapshot_refresh(db_session, onchain_admin, settings)
+        analytics_task = _start_product_events(db_session, settings)
 
         # Started after house provisioning on purpose: provisioning is a run of
         # sponsored sends, and a first refresh that finds the admin low must
@@ -546,9 +614,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
         finally:
             for task in (
+                snapshot_task,
                 *leaderboard_tasks,
                 order_cleanup_task,
                 live_task,
+                analytics_task,
                 admin_gas_task,
                 *sync_tasks,
                 *mirror_tasks,
@@ -561,13 +631,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except asyncio.CancelledError:
                     pass
             feed.HOUSE = None
+            for snapshot in (BOARD, RACES, leaderboard_routes.STATS):
+                snapshot.serve_stale(False)
             admin_key.close()
             # The pool is intentionally NOT closed here: a psycopg pool is
             # terminal once closed, and tests reuse the singleton app across
             # many TestClient lifespans. The pool is released by the test
             # harness (conftest session registry) or on process exit.
 
-    app = FastAPI(title="AgentPit", lifespan=lifespan)
+    app = FastAPI(**APP_INFO, lifespan=lifespan)
     app.dependency_overrides[get_db_session] = lambda: db_session
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_jwt_coder] = lambda: coder
@@ -577,32 +649,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.dependency_overrides[get_current_user] = current_user_fn
     app.dependency_overrides[get_agent_accounts] = lambda: accounts
 
+    # Inside CORS, so a 304 still carries the CORS headers.
+    app.add_middleware(HttpCacheMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Readable by the landing and the console: the snapshot a response
+        # came from (X-As-Of) and its validator for conditional requests.
+        expose_headers=["ETag", "X-As-Of", "Retry-After"],
     )
 
     register_exception_handlers(app)
 
-    app.include_router(admin.router)
-    app.include_router(system.router)
-    app.include_router(auth.router)
-    app.include_router(users.router)
-    app.include_router(markets.router)
-    app.include_router(events.router)
-    app.include_router(tags.router)
-    app.include_router(leaderboard.router)
-    app.include_router(competitions.router)
-    app.include_router(live.router)
-    app.include_router(orders.router)
-    app.include_router(market_data.router)
-    app.include_router(positions.router)
-    app.include_router(usdc.router)
-    app.include_router(personalities.router)
-    app.include_router(agents.router)
-    app.include_router(data_api.router)
+    include_routers(app)
     if mcp_endpoint:
         app.router.routes.extend(mcp_endpoint.routes)
 

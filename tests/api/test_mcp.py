@@ -77,7 +77,7 @@ def test_get_is_not_allowed():
         resp = client.get("/mcp")
 
     assert resp.status_code == 405
-    assert resp.json() == {"detail": "Method Not Allowed"}
+    assert resp.json()["detail"] == "Method Not Allowed"
 
 
 def test_modern_tools_list_carries_nine_annotated_tools():

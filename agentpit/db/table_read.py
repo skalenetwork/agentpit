@@ -10,6 +10,7 @@ from eth_account import Account
 from eth_account.signers.local import LocalAccount
 from pydantic import BaseModel
 
+from agentpit.auth.api_keys import key_hash
 from agentpit.utils.parse import parse_32b_hex_private_key
 from agentpit.datastructures.agent_desk import Sort
 from agentpit.datastructures.board import WireTeam
@@ -517,6 +518,20 @@ class TableRead:
         return TableRead._row_to_user(row) if row else None
 
     @staticmethod
+    def get_user_by_credential(db: psycopg.Connection, key: str) -> "User | None":
+        """The account a caller's key signs in as. A regenerated key matches
+        by its hash; the original key only while none has been regenerated.
+
+        Not `get_user_by_api_key`: that one resolves the internal ledger id,
+        which outlives the key it started as."""
+        row = db.execute(
+            f"SELECT {TableRead._USER_COLS} FROM users "
+            "WHERE API_KEY_HASH = %(hash)s OR (API_KEY_HASH IS NULL AND API_KEY = %(key)s) LIMIT 1",
+            {"hash": key_hash(key), "key": key},
+        ).fetchone()
+        return TableRead._row_to_user(row) if row else None
+
+    @staticmethod
     def get_agent(
         db: psycopg.Connection, owner_workos_id: str, app: str, client: str | None
     ) -> "User | None":
@@ -643,6 +658,39 @@ class TableRead:
             ORDER BY o.WORKOS_ID, a.CREATED_AT, a.USER_ID
             """
         ).fetchall()
+
+    @staticmethod
+    def workos_people(db: psycopg.Connection) -> list[dict]:
+        """Every live person's row that holds a WorkOS identity, with its owner
+        name and the number of live agents that identity owns. Read by the
+        local-only `agentpit.ops.stuck_accounts` and nothing else: it carries
+        emails."""
+        return db.execute(
+            """
+            SELECT u.USER_ID, u.EMAIL, u.WORKOS_USER_ID, u.CREATED_AT,
+                   o.NAME AS OWNER_NAME,
+                   (SELECT COUNT(*) FROM users a
+                    WHERE a.OWNER_WORKOS_ID = u.WORKOS_USER_ID
+                      AND a.DELETED_AT IS NULL) AS LIVE_AGENTS
+            FROM users u
+            LEFT JOIN owners o ON o.WORKOS_ID = u.WORKOS_USER_ID
+            WHERE u.WORKOS_USER_ID IS NOT NULL AND u.IS_BOT = 0
+              AND u.AGENT_APP IS NULL AND u.DELETED_AT IS NULL
+            ORDER BY u.CREATED_AT, u.USER_ID
+            """
+        ).fetchall()
+
+    @staticmethod
+    def unheld_owners(db: psycopg.Connection) -> list[str]:
+        """The WorkOS ids of owner rows that no account holds. Sign-in makes
+        the owner row before it decides, so each one is an identity that
+        signed in and was refused."""
+        rows = db.execute(
+            "SELECT o.WORKOS_ID AS ID FROM owners o WHERE NOT EXISTS ("
+            "SELECT 1 FROM users u WHERE u.WORKOS_USER_ID = o.WORKOS_ID "
+            "OR u.OWNER_WORKOS_ID = o.WORKOS_ID) ORDER BY o.WORKOS_ID"
+        ).fetchall()
+        return [r["ID"] for r in rows]
 
     @staticmethod
     def count_owner_agents(db: psycopg.Connection, owner_workos_id: str, since: int) -> int:
@@ -903,13 +951,22 @@ class TableRead:
         the positions they valued have moved since and any backfill would be a
         guess.
         """
+        # One probe of idx_account_snapshots_user_t per account rather than
+        # DISTINCT ON over the whole table: the dense window keeps a row per
+        # account per pass, and sorting all of them took 100 ms at 440 k rows
+        # (scripts/seed_perf_db.py) and grew with every pass.
         rows = db.execute(
             """
-            SELECT DISTINCT ON (USER_ID)
-                   USER_ID, CAPITAL_RAW, DEPOSITED_RAW, INVESTED_RAW,
-                   UNREALIZED_RAW
-            FROM account_snapshots
-            ORDER BY USER_ID, T DESC, SNAPSHOT_ID DESC
+            SELECT u.USER_ID, s.CAPITAL_RAW, s.DEPOSITED_RAW, s.INVESTED_RAW,
+                   s.UNREALIZED_RAW
+            FROM users u
+            CROSS JOIN LATERAL (
+                SELECT CAPITAL_RAW, DEPOSITED_RAW, INVESTED_RAW, UNREALIZED_RAW
+                FROM account_snapshots
+                WHERE USER_ID = u.USER_ID
+                ORDER BY T DESC, SNAPSHOT_ID DESC
+                LIMIT 1
+            ) s
             """
         ).fetchall()
         return {
@@ -986,18 +1043,32 @@ class TableRead:
     ) -> "dict[str, list[DailyClose]]":
         """user_id -> each UTC day's last valuation from `since` on, oldest
         first; a day without one is absent."""
+        # Per account and day, one probe of idx_account_snapshots_user_t for
+        # the day's last row, from `since` to the account's latest day. The
+        # DISTINCT ON this replaces sorted every row in the window -- 440 k at
+        # one valuation a minute for 150 accounts -- and spilled to disk:
+        # 628 ms of the board's 824 ms rebuild (scripts/seed_perf_db.py).
         closes: dict[str, list[DailyClose]] = {}
         for r in db.execute(
             """
-            SELECT DISTINCT ON (USER_ID, T / 86400)
-                   USER_ID AS user_id,
-                   DATE 'epoch' + (T / 86400)::int AS day,
-                   CAPITAL_RAW AS capital,
-                   DEPOSITED_RAW AS deposited
-            FROM account_snapshots
-            WHERE USER_ID = ANY(%(users)s)
-              AND T >= (%(since)s::date - DATE 'epoch')::bigint * 86400
-            ORDER BY USER_ID, T / 86400, T DESC, SNAPSHOT_ID DESC
+            SELECT u.uid AS user_id,
+                   DATE 'epoch' + d::int AS day,
+                   c.CAPITAL_RAW AS capital,
+                   c.DEPOSITED_RAW AS deposited
+            FROM (SELECT DISTINCT unnest(%(users)s::text[]) AS uid) u
+            CROSS JOIN LATERAL (
+                SELECT T FROM account_snapshots WHERE USER_ID = u.uid ORDER BY T DESC LIMIT 1
+            ) latest
+            CROSS JOIN LATERAL generate_series(
+                (%(since)s::date - DATE 'epoch')::bigint, latest.T / 86400
+            ) AS d
+            CROSS JOIN LATERAL (
+                SELECT CAPITAL_RAW, DEPOSITED_RAW FROM account_snapshots
+                WHERE USER_ID = u.uid AND T >= d * 86400 AND T < (d + 1) * 86400
+                ORDER BY T DESC, SNAPSHOT_ID DESC
+                LIMIT 1
+            ) c
+            ORDER BY u.uid, d
             """,
             {"users": user_ids, "since": since},
         ):
@@ -1097,6 +1168,18 @@ class TableRead:
             {"slug": slug, "user_id": user_id},
         ).fetchone()
         return Seat.model_validate(row) if row else None
+
+    @staticmethod
+    def entered_addresses(db: psycopg.Connection, slug: str, owner: str) -> list[str]:
+        """The wallets of the owner's agents entered in this competition."""
+        return [
+            row["ETH_ADDRESS"]
+            for row in db.execute(
+                "SELECT u.ETH_ADDRESS FROM competition_entries e JOIN users u ON u.USER_ID = e.USER_ID "
+                "WHERE e.SLUG = %s AND e.OWNER = %s",
+                (slug, owner),
+            )
+        ]
 
     @staticmethod
     def entered_by_owner(db: psycopg.Connection, owner: str, since: int) -> "dict[str, list[str]]":

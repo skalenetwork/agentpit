@@ -1,7 +1,7 @@
 import inspect
 from fastapi import HTTPException
 
-from pydantic import ConfigDict, validate_call
+from pydantic import ConfigDict
 
 _STRICT = ConfigDict(strict=True)
 

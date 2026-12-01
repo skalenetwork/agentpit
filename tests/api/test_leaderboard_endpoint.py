@@ -280,7 +280,7 @@ def test_rank_has_the_floor_and_moves_against_yesterdays_close():
 
 def test_stats_on_an_empty_platform_is_an_empty_list():
     with TestClient(app) as client:
-        assert client.get("/stats").json() == {"days": []}
+        assert client.get("/stats").json()["days"] == []
 
 
 def _cte_scan_loops(node: dict) -> list[int]:
@@ -364,11 +364,11 @@ def test_an_owner_page_answers_any_case_sums_its_agents_and_lists_ranked_before_
     assert [(a["name"], a["rank"]) for a in page["agents"]] == [("alpha", 1), ("charlie", 3), ("bravo", None)]
 
 
-def test_an_owner_page_is_an_empty_404_unless_shown_with_two_board_agents():
+def test_an_owner_page_is_a_404_unless_shown_with_two_board_agents():
     _owners_board()
     with TestClient(app) as client:
         missing = [client.get(f"/owners/{name}") for name in ("Nobody", "SoloOps", "HiddenOps", "user_owner")]
-    assert [(r.status_code, r.content) for r in missing] == [(404, b"")] * 4
+    assert [(r.status_code, r.json()["code"]) for r in missing] == [(404, "not_found")] * 4
 
 
 def test_no_owner_identity_leaks_into_public_bodies():

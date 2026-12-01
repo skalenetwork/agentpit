@@ -51,7 +51,8 @@ def test_list_markets_paginates():
     page = client.get("/markets?limit=2&offset=0").json()
     assert len(page) == 2
 
-    bad = client.get("/markets?limit=2000")
-    assert bad.status_code == 400
+    # Past the ceiling is clamped to it (it was a 400), not refused.
+    clamped = client.get("/markets?limit=2000")
+    assert clamped.status_code == 200 and len(clamped.json()) <= 1000
     bad2 = client.get("/markets?offset=-1")
     assert bad2.status_code == 400

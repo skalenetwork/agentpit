@@ -235,7 +235,7 @@ def test_the_bet_totals_add_up_to_earned():
     assert body["betTotals"]["won"] == {"n": 1, "pnl": "3000000"}
 
 
-def test_an_agent_not_on_the_board_is_an_empty_404():
+def test_an_agent_not_on_the_board_is_a_404():
     conn = fresh_test_conn()
     _user_id, idle, _key = TableWrite.create_user(conn, email="idle@example.com", password_hash="x", handle="Idle")
     conn.close()
@@ -243,7 +243,7 @@ def test_an_agent_not_on_the_board_is_an_empty_404():
         for address in (idle.address, "0x" + "ab" * 20, "nonsense"):
             resp = client.get(f"/agents/{address}")
             assert resp.status_code == 404
-            assert resp.content == b""
+            assert resp.json()["code"] == "not_found"
 
 
 def _field(conn) -> dict[str, str]:

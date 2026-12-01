@@ -33,6 +33,7 @@ import { canonical, cta, footer, identity, legal, nav, ogCards, site } from "../
 import { graph, organization, website, type Node } from "../../lib/seo";
 import field from "../../scripts/field.js?raw";
 import reveal from "../../scripts/reveal.js?raw";
+import tags from "../../scripts/tags.js?raw";
 import { curtain, top } from "../chips/fields";
 import Button from "./Button.astro";
 import Sheet from "./Sheet.astro";
@@ -282,6 +283,8 @@ if (lit) scripts.skyScript = true;
     </footer>
 
     {column === "none" && <script is:inline set:html={reveal} />}
+    {/* The campaign tags a visitor arrived with (ref, utm_*) ride on to the site's own links (tags.js, hashed). */}
+    <script is:inline set:html={tags} />
     {/* Cloudflare Web Analytics, in production only (the CSP allows its one origin). */}
     {import.meta.env.PROD && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: "6e384d3f41cc423d9efbbc46d3578b6e" })} />}
   </body>

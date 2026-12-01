@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body
 from pydantic import Field
 
+from agentpit.api import paging
 from agentpit.api.deps import CurrentUserDep, OrderServiceDep, TradeServiceDep
 from agentpit.datastructures.cancel_orders_response import CancelOrdersResponse
 from agentpit.datastructures.cancel_requests import (
@@ -92,11 +93,11 @@ def list_trades(
 ) -> TradesEnvelope:
     return service.list_trades(
         user,
-        limit=limit,
+        limit=paging.limit(limit, low=0),
         market=market,
         asset_id=asset_id,
         trade_id=id,
-        before=before,
-        after=after,
+        before=paging.timestamp(before),
+        after=paging.timestamp(after),
     )
 

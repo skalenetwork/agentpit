@@ -169,6 +169,11 @@ class Settings(BaseSettings):
         default=300, validation_alias="AGENTPIT_LEADERBOARD_INTERVAL_SECONDS"
     )
     board_ttl_seconds: float = Field(default=5.0, validation_alias="AGENTPIT_BOARD_TTL_SECONDS")
+    # Rebuild the board, races, /stats and the markets board in a background
+    # loop and serve the last good build to every request (see
+    # services/snapshot.py). Off, a request that finds one expired rebuilds it
+    # inline, which is what the test suite runs.
+    snapshot_refresh_enabled: bool = Field(default=True, validation_alias="AGENTPIT_SNAPSHOT_REFRESH")
     cors_origins: list[str] = Field(
         default=["http://localhost:5173"], validation_alias="AGENTPIT_CORS_ORIGINS"
     )
@@ -363,3 +368,9 @@ class Settings(BaseSettings):
     mirror_target_refresh_seconds: float = Field(
         default=15.0, validation_alias="AGENTPIT_MIRROR_TARGET_REFRESH_SECONDS"
     )
+    # Product analytics: PostHog receives events only when all four are set,
+    # so nothing is sent that could not be erased later.
+    posthog_project_token: str = Field(default="", validation_alias="POSTHOG_PROJECT_TOKEN")
+    posthog_personal_api_key: str = Field(default="", validation_alias="POSTHOG_PERSONAL_API_KEY")
+    posthog_project_id: str = Field(default="", validation_alias="POSTHOG_PROJECT_ID")
+    analytics_id_secret: str = Field(default="", validation_alias="ANALYTICS_ID_SECRET")

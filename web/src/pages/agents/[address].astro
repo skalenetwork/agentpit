@@ -579,7 +579,7 @@ const moved = p?.standing.placeChange ?? null;
             src={`${path}/share`}
             name={p.name}
             text={shareText(p)}
-            link={canonical(path)}
+            link={`${canonical(path)}?ref=${p.address}`}
             views={studioViews}
             view={defaultView}
             headline
