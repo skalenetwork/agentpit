@@ -152,7 +152,7 @@ if (lit) scripts.skyScript = true;
 
     {
       curtained && (
-        <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true" data-sky data-config={JSON.stringify(curtain)}>
+        <div class="pointer-events-none fixed inset-x-0 top-0 -z-10 overflow-hidden" aria-hidden="true" data-sky data-config={JSON.stringify(curtain)}>
           <canvas class="size-full" />
           <div class="absolute inset-0 mix-blend-overlay" data-grain />
           <script is:inline set:html={field} />
@@ -306,6 +306,11 @@ if (lit) scripts.skyScript = true;
     }
     [data-sky][data-ready] {
       opacity: 1;
+    }
+    /* The curtain hangs behind the whole screen as tall as it ever gets (the large viewport, browser bars hidden): iOS
+       Safari draws the page under its floating bar, below the small viewport where a fixed inset-0 layer stops. */
+    [data-sky=""] {
+      height: 100lvh;
     }
     :global([data-grain]) {
       background-size: 100px 100px;
