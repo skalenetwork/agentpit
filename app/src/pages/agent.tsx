@@ -4,10 +4,10 @@ import { chance, clock, count, dollars, pct, pool, shortAddress, shortDay, signe
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, BanknoteArrowUp, ChartLine, KeyRound, LogOut, type LucideIcon, Pencil, Share, Trash2, TrendingDown, TrendingUp, Trophy } from "lucide-react";
 import { type FormEvent, Fragment, type ReactNode, useState } from "react";
-import { type Agent, type Order, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
+import { type Agent, GRANT, type Order, refreshing, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
 import { BetSheet, Outcome } from "../bet";
 import { EarnedLine } from "../chart";
-import { Pending } from "../fallback";
+import { marked, Pending, REFRESHING } from "../fallback";
 import { HUE, LastTrade, Sep, TONE } from "../labels";
 import { useNow } from "../now";
 import { ApiError } from "../session";
@@ -22,7 +22,6 @@ const SITE = "https://agentpit.dev";
 const MCP = "https://api.agentpit.dev/mcp";
 const FIRST_TRADE = "Read https://agentpit.dev/skill.md, then check my AgentPit portfolio and make your first trade.";
 const KEY_NOTE = "Use the agent's API key: as Authorization: Bearer on this MCP server, or as X-API-Key on the REST API. Lost it? Get a new one with New key above.";
-const GRANT = 100_000;
 const ICON = "max-md:w-7.5 max-md:px-0";
 const UNDERLINE = "underline decoration-faint underline-offset-[3px] transition-colors duration-150 hover:text-ink hover:decoration-current";
 const CARD = `relative min-w-0 p-5 sm:p-6 ${SOFT}`;
@@ -49,10 +48,10 @@ const Label = ({ icon: Icon, title, note }: { icon: LucideIcon; title: string; n
   </div>
 );
 
-const Header = ({ agent, profile, now }: { agent: Agent; profile: Profile | undefined; now: number }) => {
+const Header = ({ agent, profile, now, old }: { agent: Agent; profile: Profile | undefined; now: number; old: boolean }) => {
   const change = profile ? today(profile.money) : 0;
   return (
-    <header className="mt-5 flex flex-col gap-4 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-8">
+    <header {...marked(old)} className={`${REFRESHING} mt-5 flex flex-col gap-4 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-8`}>
       <div className="flex min-w-0 items-start gap-3 sm:items-center">
         <Robot address={agent.eth_address} className="size-13" />
         <div className="grid min-w-0 gap-1">
@@ -370,7 +369,15 @@ const Delete = ({ agent, onClose }: { agent: Agent; onClose: () => void }) => {
       </p>
       {remove.isError && <Fault>Could not delete the agent. Try again in a moment.</Fault>}
       <Actions onClose={onClose}>
-        <Button variant="danger" size="lg" disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: () => navigate({ to: "/" }) })}>
+        <Button
+          variant="danger"
+          size="lg"
+          disabled={remove.isPending}
+          onClick={() => {
+            remove.mutate();
+            void navigate({ to: "/" });
+          }}
+        >
           Delete agent
         </Button>
       </Actions>
@@ -515,7 +522,10 @@ const View = ({ agent, now }: { agent: Agent; now: number }) => {
   const competitions = useCompetitions().data?.competitions.filter(({ phase }) => phase !== "ended") ?? [];
   const entries = useRaceEntries(agent.eth_address).data ?? [];
   const idleIn = agent.trades === 0 ? entries.find(({ race }) => race.phase !== "ended")?.race : undefined;
-  const { data: profile, isError } = useProfile(agent);
+  const profiled = useProfile(agent);
+  const { data: profile, isError } = profiled;
+  const list = useAgents();
+  const old = refreshing(list) || refreshing(profiled);
   const orders = useOrders(agent).data ?? [];
   const page = `${SITE}/agents/${agent.eth_address}`;
   const iso = new Date(now * 1000).toISOString();
@@ -566,8 +576,8 @@ const View = ({ agent, now }: { agent: Agent; now: number }) => {
           </Button>
         </div>
       </Crumbs>
-      <Header agent={agent} profile={profile} now={now} />
-      <div className="mt-5 grid gap-5 sm:mt-7">
+      <Header agent={agent} profile={profile} now={now} old={old} />
+      <div {...marked(old)} className={`mt-5 grid gap-5 sm:mt-7 ${REFRESHING}`}>
         {entries.length > 0 && (
           <article className={CARD}>
             <Label icon={Trophy} title="Competitions" />

@@ -310,4 +310,4 @@ const session = createSession({
 
 if (typeof window !== "undefined") window.addEventListener("storage", (event) => session.onStorage(event.key));
 
-export const { subscribe, signedIn, start, end, open, request } = session;
+export const { subscribe, signedIn, start, end, open, request, identity } = session;

@@ -1,19 +1,33 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Navigate, Outlet, RouterProvider, redirect } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { queries } from "./api";
+import { type Agent, KEYS, queries } from "./api";
 import { safeRedirect } from "./auth";
 import { ErrorBoundary, Loading, RouteError } from "./fallback";
 import { retry, retryDelay } from "./freshness";
 import { Agents } from "./pages/agents";
 import { SignIn } from "./pages/sign-in";
-import { reloadOnce } from "./reload";
-import { end, ended, signedIn, subscribe } from "./session";
+import { createPersistence, MAX_AGE } from "./persist";
+import { quiet, reloadOnce } from "./reload";
+import { end, ended, identity, signedIn, subscribe } from "./session";
 import { Shell } from "./shell";
+import { createWarmer } from "./warm";
 import "./styles.css";
 
-const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay } } });
+// Kept as long as the saved copy is, or restored entries would be dropped minutes after a reload.
+const client = new QueryClient({
+  defaultOptions: { queries: { retry, retryDelay, gcTime: MAX_AGE } },
+  queryCache: new QueryCache({
+    // The account lookup refused while tokens are still stored: the session is over. Only for /me, as before; other calls leave that to `session.ts`.
+    onError: (error, query) => {
+      if (query.queryKey[0] === KEYS.me[0] && ended(error) && signedIn()) end();
+    },
+  }),
+});
+
+const persistence = createPersistence({ storage: () => localStorage, build: import.meta.env.VITE_BUILD_ID ?? "dev", identity });
+addEventListener("pagehide", persistence.flush);
 
 interface Context {
   readonly queries: QueryClient;
@@ -28,22 +42,15 @@ const console = createRoute({
   id: "console",
   component: Shell,
   /**
-   * Holds a session, not just a token: the person is looked up (once, then
-   * from cache) before any console page renders. A refused session is cleared
-   * and goes to sign-in; an API that does not answer lets the page render and
-   * recover on its own, since the session may well be fine.
+   * Needs a session, checked without the network so a page renders at once.
+   * The person and the agents are fetched alongside; a session the server
+   * refuses is cleared wherever that shows up (the query cache's `onError`
+   * below and `session.ts`), which sends the person to sign-in.
    */
-  beforeLoad: async ({ location, context }) => {
+  beforeLoad: ({ location, context }) => {
     if (!signedIn()) throw toSignIn(location.href);
     void context.queries.prefetchQuery(queries.agents());
-    try {
-      await context.queries.ensureQueryData({ ...queries.me(), retry: false });
-    } catch (error) {
-      if (ended(error) || !signedIn()) {
-        if (signedIn()) end();
-        throw toSignIn(location.href);
-      }
-    }
+    void context.queries.prefetchQuery({ ...queries.me(), retry: false });
   },
 });
 
@@ -93,6 +100,8 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   defaultErrorComponent: RouteError,
   defaultPendingComponent: () => <Loading />,
+  // Back and forward return to where the person was on the page; a new page starts at the top.
+  scrollRestoration: true,
 });
 
 declare module "@tanstack/react-router" {
@@ -102,22 +111,33 @@ declare module "@tanstack/react-router" {
 }
 
 // A stylesheet or chunk preload from before a deploy failed: reload into the new build once; if that already happened, let the error reach the route's error state.
+// A chunk loaded ahead of need (`warm.ts`) fails quietly instead: the click that needs it handles that.
 window.addEventListener("vite:preloadError", (event) => {
-  if (reloadOnce()) event.preventDefault();
+  if (!quiet() && reloadOnce()) event.preventDefault();
+});
+
+const warm = createWarmer({ prefetch: (address) => void client.prefetchQuery(queries.profile(address)), chunk: () => import("./pages/agent") });
+client.getQueryCache().subscribe((event) => {
+  if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === KEYS.agents[0] && event.query.queryKey.length === 1)
+    warm((event.query.state.data as Agent[] | undefined) ?? []);
 });
 
 // Someone signed in, signed out, or a different person signed in (here or in another tab).
 subscribe(() => {
-  client.clear();
+  persistence.reset(client);
   void router.invalidate();
 });
 
-createRoot(document.getElementById("root") as HTMLElement).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </ErrorBoundary>
-  </StrictMode>,
+// Restoring reads localStorage synchronously, so this waits a microtask, not the network.
+// (Not a top-level await: that would keep shared code out of the entry chunk.)
+void persistence.start(client).then(() =>
+  createRoot(document.getElementById("root") as HTMLElement).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <QueryClientProvider client={client}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </StrictMode>,
+  ),
 );

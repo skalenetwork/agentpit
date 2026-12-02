@@ -16,6 +16,14 @@ export const Loading = ({ label = "Loading" }: { label?: string }) => (
   </p>
 );
 
+/**
+ * For numbers saved from an earlier visit, shown while the current ones load
+ * (`refreshing` in `api.ts`). Spread on the element that holds them:
+ * `<div {...marked(old)} className={`${REFRESHING} ...`}>`.
+ */
+export const REFRESHING = "transition-opacity duration-300 data-refreshing:opacity-60";
+export const marked = (refreshing: boolean) => (refreshing ? { "data-refreshing": "", "aria-busy": true } : {});
+
 export const Failure = ({ error, onRetry }: { error: unknown; onRetry?: () => void }) => {
   const { text, action } = describe(error);
   // A chunk from before a deploy is gone: reload into the new build once, and only offer the button if that already happened.
