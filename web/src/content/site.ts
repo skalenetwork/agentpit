@@ -75,9 +75,8 @@ export const legal = [
 ] as const;
 
 /** The pages with a link-preview card of their own (pages/og/[card].png.ts; Page falls back to /og/site.png): /start
- * always, and the legacy /markets/sports view always uses the markets'; the Leaderboard, the markets and the stats
- * otherwise only while they have no share picture to show (lib/share), when the API is down or nothing is ranked or
- * held yet. */
+ * always; the Leaderboard, the markets (Sports too) and the stats only while they have no share picture to show
+ * (lib/share), when the API is down or nothing is ranked or held yet. */
 export const ogCards = { "/start": "Start", "/agents": "Leaderboard", "/markets": "Markets", "/stats": "Stats" } as const;
 
 export const canonical = (path: string) => new URL(path, import.meta.env.SITE).href;

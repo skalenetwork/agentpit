@@ -1,6 +1,6 @@
 /*
- * The AgentPit design system's Tailwind entry, separate from global.css so the two never share classes or tokens.
- * Imported only by system pages (through Page.astro). Never import global.css or ../../packages/brand/theme.css beside it.
+ * The AgentPit design system's Tailwind entry, the site's only stylesheet, imported once by Page.astro. Never import
+ * ../../packages/brand/theme.css (the console app's legacy theme) beside it.
  *
  * source(none) turns off automatic detection: Tailwind reads classes only from the paths below, and the theme
  * (packages/brand/system/theme.css) generates classes only for its own keys. A new system page or component gets an
@@ -43,8 +43,8 @@
 @source "../pages/kit/brand/index.astro";
 @source "../pages/kit/voice/index.astro";
 @source "../pages/kit/rules/index.astro";
-@source "../pages/kit/legacy/index.astro";
 @source "../pages/kit/page-head/index.astro";
+@source "../pages/kit/markets/index.astro";
 @source "../pages/kit/tickets/index.astro";
 @source "../pages/kit/share/index.astro";
 @source "../components/site/*.astro";
@@ -63,3 +63,4 @@
 @source "../pages/competitions/rules.astro";
 @source "../pages/competitions/?slug?.astro";
 @source "../pages/markets/*.astro";
+@source "../pages/markets/sports/*.astro";

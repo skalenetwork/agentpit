@@ -3,14 +3,13 @@
  * itself, then checks every class, style block and script in the files that system.css's @source lines name (the
  * components, the site parts, the live pages built from the system and the /kit pages) against the closed vocabulary
  * in packages/brand/system/theme.css and the variants and
- * built-ins listed in DESIGN.md. It also checks that every class DESIGN.md shows compiles, and ends with a report-only
- * migration audit of the rest of web/src.
+ * built-ins listed in DESIGN.md. It also checks that every class DESIGN.md shows compiles.
  *
  * Every failure prints "<file>:<line> <what> -> <fix>", with fixes from renames.ts, and lists every error at once.
  * Run it in the dev image (see DESIGN.md, Checks).
  */
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { PRIMARY_HOVER, SKY_MUTED } from "@agentpit/brand/system/contrast.ts";
 import { parseTheme, token } from "@agentpit/brand/system/tokens.ts";
@@ -947,49 +946,5 @@ describe(`${RULES} names only classes that exist`, () => {
         snippets.some((s) => s.includes(`<${component}`)),
         `a snippet for ${component}`,
       ).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The migration audit: report only. It counts what the rest of web/src would have to change to adopt the system.
-
-describe("migration audit (report only, never fails)", () => {
-  test("legacy and arbitrary usage outside the system", () => {
-    const skip = (path: string) => path.startsWith(HERE) || SCOPE.includes(path) || path.endsWith(".test.ts");
-    const files: string[] = [];
-    const walkDir = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
-        const path = join(dir, entry);
-        if (statSync(path).isDirectory()) walkDir(path);
-        else if (/\.(?:astro|ts|tsx|js|css)$/.test(entry) && !skip(path)) files.push(path);
-      }
-    };
-    walkDir(SRC);
-    const legacy = Object.keys(renames).filter((k) =>
-      /^(?:text-(?:caption|heading|figure|stat|faint|signal|up|down|yes|no)|bg-(?:faint|signal|up|down|yes|no|scrim)|shadow-overlay|rounded-(?:control|well|robot)|max-w-sheet|font-(?:ui|medium|normal|bold)|h-15|pt-15|-mt-15|size-control|tilt-5)$/.test(
-        k,
-      ),
-    );
-    const categories: [string, RegExp][] = [
-      ["arbitrary values", /(?<![\w-])[a-z][\w-]*-\[[^\]\s]+\]/g],
-      ["arbitrary variants", /\[&[^\]\s]*\]:/g],
-      ["container variants", /(?<![\w-])@(?:min|max)?-?\[?[\w.]+\]?\/?[\w]*:/g],
-      ["colour modifiers", /(?<![\w-])(?:text|bg|border|ring|divide|fill|stroke)-[a-z]+(?:-\d+)?\/\d+(?![\w])/g],
-      ["dark: variants", /(?<![\w-])dark:/g],
-      ["duration/ease/delay classes", /(?<![\w-])(?:duration|delay|ease)-[\w]+/g],
-      ["hex colours", /(?<![\w&-])#[0-9a-fA-F]{6}(?![\w-])|(?<![\w&-])#[0-9a-fA-F]{3}(?![\w-])/g],
-      ["legacy token classes", new RegExp(`(?<![\\w-])(?:${legacy.map((k) => k.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")).join("|")})(?![\\w-])`, "g")],
-    ];
-    const totals = categories.map(([label, re]) => {
-      const perFile = files
-        .map((f) => [rel(f), (readFileSync(f, "utf8").match(re) ?? []).length] as const)
-        .filter(([, n]) => n > 0)
-        .sort((a, b) => b[1] - a[1]);
-      return { label, total: perFile.reduce((s, [, n]) => s + n, 0), files: perFile.length, top: perFile.slice(0, 3).map(([f, n]) => `${f} (${n})`) };
-    });
-    console.log(`\nMigration audit: ${files.length} files in web/src outside the system\n`);
-    for (const t of totals) console.log(`  ${t.label.padEnd(28)} ${String(t.total).padStart(5)} in ${String(t.files).padStart(3)} files   e.g. ${t.top.join(", ")}`);
-    console.log(`\n  Fixes: web/src/components/system/renames.ts (rendered on /kit/legacy).\n`);
-    expect(true).toBe(true);
   });
 });

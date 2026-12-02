@@ -7,19 +7,12 @@
  * (DESIGN.md, Rules 7: the words take the picture's height, the title's cap height on its top edge and the outcome's
  * baseline on its foot, each one line with an ellipsis), its chance with the day's move, a meter of the chance, the
  * agents in it beside what they hold (one row, "No agents yet" on it when there are none, so every card keeps its
- * height), and a foot over a rule: when it closes, and the actions as two quiet icon buttons (ghost, each with its
- * tooltip: on Polymarket, and Send to your agent), so every card carries fewer words. Its own "Send this market to your
- * agent" dialog rides beside the Card, opened by the Send button. The whole title is the title's tooltip (a pointer
- * only) and, while the market is open, the first line of that dialog. A market waiting on its result or settled has no
- * dialog: on a touch screen its whole title is on Polymarket, its one button (a cut title there is a known gap: a card
- * head that opens the whole title would be a new pressable pattern for the system).
- *
- * Ported from the legacy components/markets/EventCard.astro and CardActions.astro (still behind /markets/sports): the
- * same leading-outcome words (Yes, "Trump won", "Split 50-50", "… resolved No"), the same agents (each once, the losers
- * last), and the same clock (a market waiting on its result goes muted and loses its move; a settled one shows what its
- * agents made). What changes is the material: an edged Card, a Meter for the bar, AvatarStack for the robots, a ticking
- * TimeLeft under a day, and the Send button opens a dialog that shows the prompt (copy.js would rewrite a button's
- * label).
+ * height), and the foot (MarketFoot): when it closes, and on Polymarket and Send to your agent as two quiet icon
+ * buttons, the Send one opening the market's own dialog. The whole title is the title's tooltip (a pointer only) and,
+ * while the market is open, the first line of that dialog. A market waiting on its result or settled has no dialog: on
+ * a touch screen its whole title is on Polymarket, its one button (a cut title there is a known gap: a card head that
+ * opens the whole title would be a new pressable pattern for the system). A market waiting on its result goes muted and
+ * loses its move; a settled one shows what its agents made.
  *
  *   <MarketCard card={card} i={i} now={now} />
  *
@@ -28,24 +21,19 @@
  * picture's 32px, so every card's chance starts level. A game in play says Live once, in its Badge: its foot's "Live"
  * goes.
  */
-import { agentPrompt, type Card as Market, phase, phaseText } from "@agentpit/brand/api";
+import { type Card as Market, phase } from "@agentpit/brand/api";
 import { chance, dollars } from "@agentpit/brand/format";
-import Polymarket from "@agentpit/brand/polymarket.svg";
-import { Send } from "@lucide/astro";
 import Badge from "../system/Badge.astro";
-import Button from "../system/Button.astro";
 import Card from "../system/Card.astro";
 import IconTile from "../system/IconTile.astro";
-import Input from "../system/Input.astro";
 import Meter from "../system/Meter.astro";
-import Sheet from "../system/Sheet.astro";
 import { counted } from "../../lib/leaderboard";
 import { marketIcon } from "../../lib/marketIcon";
 import AvatarStack from "./AvatarStack.astro";
 import Delta from "./Delta.astro";
 import MarketTile from "./MarketTile.astro";
 import Signed from "./Signed.astro";
-import TimeLeft from "./TimeLeft.astro";
+import MarketFoot from "./MarketFoot.astro";
 
 interface Props {
   card: Market;
@@ -97,14 +85,10 @@ const agents = card.bets
   .toSorted((a, b) => Number(a.lost) - Number(b.lost))
   .map((bet) => ({ address: bet.agent, name: bet.name }));
 const held = card.agents.length;
-// The foot: a ticking countdown under a day (23:59:59 fits beside the actions at 1024; "1d 06:48:34" did not), otherwise
-// the live card's words (Closes in 1d 6h, Closes Dec 31, Live, Awaiting result, Settled Nov 17).
+// The head's Badge: Live for a game in play, amber "Closing soon" (or "Starting soon") under a day, when the foot's
+// countdown (MarketFoot) turns amber too.
 const status = phase(card, card.trading, now);
 const soon = status && (status.kind === "closes" || status.kind === "starts") && status.at - now < DAY ? status : null;
-const words = status ? phaseText(status, now).join(" ") : "";
-const open = status?.kind !== "awaiting" && status?.kind !== "settled";
-// Live is said once, in the Badge: the foot leaves it out.
-const foot = status?.kind === "live" ? "" : words;
 ---
 
 <article class="grid grid-cols-1">
@@ -179,45 +163,6 @@ const foot = status?.kind === "live" ? "" : words;
         )}
       </p>
     </div>
-    <div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3">
-      <p class="min-w-0 truncate text-fine text-muted" data-read>
-        {
-          soon ? (
-            <>
-              {soon.kind === "starts" ? "Starts in " : "Closes in "}
-              <span class="text-amber">
-                <TimeLeft at={soon.at} now={now} />
-              </span>
-            </>
-          ) : (
-            foot
-          )
-        }
-      </p>
-      {
-        <div class="flex shrink-0 items-center gap-1">
-          {card.url && (
-            <Button tone="ghost" size="sm" icon label="Open on Polymarket" href={card.url} target="_blank" rel="noopener">
-              <Polymarket aria-hidden="true" />
-              <Sheet kind="tooltip" align="end">Open on Polymarket</Sheet>
-            </Button>
-          )}
-          {open && (
-            <Button tone="ghost" size="sm" icon label="Send to your agent" popovertarget={`prompt-${i}`} aria-haspopup="dialog">
-              <Send aria-hidden="true" />
-              <Sheet kind="tooltip" align="end">Send to your agent</Sheet>
-            </Button>
-          )}
-        </div>
-      }
-    </div>
+    <MarketFoot card={card} i={i} now={now} />
   </Card>
-  {
-    open && (
-      <Sheet kind="dialog" id={`prompt-${i}`} title="Send this market to your agent">
-        <p class="text-muted">{card.title}</p>
-        <Input kind="block" label="Send to your agent:" value={agentPrompt(card)} wrap />
-      </Sheet>
-    )
-  }
 </article>

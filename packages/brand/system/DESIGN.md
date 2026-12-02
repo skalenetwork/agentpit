@@ -4,9 +4,9 @@ The refreshed AgentPit look as a small, closed system: a light page under the cu
 Allo Display sentences with inline chips, Allo UI for everything you read and click. Two layers share the tokens: the
 hero layer (Sentences, chips, stickers, the curtain and the handwritten note) speaks big and soft; the interface layer
 (controls, cards, lists, tables, dialogs, the header and footer) is quiet and compact, set almost entirely in 13/20 with
-tinted cards (a slight fill, no edge) and 28px controls. It drives the live site: every page renders through `Page` but the
-sports market pages, which stay on the legacy theme (`packages/brand/theme.css`) with the app. The dev-only `/kit`
-pages document it.
+tinted cards (a slight fill, no edge) and 28px controls. It drives the whole site: every page renders through `Page`.
+Only the console app (`app/`) is still on the old theme (`packages/brand/theme.css`). The dev-only `/kit` pages
+document it.
 
 | File | What it is |
 | --- | --- |
@@ -14,13 +14,13 @@ pages document it.
 | `packages/brand/system/tokens.ts` | Parses theme.css into data for the tests and `/kit`, so nothing that documents a token can drift. |
 | `packages/brand/system/contrast.ts` | Colour maths and the list of contrast pairs the system promises. |
 | `packages/brand/system/system.test.ts` | The token gate: caps, weights, fluid sizes, contrast, and this file against theme.css. |
-| `web/src/styles/system.css` | The Tailwind entry for system pages. Never mixed with `global.css`. Its `@source` lines are the gate's scope. |
+| `web/src/styles/system.css` | The site's one Tailwind entry, imported by `Page`. Its `@source` lines are the gate's scope. |
 | `web/src/components/system/` | The components. Each is imported from its own file. |
 | `web/src/components/site/` | The site parts the live pages share, built only from the components and the vocabulary (see "Site parts"). |
 | `web/src/lib/site/` | The site parts' data: the board's cut, the race's lanes and series tones, the tickets, the days, the figures. |
 | `web/src/components/chips/fields.ts` | The sky fields field.js draws: the curtain, the lit top (`top`), the Send card's glow (`send`) and the stage; and `cardSky`, the share images' skies. |
 | `web/src/components/system/system.test.ts` | The class gate: every class, style block and script in the components, the site parts, the live pages built from the system and `/kit`. |
-| `web/src/components/system/renames.ts` | The legacy-to-system rename map the gate's messages and `/kit` use. |
+| `web/src/components/system/renames.ts` | The rename map (old and off-system classes to their system names) the gate's messages use. |
 
 ## Rules
 
@@ -86,7 +86,7 @@ pages document it.
 9. Motion: `transition-colors` and `transition-opacity` need nothing else (150ms, ease-out). Any other movement lives
    in a component's style and reads `var(--duration-*)` and `var(--ease-*)`. The spring always runs on
    `--duration-base`. Under reduced motion only fades remain.
-10. Legacy files stay on `packages/brand/theme.css`. Never mix the two systems in one file.
+10. One system: nothing on the site imports the old theme (`packages/brand/theme.css`, the console app's until it moves).
 11. Before you finish UI work, run the checks at the end of this file and look at `/kit` in light and in dark.
 
 ## Need X, use Y
@@ -416,7 +416,7 @@ wider. One view has no Tabs and keeps the note.
 | `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | Things that travel or draw: the header dock, the arrow, the sky fade. |
 | `--ease-spring` | `linear(0, 0.035, 0.125, …` | A damped spring (9.5% overshoot), only with `--duration-base`. |
 | `--dimmed` | `0.5` | What the other parts of a chart fall to while one is hovered. |
-| `--faded` | `0.15` | What the other lanes of a race chart fall to while one is followed: far back, so the one lane reads alone through the crossings. |
+| `--faded` | `0.15` | Far back: the other lanes of a race chart while one is followed (so the one lane reads alone through the crossings), and a team's colour behind its price on a GameCard. |
 | `--default-transition-duration` | `var(--duration-fast)` | Lets `transition-colors` and `transition-opacity` stand alone. |
 | `--default-transition-timing-function` | `var(--ease-out)` | The same, for the curve. |
 <!-- tokens:end -->
@@ -681,7 +681,7 @@ column. A link item with `menu` (a Sheet menu's id) in place of `href` opens tha
 with a chevron after its words, the thumb when what it picks is on screen, for more choices than a row holds (the
 Markets page's categories: one "Categories" item beside the views, showing the picked category). A strip of tabs too
 wide for a phone scrolls with no scrollbar and fades on the side with more to see (`--edge-start`, `--edge-end`,
-registered in theme.css, on the strip's own scroll timeline; MarketTabs).
+registered in theme.css, on the strip's own scroll timeline; TabBar).
 Tabs that switch a Card's body go in its `control` slot (see "Tabs in a card head").
 
 ```astro
@@ -753,7 +753,7 @@ apart, a 48px pill; no `lead`, since the statement above says it). Runs prompt.j
 <CopyPrompt size="lg" prompt={prompt} />
 ```
 
-**Page**: the document, with its header, footer, fonts and scripts; never Layout.astro. `sky` true (the curtain, light
+**Page**: the document, with its header, footer, fonts and scripts, the one shell of every page. `sky` true (the curtain, light
 or dark with the OS: blue pools on white by day, the same glowing out of the dark paper at night; the home page and the
 404, with muted at `--muted-sky` across the whole page), `"top"` (the lit top of a data page, light or dark: see "The
 lit top" in Patterns) or false (paper, light or dark: every other page, under a `text-title` head); `column` page
@@ -1109,21 +1109,32 @@ Each header gives its props and an example. Reach for one of these before writin
   competition pages.
 - **Ticket**, **TicketScatter** and **TicketFlip**: see "Bet tickets", on `/kit/tickets`. **TrendChart**,
   **DailyBars**, **Sparkline** and **CompetitionRace**: see Charts, on `/kit/charts`. **Podium**: on `/kit/podium`.
+- **MarketCard** (`card`, `i`, `now`) and **GameCard** (`game`, `i`, `now`): a market and a game as edged Cards, three
+  across from lg, each ending in **MarketFoot** (`card`, `i`, `now`: when it closes, and on Polymarket and Send to your
+  agent as ghost icon Buttons, Send opening the market's own dialog, `#prompt-{i}`, so every card on a page takes its
+  own `i`). A game's sides are rows: the team's logo on a white tile (Avatar `mark`), name and record, the agents on it
+  and its price as a pill washed in the team's colour at `--faded`, or a Won Badge. Markets, Sports. On `/kit/markets`.
+- **TabBar** (`views`, `menus`): the bar that sticks under the header over a market grid, the views as a Tabs track
+  (sideways scroll on a phone, its edges fading) and each longer list behind a Tabs menu item opening a Sheet menu;
+  `lib/site/tabs` maps a board to it (`marketTabs`, `sportsTabs`). Markets, Sports. On `/kit/markets`.
+- **SportIcon** (`sport`): a sport's 16px glyph in the text's colour. Sports (a league's head, a GameCard's tile).
 - One page each, documented in their headers: Standings, CompetitionCard, CompetitionFeatured and the other
-  Competition parts (a competition's page and the Competitions page), MarketCard, MarketTabs and MarketPager (Markets),
-  and Landing (the home page).
+  Competition parts (a competition's page and the Competitions page), Markets and Sports with MarketPager, and Landing
+  (the home page).
 
-## Legacy to new
+## Old theme to new
 
-The class-by-class rename map lives in one place, `web/src/components/system/renames.ts`: the class gate prints its
-fix for every legacy class it finds, and `/kit/legacy` renders the whole map. The main token moves: `faint` and
+The site is all on the system. The class-by-class rename map lives in one place, `web/src/components/system/renames.ts`:
+the class gate prints its fix for every old class it finds, and the console app (`app/`, still on the old theme) moves
+by it. The main token moves: `faint` and
 `surface` as a fill become `muted` and `wash`; `signal` and the logo tint become `accent`; `up` and `down` become
 `positive` and `negative` (or `live`); `yes` and `no` become Badge tones; `scrim` and `shadow-overlay` become the
-`overlay` material; `font-normal` and `font-medium` are deleted because the roles set them; `series-*` stays legacy.
+`overlay` material; `font-normal` and `font-medium` are deleted because the roles set them; `series-*` becomes the
+series order (accent, violet, pink, orange, teal, then line; see Charts).
 Some names stay but change meaning, so the gate cannot flag them: `text-display` (was the hero: use `text-hero`),
 `text-title` (now Allo Display at the title weight, 470, fluid), `text-small` (now only the Sentence status line: interface text is
 `text-label`), `bg-surface` (a card is now tinted, `tint`), `rounded-item` (6px is now 8px) and
-`max-w-text` (736px is now 720px). Legacy `text-caption` (12px) becomes `text-fine`.
+`max-w-text` (736px is now 720px). The old `text-caption` (12px) becomes `text-fine`.
 
 ## Checks
 

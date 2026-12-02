@@ -1,13 +1,7 @@
-import { count, type Tone } from "@agentpit/brand/format";
+import { count } from "@agentpit/brand/format";
 import type { Agent } from "./api";
 
 export type Ranked = Agent & { readonly rank: number };
-
-export const hues: Record<Tone, string> = {
-  up: "text-up",
-  down: "text-down",
-  flat: "text-muted",
-};
 
 export const standings = (agents: readonly Agent[]) => ({
   ranked: agents.filter((agent): agent is Ranked => agent.rank !== null),

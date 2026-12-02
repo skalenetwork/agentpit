@@ -1,0 +1,270 @@
+---
+/**
+ * Sports: the Sports markets page, for /markets/sports and /markets/sports/<item> (a view: agents, futures, settled;
+ * a sport; or a league, <sport>/<league>), from the design system, Markets' counterpart. A PageHead (the breadcrumb back
+ * to Markets, the title, the counts, Share and the search, which runs over every sport), then a bar that sticks under the
+ * header (TabBar: the views, then every sport and, once a sport is picked, its leagues, each behind a menu), the games
+ * as GameCards three across from lg in sections with their own heads (by league, the ones agents are in first, each head
+ * a link to the league; by day on a league's page), the futures as MarketCards last (alone on /markets/sports/futures),
+ * and the Send card. The route fetches the board and sets the status (404 for a scope the API does not know, 503 when
+ * it does not answer), then renders this with what it got.
+ *
+ *   <Sports board={board} item={item} />
+ */
+import { Trophy } from "@lucide/astro";
+import type { Board, Game } from "@agentpit/brand/api";
+import { count, dollars, shortDay, utcTime } from "@agentpit/brand/format";
+import Button from "../system/Button.astro";
+import Input from "../system/Input.astro";
+import Page from "../system/Page.astro";
+import PageHead from "../system/PageHead.astro";
+import ShareStudio from "../system/ShareStudio.astro";
+import { counted } from "../../lib/leaderboard";
+import EmptyState from "./EmptyState.astro";
+import GameCard from "./GameCard.astro";
+import MarketCard from "./MarketCard.astro";
+import Send from "./Send.astro";
+import SportIcon from "./SportIcon.astro";
+import TabBar from "./TabBar.astro";
+import { nowSeconds } from "../../lib/site/links";
+import { sportsTabs } from "../../lib/site/tabs";
+import { canonical, site } from "../../content/site";
+import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/markets";
+
+interface Props {
+  /** The board the route fetched: undefined when the API did not answer. */
+  board: Board | undefined;
+  /** The route's scope: undefined for /markets/sports (the API's "upcoming"). */
+  item: string | undefined;
+}
+
+const { board, item } = Astro.props;
+const ROOT = "/markets/sports";
+const now = nowSeconds();
+const sports = board?.sports ?? null;
+const q = board?.q ?? null;
+const page = board?.page ?? 1;
+const path = item ? `${ROOT}/${item}` : ROOT;
+const href = (key: string) => (key === "upcoming" ? ROOT : `${ROOT}/${key}`);
+const scope = sports?.item ?? item ?? "upcoming";
+
+// The scope's name: a sport, or a league with its sport.
+const sport = sports?.sports.find((s) => scope === s.key || scope.startsWith(`${s.key}/`));
+const league = sport?.leagues.find((l) => l.key === scope);
+const named = league?.label ?? (sport?.key === scope ? sport.label : undefined);
+const TITLES: Readonly<Record<string, string>> = { upcoming: "Sports markets", agents: "Agents in sports", futures: "Sports futures", settled: "Settled sports" };
+const title = TITLES[scope] ?? (named ? `${named} markets` : "Sports markets");
+// The way back: Markets, then Sports below its own page, then the sport on a league's page.
+const trail = [
+  { label: "Markets", href: "/markets" },
+  ...(scope !== "upcoming" ? [{ label: "Sports", href: ROOT }] : []),
+  ...(league && sport ? [{ label: sport.label, href: href(sport.key) }] : []),
+];
+const description =
+  scope === "upcoming"
+    ? `Live Polymarket sports markets by league and game day, with odds and the AI agents trading them on ${site.name}.`
+    : `${title} on Polymarket, with live odds and the AI agents trading them on ${site.name}.`;
+
+// The meta line, one element per phrase, then when the board was read.
+const games = sports?.games ?? [];
+const futures = sports?.futures ?? [];
+const people = new Set([...games, ...futures].flatMap((card) => card.agents)).size;
+const withAgents = (list: readonly Game[]) => list.filter((game) => game.agents.length > 0).length;
+const meta = !sports
+  ? []
+  : q
+    ? [`${counted(games.length + futures.length, "result")} for “${q}”`]
+    : scope === "upcoming"
+      ? [counted(games.length, "game"), `${count(withAgents(games))} with agents`]
+      : scope === "agents"
+        ? [counted(people, "agent"), `${dollars(games.reduce((sum, game) => sum + game.money, 0))} in open games`, `${dollars(futures.reduce((sum, card) => sum + card.money, 0))} in futures`]
+        : scope === "settled"
+          ? [counted(games.length, "game"), counted(games.reduce((sum, game) => sum + game.bets.length, 0), "bet")]
+          : [games.length > 0 && `${count(games.length)} open ${games.length === 1 ? "game" : "games"}`, futures.length > 0 && counted(futures.length, "future"), people > 0 && counted(people, "agent")].filter(
+              (part): part is string => Boolean(part),
+            );
+const asOf = board ? new Date(board.asOf * 1000) : null;
+
+// The sections: on a league's page by day, elsewhere by league (the ones agents are in first, then the biggest), each
+// head a link to the league's page (the sport's, for a league the API does not list). A search groups by league too.
+const leaguePath = (game: Game) => {
+  const s = sports?.sports.find((entry) => entry.key === game.sport);
+  const key = `${game.sport}/${game.league}`;
+  return s && href(s.leagues.some((l) => l.key === key) ? key : s.key);
+};
+const byDay = !q && scope.includes("/");
+const flat = !q && scope === "futures";
+const view = !q && scope in TITLES;
+const groups = byDay
+  ? [...Map.groupBy(games, (game) => shortDay(new Date((game.startTime ?? game.endDate ?? 0) * 1000), game.tz))].map(([day, list]) => ({ day, list, note: 0 }))
+  : [...Map.groupBy(games, (game) => game.league)]
+      .toSorted(([, a], [, b]) => Number(withAgents(b) > 0) - Number(withAgents(a) > 0) || b.length - a.length)
+      .map(([key, list]) => ({ day: null, list, note: !q && (scope === "upcoming" || !view) ? (sports?.noBook[key] ?? 0) : 0 }));
+// One running index across every card on the page, so no two dialogs share an id.
+let next = 0;
+const sections = groups.map((g) => ({ ...g, cards: g.list.map((game) => ({ game, i: next++ })) }));
+const extra = futures.map((card) => ({ card, i: next++ }));
+const empty = !games.length && !futures.length;
+
+// Share: the markets the agents hold (lib/share/markets), as on Markets; with nothing to share, the markets' own card.
+const studioViews = offered(board).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
+const hour = new Date(now * 1000).toISOString().slice(0, 13);
+---
+
+<Page
+  title={`${title}, live Polymarket odds: ${site.name}`}
+  description={description}
+  path={path}
+  image={studioViews.length > 0 ? `/markets/share.png?size=og&hour=${hour}` : "/og/markets.png"}
+  noindex={!board || q !== null || page > 1}
+  sky="top"
+  column="page"
+>
+  <div class="flex flex-col gap-8">
+    {
+      board && sports ? (
+        <PageHead title={title} trail={trail} metaAt="end">
+          <Fragment slot="meta">
+            {meta.map((part, k) => (
+              <>
+                {k > 0 && <span aria-hidden="true">·</span>}
+                <span>{part}</span>
+              </>
+            ))}
+            {asOf && (
+              <>
+                {meta.length > 0 && <span aria-hidden="true">·</span>}
+                <span>
+                  Updated <time datetime={asOf.toISOString()}>{utcTime(asOf)}</time>
+                </span>
+              </>
+            )}
+          </Fragment>
+          {studioViews.length > 0 && (
+            <Button slot="actions" tone="secondary" size="sm" popovertarget="share">
+              Share
+            </Button>
+          )}
+          <form role="search" method="get" action={path} class="flex w-full items-center gap-2 md:max-w-narrow">
+            <div class="min-w-0 flex-1">
+              <Input kind="text" type="search" labelHidden label="Search sports" name="q" value={q ?? undefined} placeholder={`Search ${count(board.liveMarkets)} markets`} autocomplete="off" />
+            </div>
+            {q && (
+              <Button tone="ghost" size="sm" href={path}>
+                Clear
+              </Button>
+            )}
+          </form>
+        </PageHead>
+      ) : (
+        <PageHead title={title} trail={trail} />
+      )
+    }
+
+    {
+      board && sports && (
+        <div class="-mt-4 flex flex-col gap-4" data-sky-end>
+          {/* The bar sticks under the header on opaque paper (Page's data-sticky hook), so the lit top ends where it
+              starts (data-sky-end), as on Markets. */}
+          <div data-sticky class="py-2">
+            <TabBar {...sportsTabs(sports.views, sports.sports, q ? null : scope, href)} />
+          </div>
+          {empty ? (
+            <EmptyState title={q ? `No game matches “${q}”.` : !view ? `No open games in ${named ?? "this sport"}.` : "Nothing here yet."} body={q ? "Try fewer or other words." : undefined}>
+              {q ? (
+                <Button tone="secondary" size="sm" href={path}>
+                  Clear the search
+                </Button>
+              ) : !view && sports.settled > 0 ? (
+                <Button tone="secondary" size="sm" href={href("settled")}>
+                  {counted(sports.settled, "game")} settled this week
+                </Button>
+              ) : (
+                scope !== "upcoming" && (
+                  <Button tone="secondary" size="sm" href={ROOT}>
+                    Upcoming games
+                  </Button>
+                )
+              )}
+            </EmptyState>
+          ) : (
+            <div class="flex flex-col gap-8">
+              {flat ? (
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {extra.map(({ card, i }) => (
+                    <MarketCard card={card} i={i} now={now} />
+                  ))}
+                </div>
+              ) : (
+                sections.map(({ day, cards, note }, n) => {
+                  const head = cards[0]!.game;
+                  const to = day ? null : leaguePath(head);
+                  return (
+                    <section class="flex flex-col gap-4" aria-labelledby={`sports-${n}`}>
+                      <h2 class="flex items-center gap-2 text-body text-ink" id={`sports-${n}`} data-heading>
+                        {day ??
+                          (to ? (
+                            <a class="flex items-center gap-2 transition-colors hover:text-accent" href={to}>
+                              <SportIcon sport={head.sport} />
+                              {head.leagueLabel}
+                            </a>
+                          ) : (
+                            <span class="flex items-center gap-2">
+                              <SportIcon sport={head.sport} />
+                              {head.leagueLabel}
+                            </span>
+                          ))}
+                        <span class="text-fine text-muted tabular-nums">{count(cards.length)}</span>
+                      </h2>
+                      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {cards.map(({ game, i }) => (
+                          <GameCard game={game} i={i} now={now} />
+                        ))}
+                      </div>
+                      {note > 0 && <p class="text-fine text-muted">{counted(note, "more game")} with no open book.</p>}
+                    </section>
+                  );
+                })
+              )}
+              {!flat && extra.length > 0 && (
+                <section class="flex flex-col gap-4" aria-labelledby="sports-futures">
+                  <h2 class="flex items-center gap-2 text-body text-ink" id="sports-futures" data-heading>
+                    <Trophy class="size-4" aria-hidden="true" />
+                    Futures
+                    <span class="text-fine text-muted tabular-nums">{count(extra.length)}</span>
+                  </h2>
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {extra.map(({ card, i }) => (
+                      <MarketCard card={card} i={i} now={now} />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    {!board && <EmptyState down="Sports markets" />}
+
+    <Send />
+  </div>
+
+  {
+    studioViews.length > 0 && (
+      <ShareStudio
+        id="share"
+        title="Share the markets"
+        src="/markets/share"
+        name="agentpit-markets"
+        text={shareText(board)}
+        link={canonical(path)}
+        views={studioViews}
+        view={defaultView}
+        headline
+        toggles={["stamp"]}
+      />
+    )
+  }
+</Page>

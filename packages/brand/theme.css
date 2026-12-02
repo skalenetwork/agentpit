@@ -40,14 +40,9 @@
 
   --container-*: initial;
   --container-page: 1080px;
-  --container-text: 736px;
   --container-sheet: 440px;
 
   --text-*: initial;
-  --text-heading: clamp(28px, 4vw, 40px);
-  --text-heading--line-height: 1.2;
-  --text-heading--font-weight: 500;
-  --text-heading--letter-spacing: -0.03em;
   --text-stat: 34px;
   --text-stat--line-height: 40px;
   --text-stat--font-weight: 500;

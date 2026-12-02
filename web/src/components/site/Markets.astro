@@ -4,8 +4,7 @@
  * tab's title, the counts, Share and the search), then a bar that sticks under the header (views and categories as
  * segmented Tabs, Sports linking to its own view at /markets/sports), the grid of market cards three across from lg,
  * the pager, and the Send card. The route fetches the board and sets the status (404 for a tab the API does not know,
- * 503 when it does not answer), then renders this with what it got. Live price ticks (live.js) and search as you type
- * (markets.js) are the old page's scripts and stay out. Share opens ShareStudio on every tab: the markets the agents
+ * 503 when it does not answer), then renders this with what it got. Share opens ShareStudio on every tab: the markets the agents
  * hold (lib/share/markets: their biggest bets and their top markets) as pictures, the same whichever tab it is opened
  * from; the link preview is the same picture, stamped by the hour in its query.
  *
@@ -23,8 +22,9 @@ import EmptyState from "./EmptyState.astro";
 import Send from "./Send.astro";
 import MarketCard from "./MarketCard.astro";
 import MarketPager from "./MarketPager.astro";
-import MarketTabs from "./MarketTabs.astro";
+import TabBar from "./TabBar.astro";
 import { here, nowSeconds } from "../../lib/site/links";
+import { marketTabs } from "../../lib/site/tabs";
 import { canonical, site } from "../../content/site";
 import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/markets";
 
@@ -158,7 +158,7 @@ const emptyBody = q ? (searchTab ? "Try fewer words, or search from Trending." :
               The bar sticks under the header on opaque paper (Page's data-sticky hook, D3). No ancestor here sets overflow.
               It is paper, so the lit top ends where it starts (data-sky-end): the colour never runs under the bar. */}
           <div data-sticky class="py-2">
-            <MarketTabs tabs={board.tabs} current={board.tab} href={tabHref} />
+            <TabBar {...marketTabs(board.tabs, board.tab, tabHref)} />
           </div>
           {board.cards.length ? (
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

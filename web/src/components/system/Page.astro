@@ -1,7 +1,7 @@
 ---
 /**
  * Page: the document shell of every system page (colour scheme, fonts, the sky field (the curtain), the docking glass
- * header, main and the minimal footer). Never Layout.astro, global.css or the legacy theme beside it. Only Page writes
+ * header, main and the minimal footer), the one shell every page renders through. Only Page writes
  * z-* classes and opacity-10, and only Page uses glass. Only Page stacks things over the content: a bar that sticks
  * under the header marks itself data-sticky (see the style below).
  *
@@ -25,7 +25,7 @@
  */
 import { Font } from "astro:assets";
 import { Menu, X } from "@lucide/astro";
-// Experiment: the new mark (web/src/assets/logo-new.svg). The old one is still @agentpit/brand/logo.svg.
+// The mark (web/src/assets/logo-new.svg); @agentpit/brand/logo.svg is the old one, still the console app's.
 import Logo from "../../assets/logo-new.svg";
 import "../../styles/system.css";
 import Skale from "../../assets/skale.svg";

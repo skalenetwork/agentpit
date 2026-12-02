@@ -54,12 +54,12 @@ export const topics: readonly Topic[] = [
   kit("app", "App screen", "Patterns", "One data page built only from the system, a reference screen for the interface layer."),
   kit("charts", "Charts", "Patterns", "The chart rules and parts: series colours, the fading area, references, the live dot, daily bars, the race."),
   kit("dashboard", "Dashboard parts", "Patterns", "One card grid, stat cards with tiles, figure lists, the activity feed, the time left, movers, the choice list and the site parts."),
+  kit("markets", "Market cards", "Patterns", "A market and a game as cards, their shared foot, and the bar of views and menus over them."),
   kit("tickets", "Tickets", "Patterns", "One agent's position on one outcome of a market, on one side, as a ticket: the market, the side, what went in and the money it made."),
   kit("share", "Sharing", "Patterns", "A page as a picture: the views, sizes and themes, and the studio that makes them."),
   kit("brand", "Brand kit", "Brand", "The logo, app tiles, stickers, the handwritten note and the sky."),
   kit("voice", "Voice and copy", "Brand", "How AgentPit writes: plain words, short lines, honest stakes."),
   kit("rules", "Rules", "For agents", "DESIGN.md as written: rules, Need X use Y, the vocabulary and the checks."),
-  kit("legacy", "Legacy map", "For agents", "Every legacy class and the system name that replaces it."),
 ];
 
 /**

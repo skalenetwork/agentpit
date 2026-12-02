@@ -5,8 +5,8 @@
  * The @theme block opens with --*: initial, so Tailwind generates classes only for the keys below: an off-system class
  * (p-7, text-sm, bg-white, rounded-lg, font-medium, duration-fast) compiles to nothing.
  *
- * Every live page loads it through its one Tailwind entry, web/src/styles/system.css, except the sports market pages,
- * which stay on ../theme.css with the app. The rules for using it are in DESIGN.md beside this file. system.test.ts
+ * Every page of the site loads it through its one Tailwind entry, web/src/styles/system.css; only the console app
+ * (app/) is still on ../theme.css. The rules for using it are in DESIGN.md beside this file. system.test.ts
  * and the /kit pages read this file through tokens.ts, so keep its layout:
  *   - one declaration per line, with a trailing comment that says what it is for;
  *   - a group comment, written "@group <id>: <what the group is>", before each run of declarations or utilities;
@@ -76,7 +76,7 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* Things that travel or draw on screen: the header dock, the arrow draw, the sky fade, the live pulse. */
   --ease-spring: linear(0, 0.035, 0.125, 0.248, 0.386, 0.525, 0.657, 0.773, 0.872, 0.95, 1.01, 1.051, 1.078, 1.091, 1.095, 1.091, 1.082, 1.07, 1.057, 1.044, 1.032, 1.021, 1.012, 1.004, 0.999, 0.995, 0.992, 0.991, 0.991, 0.991, 0.992, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1, 1, 1); /* A damped spring (ratio 0.6, 9.5% overshoot) sampled over 420ms. Only with --duration-base. */
   --dimmed: 0.5; /* What the rest of a chart falls to while one part is hovered: half, so the hovered part stands out and the others stay readable. */
-  --faded: 0.15; /* What the other lanes of a race fall to while one is followed: far back, so the one lane reads alone through the crossings. */
+  --faded: 0.15; /* Far back: the other lanes of a race while one is followed (so the one lane reads alone through the crossings), and a team's colour behind its price. */
 
   /* @group layout: Sizes derived from the keys, not utilities. */
   --height-header: calc(var(--height-control) + 2 * var(--spacing-4)); /* The header bar, 60px: a control plus a 16px inset above and below. Page and Sentence offset by it; anchors clear it. */

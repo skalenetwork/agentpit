@@ -1,14 +1,14 @@
 /**
- * The legacy-to-system rename map: the one place that says what replaces a class the design system does not have.
- * The class gate (system.test.ts) prints these fixes in its failure messages and its migration audit, and /kit/legacy
- * renders the same table. When the live site adopts the system, extend this map instead of writing the mapping again.
+ * The rename map: the one place that says what replaces a class the design system does not have (the old theme's,
+ * Tailwind's defaults). The class gate (system.test.ts) prints these fixes in its failure messages, so a class from
+ * the old site or from habit gets its system name. Extend this map instead of writing a mapping again.
  *
  * Kept out of system.css's @source on purpose: it names banned classes, which must never compile into the kit's CSS.
  */
 
 /** Exact classes and their fix. "delete" means the role or the default already does it. */
 export const renames: Readonly<Record<string, string>> = {
-  // Legacy theme (packages/brand/theme.css and global.css)
+  // The old theme (packages/brand/theme.css, still the console app's)
   "text-caption": "text-fine (12/16: badges, table heads, captions) or text-label (13/20 interface text)",
   "text-heading": "text-display",
   "text-figure": "text-title tabular-nums",
