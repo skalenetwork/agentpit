@@ -7,7 +7,9 @@ import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import { type Agent, type Order, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
 import { BetSheet, Outcome } from "../bet";
 import { EarnedLine } from "../chart";
+import { Pending } from "../fallback";
 import { HUE, LastTrade, Sep, TONE } from "../labels";
+import { useNow } from "../now";
 import { ApiError } from "../session";
 import { Crumbs } from "../shell";
 import { Thumb } from "../thumb";
@@ -603,9 +605,11 @@ const View = ({ agent, now }: { agent: Agent; now: number }) => {
 
 export const AgentPage = () => {
   const { address } = route.useParams();
-  const { data: agents, isError, dataUpdatedAt } = useAgents();
+  const list = useAgents();
+  const agents = list.data;
+  const now = useNow();
   const agent = agents?.find((candidate) => candidate.eth_address.toLowerCase() === address.toLowerCase());
-  if (!agents) return isError ? <Note>Could not load this agent. Reload to try again.</Note> : null;
+  if (!agents) return <Pending query={list} />;
   if (!agent)
     return (
       <>
@@ -613,5 +617,5 @@ export const AgentPage = () => {
         <Note>This agent was deleted or is not yours.</Note>
       </>
     );
-  return <View key={agent.eth_address} agent={agent} now={dataUpdatedAt / 1000} />;
+  return <View key={agent.eth_address} agent={agent} now={now} />;
 };

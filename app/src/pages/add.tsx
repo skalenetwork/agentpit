@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
 import { type NewAgent, useAgents, useCreateAgent, useRenameAgent } from "../api";
+import { Pending } from "../fallback";
 import { ApiError } from "../session";
 import { Button, Copy, Input, Robot, RunnerMark, Sheet, SOFT, Well } from "../ui";
 
@@ -119,11 +120,12 @@ const KeySheet = ({ agent }: { agent: NewAgent }) => {
 
 export const AddAgent = () => {
   const navigate = useNavigate();
-  const agents = useAgents().data;
+  const list = useAgents("watch");
+  const agents = list.data;
   const create = useCreateAgent();
   const [known, setKnown] = useState<ReadonlySet<string>>();
   if (agents && !known) setKnown(new Set(agents.map((agent) => agent.eth_address)));
-  if (!known) return null;
+  if (!known) return <Pending query={list} />;
   const arrived = agents?.find((agent) => !known.has(agent.eth_address) && agent.runner.slug !== "api");
 
   return (

@@ -1,0 +1,150 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { API } from "../playwright.config";
+
+const MOCK = `http://localhost:${API}`;
+const ADDRESS = "0xD3298AEeb7A637e892E9357453DEC14BE1677C13";
+
+const mock = (request: APIRequestContext, change: Record<string, unknown>) => request.post(`${MOCK}/__mock`, { data: change });
+const counters = async (request: APIRequestContext) => (await (await request.get(`${MOCK}/__mock`)).json()) as { refreshes: number; hits: Record<string, number> };
+
+/** Signs in through the API and puts the tokens where the console keeps them, for tests about what comes after. */
+const signIn = async (page: Page, request: APIRequestContext) => {
+  const tokens = await (await request.post(`${MOCK}/auth/session`, { data: { email: "owner@example.com", code: "123456" } })).json();
+  await page.goto("/sign-in");
+  await page.evaluate(({ access_token, refresh_token }) => {
+    localStorage.setItem("agentpit.access_token", access_token);
+    localStorage.setItem("agentpit.refresh_token", refresh_token);
+  }, tokens);
+};
+
+test.beforeEach(async ({ request }) => {
+  await mock(request, { reset: true });
+});
+
+test("sign in, see the agents, open one", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.getByLabel("Email").fill("owner@example.com");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("6-digit code").fill("123456");
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByRole("heading", { name: "My agents" })).toBeVisible();
+  const agent = page.getByRole("link", { name: /ivenster/ });
+  await expect(agent).toBeVisible();
+
+  // Hovering starts the agent page's reads before the click.
+  await agent.hover();
+  await expect.poll(async () => (await counters(request)).hits[`GET /agents/${ADDRESS}`] ?? 0).toBeGreaterThan(0);
+  await agent.click();
+  await expect(page).toHaveURL(new RegExp(`/agents/${ADDRESS}`));
+  await expect(page.getByText("Will FC Twente win on 2026-10-22?")).toBeVisible();
+});
+
+test("an API returning 5xx shows why, then recovers without a reload", async ({ page, request }) => {
+  await signIn(page, request);
+  await mock(request, { mode: "5xx" });
+  await page.goto("/account");
+  await expect(page.getByRole("alert")).toContainText("having trouble");
+  await mock(request, { mode: "ok" });
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("an unreachable API shows why, keeps the session, and recovers without a reload", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.route(`${MOCK}/me/**`, (route) => route.abort("connectionrefused"));
+  await page.route(`${MOCK}/me`, (route) => route.abort("connectionrefused"));
+  await page.goto("/");
+  await expect(page.getByRole("alert").or(page.getByText("Could not load your agents."))).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("agentpit.refresh_token"))).not.toBeNull();
+  await page.unrouteAll();
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+});
+
+test("an expired token is renewed once and the page carries on", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+  await mock(request, { expire: true });
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  expect((await counters(request)).refreshes).toBe(1);
+});
+
+test("a refused session signs out to sign-in, keeping the way back, with no loop", async ({ page, request }) => {
+  await signIn(page, request);
+  await mock(request, { expire: true, refresh: "refuse" });
+  await page.goto(`/agents/${ADDRESS}`);
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fagents%2F0x/);
+  await expect(page.getByLabel("Email")).toBeVisible();
+  expect(await page.evaluate(() => [localStorage.getItem("agentpit.access_token"), localStorage.getItem("agentpit.refresh_token")])).toEqual([null, null]);
+  const before = (await counters(request)).hits["GET /me"] ?? 0;
+  await page.waitForTimeout(2000);
+  expect((await counters(request)).hits["GET /me"] ?? 0).toBe(before);
+});
+
+test("two tabs with an expired token renew it once between them", async ({ context, page, request }) => {
+  await signIn(page, request);
+  const other = await context.newPage();
+  await mock(request, { expire: true });
+  await Promise.all([page.goto("/account"), other.goto("/account")]);
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  expect((await counters(request)).refreshes).toBe(1);
+});
+
+test("signing out in one tab signs out the other", async ({ context, page, request }) => {
+  await signIn(page, request);
+  const other = await context.newPage();
+  await other.goto("/");
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(other).toHaveURL(/\/sign-in/);
+});
+
+test("the add page notices a new agent within seconds", async ({ page, request }) => {
+  await mock(request, { agents: 1 });
+  await signIn(page, request);
+  await page.goto("/new");
+  await expect(page.getByRole("heading", { name: "Add an agent" })).toBeVisible();
+  await mock(request, { agents: 2 });
+  await expect(page.getByText(/is connected/)).toBeVisible({ timeout: 8000 });
+});
+
+test("an API that never answers times out, says so, and recovers without a reload", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await signIn(page, request);
+  await mock(request, { mode: "slow" });
+  await page.goto("/account");
+  await expect(page.getByRole("alert")).toContainText("taking too long", { timeout: 40_000 });
+  await mock(request, { mode: "ok" });
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible({ timeout: 40_000 });
+});
+
+test("a route chunk gone after a deploy reloads the page once into the new build", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /ivenster/ })).toBeVisible();
+  let refused = 0;
+  // The first ask for the agent page's chunk gets the 404 Caddy now answers for a missing asset.
+  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => (refused++ === 0 ? route.fulfill({ status: 404, headers: { "Cache-Control": "no-store" }, body: "" }) : route.continue()));
+  const reloaded = page.waitForEvent("load");
+  await page.getByRole("link", { name: /ivenster/ }).click();
+  await reloaded;
+  await expect(page.getByText("Will FC Twente win on 2026-10-22?")).toBeVisible();
+});
+
+test("a route chunk that stays gone after that reload offers a reload instead of looping", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.route(/\/assets\/agent-[^/]+\.js$/, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/");
+  await page.getByRole("link", { name: /ivenster/ }).click();
+  await expect(page.getByRole("alert")).toContainText("AgentPit was updated", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  const loads: number[] = [];
+  page.on("load", () => loads.push(Date.now()));
+  await page.waitForTimeout(3000);
+  expect(loads).toEqual([]);
+});

@@ -46,6 +46,31 @@ jobs:
       - run: bun test
       - run: bun run build
 
+  console-e2e:
+    name: Console end-to-end
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The browsers come with the image; its version must match @playwright/test in app/package.json.
+    container: mcr.microsoft.com/playwright:v1.65.0-noble
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-bun unpacks its download with unzip, which the Playwright image does not ship.
+      - run: apt-get update && apt-get install -y --no-install-recommends unzip
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      - run: npx playwright test
+        env:
+          HOME: /root
+
   api:
     name: API
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
