@@ -13,6 +13,7 @@ from typing import Any, TypeVar
 from fastapi import Request, Response
 from pydantic import BaseModel
 
+from agentpit.api.snapshot_fastpath import FAST
 from agentpit.services.snapshot import Built, Rendered, weak_etag
 
 T = TypeVar("T")
@@ -73,11 +74,11 @@ def render(built: Built[T], key: Any, model: Callable[[T], BaseModel], *, cached
 def respond(
     request: Request, rendered: Rendered, as_of: float, *, max_age: int, stale_while_revalidate: int = 60
 ) -> Response:
-    return conditional(
-        request,
-        rendered,
-        {**cache_headers(max_age, stale_while_revalidate), AS_OF_HEADER: str(int(as_of))},
-    )
+    """The answer, remembered for the fast path (`snapshot_fastpath`) when
+    every snapshot it read is fresh."""
+    headers = {**cache_headers(max_age, stale_while_revalidate), AS_OF_HEADER: str(int(as_of))}
+    FAST.remember(request, rendered, {"ETag": rendered.etag, **headers})
+    return conditional(request, rendered, headers)
 
 
 def snapshot_response(

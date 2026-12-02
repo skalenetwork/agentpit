@@ -243,3 +243,51 @@ def test_a_kick_that_cannot_start_a_thread_releases_the_lock(snap, monkeypatch):
         s.get(lambda: 1)
     monkeypatch.undo()
     assert s.refresh(lambda: 2).value == 2
+
+
+def test_a_snapshot_map_keeps_at_most_capacity_dropping_the_least_recently_read():
+    from agentpit.services.snapshot import SnapshotMap
+
+    m = SnapshotMap[str]("test_map_capacity", max_age=60.0, capacity=2)
+    m.get("a", lambda: "A")
+    m.get("b", lambda: "B")
+    m.get("a", lambda: "A2")  # a is now the most recent
+    m.get("c", lambda: "C")
+    assert len(m) == 2
+    assert m.get("a", lambda: "rebuilt").value == "A"
+    assert m.get("b", lambda: "rebuilt").value == "rebuilt"
+
+
+def test_a_snapshot_map_does_not_keep_a_key_whose_first_build_failed():
+    from agentpit.services.snapshot import SnapshotMap
+
+    m = SnapshotMap[str]("test_map_failure", max_age=60.0, capacity=8)
+
+    def boom() -> str:
+        raise LookupError("gone")
+
+    with pytest.raises(LookupError):
+        m.get("x", boom)
+    assert len(m) == 0
+    assert "test_map_failure:x" not in snapshot_health()
+
+
+def test_a_snapshot_map_serves_stale_and_rebuilds_on_its_own_workers():
+    import threading
+
+    from agentpit.services.snapshot import SnapshotMap
+
+    m = SnapshotMap[str]("test_map_stale", max_age=60.0, capacity=8, workers=1)
+    m.get("k", lambda: "old", max_age=60.0)
+    m.serve_stale()
+    m.entry("k").expire()
+    names: list[str] = []
+
+    def build() -> str:
+        names.append(threading.current_thread().name)
+        return "new"
+
+    assert m.get("k", build).value == "old"
+    m.entry("k").settle()
+    assert m.get("k", build).value == "new"
+    assert names and names[0].startswith("test_map_stale-refresh")

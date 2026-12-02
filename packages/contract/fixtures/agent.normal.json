@@ -1856,7 +1856,8 @@
   "headers": {
     "cache-control": "public, no-cache",
     "cdn-cache-control": "public, max-age=5, stale-while-revalidate=60",
-    "etag": "W/\"4bd66e7b123807235eb51c12\""
+    "etag": "W/\"4bd66e7b123807235eb51c12\"",
+    "x-as-of": "1795791537"
   },
   "request": "GET /agents/0x0000000000000000000000000000000000000096",
   "status": 200

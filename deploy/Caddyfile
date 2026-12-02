@@ -17,7 +17,9 @@
 
 # --- UI: static SPA ------------------------------------------------------------
 app.agentpit.dev {
-	encode gzip
+	# zstd where the browser takes it (Chrome, Firefox, Edge), gzip otherwise:
+	# the same pair the api block answers with.
+	encode zstd gzip
 
 	root * /srv
 
@@ -49,8 +51,29 @@ app.agentpit.dev {
 	# caches it heuristically, for 10% of its age: the 2026-09-21 deploy replaced
 	# a month-old file, and returning visitors kept the old app for days. no-cache
 	# still lets them keep it, but asks first; the ETag makes that a cheap 304.
-	@app not path /assets/*
+	# Not /api/*: those answers carry the API's own caching headers.
+	@app not path /assets/* /api/*
 	header @app Cache-Control "no-cache"
+
+	# The API on the console's own origin: /api/leaderboard is the api's
+	# /leaderboard. A same-origin request needs no CORS preflight and shares the
+	# page's connection, so the console can drop its cross-origin calls to
+	# api.agentpit.dev whenever it is ready; until then nothing uses this.
+	#
+	# Safe for the per-address rate limits: this Caddy forwards to the same
+	# upstream from the same `edge` network and sets X-Forwarded-For the same
+	# way as the api block, so the api sees the same client address either way
+	# (FORWARDED_ALLOW_IPS trusts only that subnet). The two hosts share one
+	# bucket per address. The body limit and the /metrics block match the
+	# api block's.
+	handle_path /api/* {
+		request_body {
+			max_size 1MB
+		}
+		@internal path /metrics /metrics/*
+		respond @internal 404
+		reverse_proxy api:8000
+	}
 
 	handle {
 		try_files {path} /index.html
