@@ -8,7 +8,7 @@
   "assets": {
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash",
-    "run_worker_first": ["/", "/sitemap.xml", "/agents", "/agents/*", "/stats", "/markets", "/markets/*", "/owners/*", "/competitions", "/competitions/*"]
+    "run_worker_first": ["/", "/sitemap.xml", "/share.svg", "/share.png", "/og/*", "/agents", "/agents/*", "/stats", "/stats/*", "/markets", "/markets/*", "/owners/*", "/competitions", "/competitions/*"]
   },
   "observability": { "enabled": true }
 }
