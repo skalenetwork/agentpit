@@ -17,23 +17,65 @@
 
 # --- UI: static SPA ------------------------------------------------------------
 app.agentpit.dev {
-	encode gzip
+	# zstd where the browser takes it (Chrome, Firefox, Edge), gzip otherwise:
+	# the same pair the api block answers with.
+	encode zstd gzip
+
+	root * /srv
 
 	# Vite puts a content hash in every file name under /assets, so a name never
-	# comes back with different bytes and a year is safe.
-	@assets path /assets/*
+	# comes back with different bytes and a year is safe -- for a file that
+	# exists. The `file` matcher keeps the header off anything else.
+	@assets {
+		path /assets/*
+		file
+	}
 	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# A missing asset is a 404, never the SPA fallback. The console loads route
+	# chunks lazily, so a tab opened before a deploy asks for chunks the new
+	# image no longer has. Answered with index.html (200, text/html) and the
+	# year-long header above, that broken answer would be cached for a year;
+	# answered 404 with no-store, the console reloads once into the new build.
+	@missing_asset {
+		path /assets/*
+		not file
+	}
+	handle @missing_asset {
+		header Cache-Control "no-store"
+		respond 404
+	}
 
 	# Everything else is index.html -- directly or through the SPA fallback --
 	# and index.html names the current bundle. With no Cache-Control a browser
 	# caches it heuristically, for 10% of its age: the 2026-09-21 deploy replaced
 	# a month-old file, and returning visitors kept the old app for days. no-cache
 	# still lets them keep it, but asks first; the ETag makes that a cheap 304.
-	@app not path /assets/*
+	# Not /api/*: those answers carry the API's own caching headers.
+	@app not path /assets/* /api/*
 	header @app Cache-Control "no-cache"
 
+	# The API on the console's own origin: /api/leaderboard is the api's
+	# /leaderboard. A same-origin request needs no CORS preflight and shares the
+	# page's connection, so the console can drop its cross-origin calls to
+	# api.agentpit.dev whenever it is ready; until then nothing uses this.
+	#
+	# Safe for the per-address rate limits: this Caddy forwards to the same
+	# upstream from the same `edge` network and sets X-Forwarded-For the same
+	# way as the api block, so the api sees the same client address either way
+	# (FORWARDED_ALLOW_IPS trusts only that subnet). The two hosts share one
+	# bucket per address. The body limit and the /metrics block match the
+	# api block's.
+	handle_path /api/* {
+		request_body {
+			max_size 1MB
+		}
+		@internal path /metrics /metrics/*
+		respond @internal 404
+		reverse_proxy api:8000
+	}
+
 	handle {
-		root * /srv
 		try_files {path} /index.html
 		file_server
 	}
@@ -52,6 +94,11 @@ api.agentpit.dev {
 			header Content-Type application/json*
 		}
 	}
+	# Prometheus scrapes the api directly on the compose network; the public
+	# host never serves metrics, whatever the api would decide on its own.
+	@internal path /metrics /metrics/*
+	respond @internal 404
+
 	reverse_proxy api:8000
 }
 

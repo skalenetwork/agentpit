@@ -21,11 +21,21 @@ COPY scripts/backfill_*.py scripts/
 
 # deployments/local.json is bind-mounted at runtime (Settings default path is
 # deployments/local.json relative to the workdir) — see compose.
+#
 # `--proxy-headers` is what makes `request.client.host` the real caller
-# rather than Caddy, and the per-IP rate limit on /auth/code is meaningless
-# without it -- every request would land in one bucket. `*` is safe ONLY
-# because this service publishes no ports: Caddy on the compose network is
-# the only thing that can reach it, so nobody outside can forge the header.
-# Publish a port here and this line becomes a hole.
+# rather than Caddy; every per-address rate limit is meaningless without it.
+# WHICH proxies are trusted comes from FORWARDED_ALLOW_IPS, which compose
+# sets to the `edge` network's subnet -- the only network Caddy is on. It was
+# `*`, safe only while no other container could reach this one; a fixed
+# subnet stays safe when one does. Run outside compose, uvicorn's default is
+# 127.0.0.1: no forwarded header is believed.
+#
+# Shutdown: on SIGTERM the app starts draining at once (/readyz 503, /live
+# streams end) and uvicorn waits up to 60 s for in-flight requests -- an
+# order waiting on its settlement among them -- before cancelling. Compose's
+# stop_grace_period must stay above that, or docker SIGKILLs mid-drain.
+#
+# `--no-access-log`: the app writes its own access line per request, as JSON
+# with the request id and duration (agentpit/ops/http.py).
 CMD ["uvicorn", "agentpit.api.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-graceful-shutdown", "5"]
+     "--proxy-headers", "--timeout-graceful-shutdown", "60", "--no-access-log"]

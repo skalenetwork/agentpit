@@ -8,6 +8,7 @@ from agentpit.datastructures.bet import CLOSED_SHOWN, Bet, BetStatus
 from agentpit.datastructures.market_context import MarketContext
 from agentpit.domain.runner import Runner, runner_for
 from agentpit.services.leaderboard_service import Holdings, LeaderboardRow, share_text
+from agentpit.services.snapshot import SnapshotMap
 
 Tag = Literal["busiest", "closestBattle"]
 
@@ -145,3 +146,12 @@ def build_profile(
             **{s: BetTotal(n=len(group), pnl=str(sum(int(b.pnl) for b in group))) for s, group in totals.items()}
         ),
     )
+
+
+#: Each agent's page by lowercase address, rebuilt as often as the board (the
+#: route passes its max age). Profiles were built in the request -- the
+#: board, the holdings and three queries -- which took 0.6-1.1 s on
+#: production under load. Bounded: the least recently read page past
+#: `capacity` is dropped, and only agents on the board are ever stored.
+PROFILES: "SnapshotMap[AgentProfile]" = SnapshotMap("agent_profiles", max_age=5.0, capacity=1024)
+

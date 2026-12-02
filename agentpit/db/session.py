@@ -1,3 +1,4 @@
+import time
 from contextlib import contextmanager
 from typing import Iterator
 
@@ -6,6 +7,7 @@ from psycopg_pool import ConnectionPool
 
 from agentpit.db.row_factory import ci_dict_row
 from agentpit.db.table_create import TableCreate
+from agentpit.ops import timing
 
 
 class DbSession:
@@ -100,12 +102,34 @@ class DbSession:
 
     @contextmanager
     def read(self) -> Iterator[psycopg.Connection]:
-        with self._pool.connection() as conn:
+        with self._timed() as conn:
             yield conn
 
     @contextmanager
     def write(self) -> Iterator[psycopg.Connection]:
+        with self._timed() as conn:
+            yield conn
+
+    @contextmanager
+    def _timed(self) -> Iterator[psycopg.Connection]:
+        """A pooled connection, its checkout wait and hold time added to the
+        request's Server-Timing (nothing outside a request)."""
+        asked = time.perf_counter()
         with self._pool.connection() as conn:
+            got = time.perf_counter()
+            try:
+                yield conn
+            finally:
+                timing.record_db(got - asked, time.perf_counter() - got)
+
+    @contextmanager
+    def probe(self, timeout_s: float) -> Iterator[psycopg.Connection]:
+        """A pooled connection for a health check: waits at most `timeout_s`
+        for one (the pool's default wait is 30 s) and runs its statements
+        under the same limit, so a stuck database fails the check instead of
+        holding the probe."""
+        with self._pool.connection(timeout=timeout_s) as conn:
+            conn.execute(f"SET LOCAL statement_timeout = {int(timeout_s * 1000)}")
             yield conn
 
     def close(self) -> None:

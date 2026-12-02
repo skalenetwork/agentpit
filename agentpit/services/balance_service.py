@@ -64,7 +64,11 @@ class BalanceService:
         with self._db.read() as conn:
             last = TableRead.get_last_topup_at(conn, user.user_id)
             paused = TableRead.topup_paused_until(conn, user.user_id, int(time.time()))
-        return max(next_allowed_at(last, self._settings.topup_cooldown_seconds), paused or 0)
+        return self.next_allowed_from(last, paused)
+
+    def next_allowed_from(self, last_topup_at: int | None, paused_until: int | None) -> int:
+        """`next_allowed` from figures already read (`TableRead.topup_states`)."""
+        return max(next_allowed_at(last_topup_at, self._settings.topup_cooldown_seconds), paused_until or 0)
 
     def _net_worth_raw(self, address: str) -> int:
         """Cash plus what the open positions are currently worth, raw.

@@ -968,17 +968,24 @@ def test_an_entry_pauses_top_ups_from_its_run_start_until_its_end_value_or_until
     conn.execute("UPDATE competitions SET STARTS_AT = %s", (now,))
     paused = balance.top_up(user, now)
     status = balance.next_allowed(user)
+    batched = TableRead.topup_states(conn, [user_id, "no-such-user"], now)
     claimed = TableWrite.claim_topup(conn, user_id, now, now, 1, G)
     conn.execute("UPDATE competitions SET STARTS_AT = %s, ENDS_AT = %s", (now - 60, now))
     unstarted = (balance.next_allowed(user), TableRead.topup_paused_until(conn, user_id, now))
+    unstarted_batched = TableRead.topup_states(conn, [user_id], now)[user_id][2]
     TableWrite.capture_entry(conn, SLUG, user_id, "START", G // 2, now - 60, None)
     started = TableRead.topup_paused_until(conn, user_id, now)
+    started_batched = TableRead.topup_states(conn, [user_id], now)[user_id][2]
     TableWrite.capture_entry(conn, SLUG, user_id, "END", G // 2, now, 1)
     resumed = balance.top_up(user, now)
 
     assert locked.minted_raw == G // 2
     assert (paused.minted_raw, paused.next_allowed_at, status, claimed) == (0, ends, ends, False)
     assert (unstarted, started) == ((0, None), now)
+    # The batched read for /me/agents answers what the one-account reads do.
+    last, _deposited, until = batched[user_id]
+    assert (balance.next_allowed_from(last, until), set(batched)) == (status, {user_id})
+    assert (unstarted_batched, started_batched) == (None, now)
     assert resumed.minted_raw == G // 2
 
 

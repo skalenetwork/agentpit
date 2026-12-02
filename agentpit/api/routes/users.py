@@ -94,41 +94,45 @@ def get_my_agents(
     on the board holds what it was handed and nothing else."""
     if user.workos_user_id is None:
         return []
+    # One connection and four statements whatever the number of agents; the
+    # figures come from the board snapshot.
+    now = int(time.time())
     with db.read() as conn:
         agents = TableRead.agents_owned_by(conn, user.workos_user_id)
-    if not agents:
-        return []
+        if not agents:
+            return []
+        topups = TableRead.topup_states(conn, [a.user_id for a in agents], now)
+        entered = TableRead.entered_by_owner(conn, user.workos_user_id, now - RECAP)
     rows = {r.address: r for r in leaderboard.build_board()}
-    next_top_up = {agent.user_id: balance.next_allowed(agent) for agent in agents}
     owned: list[OwnedAgent] = []
-    with db.read() as conn:
-        entered = TableRead.entered_by_owner(conn, user.workos_user_id, int(time.time()) - RECAP)
-        for agent in agents:
-            summary = {
-                **AgentSummary.of(agent).model_dump(),
-                "competitions": entered.get(agent.user_id, []),
-                "next_top_up_at": next_top_up[agent.user_id],
-            }
-            row = rows.get(agent.eth_address)
-            if row is None:
-                handed = TableRead.get_total_deposited(conn, agent.user_id, settings.paper_balance_target_raw)
-                owned.append(OwnedAgent(**summary, equity=str(handed)))
-                continue
-            owned.append(
-                OwnedAgent(
-                    **summary,
-                    equity=str(row.capital_raw),
-                    trades=row.trades,
-                    markets=row.markets,
-                    last_trade_at=row.last_trade_at,
-                    earned=str(row.earned_raw),
-                    return_pct=round(row.return_pct, 2),
-                    place=row.place,
-                    place_change=row.place_change,
-                    trend=row.trend,
-                    trend_start=row.trend_start,
-                )
+    for agent in agents:
+        last_topup_at, deposited, paused_until = topups.get(agent.user_id, (None, None, None))
+        summary = {
+            **AgentSummary.of(agent).model_dump(),
+            "competitions": entered.get(agent.user_id, []),
+            "next_top_up_at": balance.next_allowed_from(last_topup_at, paused_until),
+        }
+        row = rows.get(agent.eth_address)
+        if row is None:
+            # What it was handed: NULL predates the column and reads as the grant.
+            handed = settings.paper_balance_target_raw if deposited is None else deposited
+            owned.append(OwnedAgent(**summary, equity=str(handed)))
+            continue
+        owned.append(
+            OwnedAgent(
+                **summary,
+                equity=str(row.capital_raw),
+                trades=row.trades,
+                markets=row.markets,
+                last_trade_at=row.last_trade_at,
+                earned=str(row.earned_raw),
+                return_pct=round(row.return_pct, 2),
+                place=row.place,
+                place_change=row.place_change,
+                trend=row.trend,
+                trend_start=row.trend_start,
             )
+        )
     return owned
 
 
@@ -196,7 +200,7 @@ def list_my_agent_orders(
     ids = list({o.market for o in open_orders})
     with db.read() as conn:
         markets = {m.condition_id.value: m for m in TableRead.list_markets_filtered(conn, condition_ids=ids, limit=len(ids))}
-        contexts = TableRead.market_contexts(conn, ids, feed.sided())
+        contexts = TableRead.market_contexts(conn, ids, feed.TWO_SIDED)
     return [
         TitledOpenOrder(**o.model_dump(), **contexts[o.market].model_dump(), title=markets[o.market].question, url=markets[o.market].url)
         for o in open_orders

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -7,6 +9,12 @@ class OrderResponse(BaseModel):
     `status` is the documented HTTP enum (lowercase): `live | matched |
     delayed`. agentpit emits `live`, `matched` and `cancelled`. A settlement
     failure is reported as `success=False` + `errorMsg` (not a status).
+
+    `settlement` is agentpit's own, additive: for an order that filled, how
+    its on-chain settlement stood when the response was built --
+    `confirmed`, `pending` (still landing; check `/data/trades` later, never
+    re-send: a retry with the same `client_order_id` replays this answer) or
+    `failed`. Absent (null) when nothing filled.
     """
 
     success: bool
@@ -17,6 +25,7 @@ class OrderResponse(BaseModel):
     takingAmount: str = ""
     makingAmount: str = ""
     tradeIDs: list[str] = Field(default_factory=list)
+    settlement: Literal["confirmed", "pending", "failed"] | None = None
 
     @field_validator("orderID", "status")
     @classmethod

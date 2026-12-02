@@ -1,6 +1,7 @@
 import json
 import time
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
+from functools import lru_cache
 from datetime import date
 from typing import NamedTuple
 
@@ -286,6 +287,15 @@ def _row_to_market(row) -> Market:
     )
 
 
+@lru_cache(maxsize=4096)
+def _account(private_key: str) -> LocalAccount:
+    """The signer for a stored key. Deriving it is an elliptic-curve multiply
+    and a hash, and every user row read paid it: on /me/agents, once per
+    agent, holding the interpreter lock other requests wait on. Accounts are
+    immutable, so one per key is shared."""
+    return Account.from_key(parse_32b_hex_private_key(private_key))
+
+
 class TableRead:
     #: Polymarket's grace: a GTD order dies one minute BEFORE its stated
     #: expiration. Their clients compensate by sending `now + 60 + N` for a
@@ -481,8 +491,7 @@ class TableRead:
 
     @staticmethod
     def _row_to_user(row) -> "User":
-        existing_key = parse_32b_hex_private_key(row["ETH_PRIVATE_KEY"])
-        acct = Account.from_key(existing_key)
+        acct = _account(row["ETH_PRIVATE_KEY"])
         return User(
             user_id=row["USER_ID"],
             email=row["EMAIL"],
@@ -1076,6 +1085,29 @@ class TableRead:
         return closes
 
     @staticmethod
+    def topup_states(
+        db: psycopg.Connection, user_ids: "list[str]", now: int
+    ) -> "dict[str, tuple[int | None, int | None, int | None]]":
+        """user_id -> (LAST_TOPUP_AT, TOTAL_DEPOSITED, the latest end among the
+        entries pausing its top-ups), for many accounts in one statement:
+        what `get_last_topup_at`, `get_total_deposited` and
+        `topup_paused_until` read one account and one query at a time."""
+        rows = db.execute(
+            "SELECT u.USER_ID, u.LAST_TOPUP_AT, u.TOTAL_DEPOSITED, "
+            f"(SELECT MAX(c.ENDS_AT) {TableRead.PAUSING_ENTRIES.replace('e.USER_ID = %s', 'e.USER_ID = u.USER_ID')}) AS UNTIL "
+            "FROM users u WHERE u.USER_ID = ANY(%s)",
+            (now, now, user_ids),
+        ).fetchall()
+        return {
+            r["USER_ID"]: (
+                r["LAST_TOPUP_AT"],
+                None if r["TOTAL_DEPOSITED"] is None else int(r["TOTAL_DEPOSITED"]),
+                r["UNTIL"],
+            )
+            for r in rows
+        }
+
+    @staticmethod
     def topup_paused_until(db: psycopg.Connection, user_id: str, now: int) -> int | None:
         """The latest end among the entries pausing the account's top-ups; None when none do."""
         row = db.execute(
@@ -1506,7 +1538,7 @@ class TableRead:
 
     @staticmethod
     def market_contexts(
-        db: psycopg.Connection, condition_ids: "list[str]", sided: "list[str]"
+        db: psycopg.Connection, condition_ids: "list[str]", sided: "Container[str]"
     ) -> "dict[str, MarketContext]":
         """The event title only when the event groups several markets and reads
         differently; the winner is the only paid outcome's label."""
@@ -1519,7 +1551,7 @@ class TableRead:
             (condition_ids,),
         ).fetchall()
         kickoffs = TableRead.kickoffs_by_condition_id(db, condition_ids)
-        open_books = set(sided)
+        open_books = set(sided) if isinstance(sided, list) else sided
         return {
             str(r["CONDITION_ID"]): MarketContext(
                 eventTitle=r["EVENT_TITLE"], endDate=r["END_DATE"], resolvedAt=r["RESOLVED_AT"], winner=r["WINNER"],

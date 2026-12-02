@@ -3,9 +3,11 @@ import { count, dollars, pct, signedDollars, tone } from "@agentpit/brand/format
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Plus, Trophy } from "lucide-react";
 import { useState } from "react";
-import { type Agent, useAgents, useCompetitions } from "../api";
+import { type Agent, refreshing, useAgents, useCompetitions } from "../api";
 import { Spark } from "../chart";
+import { marked, REFRESHING } from "../fallback";
 import { LastTrade, Sep, TONE } from "../labels";
+import { useNow } from "../now";
 import { Button, MEDALS, RankMove, Robot, SOFT } from "../ui";
 
 const COLS = "grid grid-cols-[22px_36px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 sm:px-6 md:grid-cols-[24px_36px_minmax(0,1fr)_104px_104px_104px]";
@@ -50,9 +52,11 @@ export const Agents = () => {
   const [sort, setSort] = useState<Sort>("return_pct");
   const [up, setUp] = useState(false);
   const Arrow = up ? ArrowUp : ArrowDown;
-  const { data: agents, isError, refetch, dataUpdatedAt } = useAgents();
+  const list = useAgents();
+  const { data: agents, isError, refetch } = list;
+  const old = refreshing(list);
   const competitions = useCompetitions().data?.competitions ?? [];
-  const now = dataUpdatedAt / 1000;
+  const now = useNow();
   const head = (key: Sort, label: string, className: string) => (
     <button
       type="button"
@@ -76,7 +80,7 @@ export const Agents = () => {
         <div className="grid gap-0.5">
           <h1 className="text-title">My agents</h1>
           {agents && agents.length > 1 && (
-            <p className="text-caption text-muted tabular-nums">
+            <p {...marked(old)} className={`text-caption text-muted tabular-nums ${REFRESHING}`}>
               <span className="font-medium text-ink">{dollars(agents.reduce((sum, agent) => sum + agent.equity, 0))}</span> equity
             </p>
           )}
@@ -93,7 +97,7 @@ export const Agents = () => {
         </div>
       )}
       {(agents || !isError) && (
-        <div aria-busy={!agents} className={`mt-5 overflow-hidden sm:mt-7 ${SOFT}`}>
+        <div aria-busy={!agents} {...marked(old)} className={`mt-5 overflow-hidden sm:mt-7 ${SOFT} ${REFRESHING}`}>
           <div className={`${COLS} min-h-10 text-caption text-muted`}>
             {head("place", "#", "justify-center")}
             <span className="col-span-2">Agent</span>

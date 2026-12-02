@@ -5,15 +5,15 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
 from agentpit.api import paging
-from agentpit.api.deps import LeaderboardServiceDep, SessionDep
+from agentpit.api.deps import LeaderboardServiceDep, SessionDep, SettingsDep
 from agentpit.api.snapshot_response import render, respond
 from agentpit.db.session import DbSession
 from agentpit.domain.exceptions import NotFoundError
 from agentpit.db.table_read import TableRead
 from agentpit.liquidity import feed
 from agentpit.domain.runner import Runner, runner_for
-from agentpit.services.agent_profile import AgentProfile, build_profile
-from agentpit.services.leaderboard_service import SORTS, LeaderboardRow, compute_return_pct, rank_rows
+from agentpit.services.agent_profile import PROFILES, AgentProfile, build_profile
+from agentpit.services.leaderboard_service import SORTS, LeaderboardRow, LeaderboardService, compute_return_pct, rank_rows
 from agentpit.services.snapshot import Built, Rendered, Snapshot
 
 router = APIRouter(tags=["leaderboard"])
@@ -152,22 +152,44 @@ def leaderboard_page(
 
 @router.get("/agents/{address}", response_model=AgentProfile)
 def get_agent(
+    request: Request,
     address: str,
     service: LeaderboardServiceDep,
     db: SessionDep,
-) -> AgentProfile:
+    settings: SettingsDep,
+) -> Response:
     """One agent's whole page in one read: the board and the latest
     valuation's holdings and bets. Any letter case; an agent not on the board
-    is a 404 (the error envelope, `code` not_found)."""
+    is a 404 (the error envelope, `code` not_found).
+
+    Served from a per-agent snapshot rebuilt as often as the board, with a
+    weak ETag (304 on a match) and `X-As-Of`, the unix second it was built."""
+    row = _board_row(service.board_snapshot().value, address)
+    if row is None:
+        raise NotFoundError("There is no agent at that address on the board.")
+    built = PROFILES.get(
+        row.address.lower(), lambda: agent_profile(service, db, row.address), max_age=settings.board_ttl_seconds
+    )
+    return respond(request, render(built, "profile", lambda profile: profile), built.as_of, max_age=5)
+
+
+def _board_row(board: "list[LeaderboardRow]", address: str) -> "LeaderboardRow | None":
+    wanted = address.lower()
+    return next((r for r in board if r.address.lower() == wanted), None)
+
+
+def agent_profile(service: LeaderboardService, db: DbSession, address: str) -> AgentProfile:
+    """The page as of now: the board, the latest valuation and the market
+    contexts its bets need."""
     board = rank_rows(service.build_board(), "return")
-    row = next((r for r in board if r.address.lower() == address.lower()), None)
+    row = _board_row(board, address)
     if row is None:
         raise NotFoundError("There is no agent at that address on the board.")
     held = service.holdings(row.address)
     ids = [b.conditionId for b in held.bets]
     with db.read() as conn:
         categories = TableRead.categories_by_condition_id(conn, ids)
-        contexts = TableRead.market_contexts(conn, ids, feed.sided())
+        contexts = TableRead.market_contexts(conn, ids, feed.TWO_SIDED)
     return build_profile(row, board, held, categories, contexts)
 
 

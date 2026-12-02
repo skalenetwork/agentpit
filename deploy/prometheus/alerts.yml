@@ -1,0 +1,116 @@
+# Alert rules over the metrics in agentpit/ops/metrics.py. Every expression
+# names a metric defined there; rename one and change it here too.
+#
+# Severity: `page` wakes someone, `ticket` waits for working hours.
+groups:
+  - name: agentpit-availability
+    rules:
+      - alert: ApiDown
+        expr: up{job="agentpit-api"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: The api has not answered a scrape for 2 minutes.
+
+      - alert: ApiNotReady
+        expr: agentpit_ready == 0
+        for: 3m
+        labels: {severity: page}
+        annotations:
+          summary: /readyz has been 503 for 3 minutes (database unreachable, probe hung, or stuck starting).
+
+      - alert: HighServerErrorRate
+        expr: |
+          sum(rate(agentpit_http_5xx_total[5m]))
+            / clamp_min(sum(rate(agentpit_http_requests_total[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: More than 1% of requests answered 5xx over 5 minutes (target < 0.1%).
+
+      - alert: ElevatedServerErrors
+        expr: |
+          sum(rate(agentpit_http_5xx_total[15m]))
+            / clamp_min(sum(rate(agentpit_http_requests_total[15m])), 1e-9) > 0.001
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: 5xx rate above the 0.1% target for 15 minutes.
+
+      - alert: SlowLandingEndpoints
+        expr: |
+          histogram_quantile(0.95, sum by (le, route) (
+            rate(agentpit_http_request_duration_seconds_bucket{method="GET",route=~"/leaderboard|/stats|/competitions|/competitions/.slug.|/markets/board|/events"}[10m])
+          )) > 0.3
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "p95 of {{ $labels.route }} above 300 ms for 15 minutes."
+
+  - name: agentpit-trading
+    rules:
+      - alert: PolymarketFeedStalled
+        expr: agentpit_feed_stalled == 1
+        for: 1m
+        labels: {severity: page}
+        annotations:
+          summary: The Polymarket feed is stale and the kill switch is refusing orders.
+
+      - alert: PolymarketFeedLagging
+        expr: agentpit_feed_age_seconds > 20
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: No Polymarket event for over 20 s, repeatedly; the kill switch trips at 60 s.
+
+      - alert: SettlementBacklog
+        expr: agentpit_settlement_oldest_pending_age_seconds > 300
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: A fill has waited over 5 minutes for on-chain settlement.
+
+      - alert: OrdersRefusedInFlight
+        expr: increase(agentpit_inflight_orders_refused_total[10m]) > 50
+        labels: {severity: ticket}
+        annotations:
+          summary: Many orders refused by the in-flight cap; settlement is slow or a bot is flooding.
+
+  - name: agentpit-chain
+    rules:
+      - alert: AdminGasPaused
+        expr: agentpit_admin_gas_state == 2
+        for: 1m
+        labels: {severity: page}
+        annotations:
+          summary: The admin wallet is below its stop level; sponsored sends (fills, top-ups) are refused.
+
+      - alert: AdminGasLow
+        expr: agentpit_admin_gas_state == 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: The admin wallet is below its alarm level; refill it.
+
+      - alert: ChainHeadStale
+        expr: agentpit_chain_head_age_seconds > 120 or agentpit_chain_head_age_seconds == -1
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: The chain's latest block is over 2 minutes old, or the RPC is unreachable.
+
+  - name: agentpit-data
+    rules:
+      - alert: SnapshotStale
+        expr: agentpit_snapshot_age_seconds > 300 or agentpit_snapshot_age_seconds == -1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Snapshot {{ $labels.snapshot }} has not been rebuilt for over 5 minutes."
+
+      - alert: HealthProbeStuck
+        expr: agentpit_health_probe_age_seconds > 60
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: The health probe has not finished for over a minute; readiness data is stale.

@@ -18,6 +18,8 @@ def test_minimal_unfilled_order_defaults():
         "takingAmount": "",
         "makingAmount": "",
         "tradeIDs": [],
+        # agentpit's own, additive: null when nothing filled
+        "settlement": None,
     }
 
 

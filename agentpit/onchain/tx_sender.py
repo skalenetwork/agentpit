@@ -225,6 +225,11 @@ class AdminTxSender:
             self._admin_balance = balance
         return balance
 
+    def admin_balance(self) -> int | None:
+        """The admin balance in wei as last read, None before the first read."""
+        with self._gas_lock:
+            return self._admin_balance
+
     def gas_state(self) -> str:
         """'unknown' before the first refresh; then 'paused' below `stop_gas`
         worth of gas at the current price, 'low' below `alarm_gas`, else 'ok'."""
@@ -276,6 +281,7 @@ class AdminTxSender:
         gas: int | None = None,
         gas_buffer_pct: int = 20,
         essential: bool = False,
+        slot_timeout: float | None = None,
     ) -> PendingTx:
         """Broadcast `fn(...)` and return without waiting for it to mine.
 
@@ -286,9 +292,13 @@ class AdminTxSender:
 
         Every public send takes `essential`: only an essential one goes out
         while the admin-gas breaker is paused (`AdminGasPausedError` otherwise).
+        `slot_timeout` bounds the wait for a free in-flight slot (the sender's
+        own default otherwise); past it `TimeExhausted` and nothing was sent.
         """
         self._gate(essential)
-        return self._submit(self._call_base(fn), gas, gas_buffer_pct)
+        return self._submit(
+            self._call_base(fn), gas, gas_buffer_pct, slot_timeout=slot_timeout
+        )
 
     def submit_value(
         self,

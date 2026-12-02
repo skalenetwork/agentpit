@@ -31,6 +31,37 @@ RECONNECT_MIN_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 60.0
 BOOK_GRACE = 600
 _STARTED = time.monotonic()
+# When any connection last received an event from Polymarket (monotonic), or
+# None before the first. One clock for the whole feed, not one per book: a
+# quiet market legitimately goes minutes without an event, while ~1000
+# mirrored books together never fall silent unless the feed itself has.
+_last_event: float | None = None
+
+
+def note_event() -> None:
+    global _last_event
+    _last_event = time.monotonic()
+
+
+def age_seconds() -> float | None:
+    """Seconds since the feed last heard from Polymarket; None if never."""
+    last = _last_event
+    return None if last is None else time.monotonic() - last
+
+
+def stalled(threshold: float) -> bool:
+    """Whether the mirror's prices are too old to trade on: the house is up
+    and nothing has arrived for `threshold` seconds (counted from process
+    start when nothing ever has). Off when `threshold` is 0, no house is
+    installed or it mirrors no market -- then there is no feed to be stale,
+    and `quote` matches nothing anyway."""
+    house = HOUSE
+    # No targets, no subscription: a feed with nothing to say is silent by
+    # design, not stale.
+    if threshold <= 0 or house is None or not house.state.by_asset:
+        return False
+    last = _last_event if _last_event is not None else _STARTED
+    return time.monotonic() - last > threshold
 
 
 @dataclass(frozen=True)
@@ -162,6 +193,22 @@ def tops(tokens: list[str]) -> dict[str, tuple[int | None, int | None]]:
     return out
 
 
+class _TwoSided:
+    """`token in TWO_SIDED`: the same answer as `token in sided()` for a
+    market's YES token, from that one book instead of a copy of every book.
+    `sided()` snapshots and sorts each mirrored book, which a request
+    needing a handful of them paid for in full."""
+
+    def __contains__(self, token: object) -> bool:
+        if not isinstance(token, str):
+            return False
+        snap = book(token)
+        return snap is not None and bool(snap.bids) and bool(snap.asks)
+
+
+TWO_SIDED = _TwoSided()
+
+
 def sided() -> list[str]:
     house = HOUSE
     if house is None:
@@ -230,6 +277,7 @@ class FeedConnection:
                         events = parse_events(raw)
                         if events:
                             last_event = loop.time()
+                            note_event()
                         for ev in events:
                             self.state.handle_event(ev)
                             if ev.get("event_type") == "book":

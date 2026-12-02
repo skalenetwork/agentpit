@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Globe, Pencil, Trash2, UserRound } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useAgents, useDeleteAccount, useMe, useOwner } from "../api";
+import { Pending } from "../fallback";
 import { ApiError, end } from "../session";
 import { Actions, Button, Card, Fault, Human, Input, Sheet } from "../ui";
 
@@ -48,12 +49,13 @@ const Delete = ({ agents, onClose }: { agents: number; onClose: () => void }) =>
 };
 
 export const Account = () => {
-  const me = useMe().data;
+  const account = useMe();
+  const me = account.data;
   const agents = useAgents().data;
   const owner = useOwner();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  if (!me) return null;
+  if (!me) return <Pending query={account} />;
   const traded = agents?.filter((agent) => agent.trades > 0).length ?? 0;
   return (
     <>
