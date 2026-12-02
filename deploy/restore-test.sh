@@ -28,7 +28,7 @@ REMOTE=""
 NAME=""
 KEEP=0
 FILE=""
-PG_IMAGE="${RESTORE_PG_IMAGE:-postgres:16}"
+PG_IMAGE="${RESTORE_PG_IMAGE:-postgres:16.14}"  # the version production runs
 
 usage() { sed -n '2,24p' "$0" >&2; exit 2; }
 while [ $# -gt 0 ]; do
