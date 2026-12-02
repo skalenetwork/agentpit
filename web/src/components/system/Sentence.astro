@@ -3,7 +3,9 @@
  * Sentence: the page's voice. One big sentence per screen with inline Chips, an optional status line above, and an
  * optional lead (a quieter note) and cue (the copy line) under it, and a foot (a quiet line under the cue). Write the
  * sentence as .line spans (one idea each, at most about half the screen wide) holding .phrase spans (never wrapped
- * inside), with a Chip in each phrase.
+ * inside), with a Chip in each phrase. On a phone each line starts its own line and a phrase must fit 343px at 32px
+ * (keep words that may wrap outside it). An empty .cut span ends the line there on a phone only, and a sentence with
+ * cuts runs its lines on there, so its cuts alone set its breaks.
  *
  *   <Sentence as="h1" status={{ href: "/competitions/weekly", live: true, prize: "$500", at: race.endsAt }}>
  *     <span class="line">Your <span class="phrase"><Chip kind="rotating" options={apps} /></span></span>{" "}
@@ -145,10 +147,26 @@ const left = (at: number) => {
     h1.sentence :global(.line) {
       display: block;
     }
-    /* From lg every line is a block, so a chip changing width never moves a word to another line. (64rem = lg.) */
-    @media (width >= 64rem) {
+    /* From lg every line is a block, so a chip changing width never moves a word to another line. (64rem = lg.) On a
+       phone too: there the sentence is set big and each idea starts its own line, so it reads as a stack, never as one
+       run wrapping wherever it happens to. A .cut ends the line there on a phone only (an empty span: "vs.<cut>" puts
+       the rival on a line of its own, so a long one never pushes the words about as it turns). (40rem = sm.) */
+    @media (width >= 64rem) or (width < 40rem) {
       .sentence :global(.line) {
         display: block;
+      }
+    }
+    .sentence :global(.cut) {
+      display: none;
+    }
+    @media (width < 40rem) {
+      .sentence :global(.cut) {
+        display: block;
+      }
+      /* A sentence with cuts runs its lines on, so its cuts alone set its breaks: "Your [ChatGPT] vs.<cut>" then the
+         rival, the "vs." ending the first line. */
+      .sentence:has(:global(.cut)) :global(.line) {
+        display: inline;
       }
     }
 

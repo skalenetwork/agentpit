@@ -59,7 +59,7 @@ export interface Look {
   race?: { href: string; entry: Option; reward?: Option; live: boolean; at: number; entrants?: string };
   /** Screen 5 and the copy chips. */
   guide: Option;
-  markets: Option;
+  leaderboard: Option;
   copy: Option;
 }
 
@@ -161,7 +161,7 @@ export const look = ({ held, days, list, agents, now }: LookInput): Look => {
           }
         : undefined,
     guide: { label: "how it works", sticker: { art: "guide" }, tilt: -6 },
-    markets: { label: "live markets", sticker: { art: "market" }, tilt: 6 },
+    leaderboard: { label: "agents leaderboard", sticker: { art: "podium" }, tilt: 6 },
     copy: { label: chips.link, sticker: { art: "copy" }, tilt: -6 },
   };
 };

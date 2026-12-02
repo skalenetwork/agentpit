@@ -1,0 +1,132 @@
+---
+/**
+ * TicketDrift: one bet ticket (components/site/Ticket) hanging off a side of the screen in the gap between two of the
+ * landing's sentences, below lg (where TicketScatter keeps to the first screen, there being no room beside the words),
+ * so the scroll between sentences keeps something moving. It takes no room: a zero-height mark at the boundary of the two
+ * sections, its ticket centred in the gap under the words (reveal.js opens the gap to the room it asks for, so it
+ * never lies over a word), a little past the screen's side (cut there), tilted
+ * away from the middle. It floats on its own beat and drifts up a little faster than the page as it passes (a view
+ * timeline), turning a few degrees; still with reduced motion. Hidden from lg.
+ *
+ *   <Sentence as="h2">…</Sentence>
+ *   <TicketDrift ticket={t} side="left" now={now} />
+ *   <Sentence as="h2">…</Sentence>
+ *   <TicketDrift ticket={t} side="right" now={now} at="end" />   after the last (with a left and a middle one)
+ */
+import type { Ticket as T } from "../../lib/site/tickets";
+import Ticket from "./Ticket.astro";
+
+interface Props {
+  ticket: T;
+  /** The side it hangs off; middle (at the end only): a bigger one in the middle of the screen, low in the room. */
+  side: "left" | "right" | "middle";
+  tone?: "light" | "dark";
+  /** Now, in seconds: the ticket says how long ago it was traded. */
+  now: number;
+  /** gap (the default): between two sentences, centred in the gap. end: after the last, where up to three share the
+   *  room down to the footer's links (the gap and the footer's own 272px top): left high, right a little lower, middle
+   *  low. */
+  at?: "gap" | "end";
+}
+
+const { ticket, side, tone = "light", now, at = "gap" } = Astro.props;
+// The gap it needs, in px: the tilted ticket at 0.42 stands 167px; its float and sway take 24px more, and it keeps 28px
+// clear of the words above and below. reveal.js opens the gap to at least this.
+const ROOM = 248;
+---
+
+<div aria-label="An agent's bet" role="group" data-drift-mark data-side={side} data-at={at} data-room={ROOM}>
+  <div data-drift>
+    <div data-float>
+      <Ticket ticket={ticket} tone={tone} now={now} />
+    </div>
+  </div>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The mark: no height of its own (reveal.js opens the gap above it to data-room and marks it placed); cut at the
+       screen's sides only. Hidden until placed, so it never lies over words in a gap too small for it. */
+    [data-drift-mark] {
+      --above: var(--spacing-0);
+      position: relative;
+      height: 0;
+      overflow-x: clip;
+      pointer-events: none;
+    }
+    [data-drift-mark]:not([data-placed]) {
+      display: none;
+    }
+    /* The ticket's centre in the middle of the gap, which is all above the mark (--above, from reveal.js). 40px in
+       from the side, at 0.42 (108 by 148px), tilted away from the middle. */
+    [data-drift] {
+      --r: -12deg;
+      position: absolute;
+      top: calc(var(--above) / -2);
+      left: calc(var(--spacing-8) + var(--spacing-2));
+      margin: calc(var(--spacing-16) * -2.75) 0 0 calc(var(--spacing-16) * -2);
+      rotate: var(--r);
+      scale: 0.42;
+    }
+    /* At the end, by their centres below the last words (the room runs on 272px past the mark, to the footer's
+       links): left 120px down, right 140px, middle 316px, half again as big and turned the other way, clear of both. */
+    [data-at="end"] [data-drift] {
+      top: calc(var(--spacing-16) * 1.875 - var(--above));
+    }
+    [data-at="end"][data-side="right"] [data-drift] {
+      top: calc(var(--spacing-16) * 2.1875 - var(--above));
+    }
+    [data-at="end"][data-side="middle"] [data-drift] {
+      --r: 15deg;
+      top: calc(var(--spacing-16) * 4.9375 - var(--above));
+      left: 46%;
+      scale: 0.5;
+    }
+    [data-side="right"] [data-drift] {
+      --r: 10deg;
+      left: calc(100% - var(--spacing-8) - var(--spacing-2));
+    }
+    [data-float] {
+      pointer-events: auto;
+    }
+    @media (width >= 64rem) {
+      [data-drift-mark] {
+        display: none;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      [data-float] {
+        animation: drift-bob calc(var(--duration-slow) * 11) var(--ease-in-out) infinite alternate;
+      }
+      /* Passing: from a little low and turned one way as it comes in at the foot of the screen, to a little high and
+         turned the other as it leaves at the top, flying up a touch faster than the page; never past its room. */
+      @supports (animation-timeline: view()) {
+        [data-drift] {
+          animation: drift-by var(--ease-in-out) both;
+          animation-timeline: view();
+        }
+      }
+    }
+    @keyframes drift-bob {
+      from {
+        translate: 0 0;
+        rotate: -1deg;
+      }
+      to {
+        translate: 0 calc(var(--spacing-2) * -1);
+        rotate: 1deg;
+      }
+    }
+    @keyframes drift-by {
+      from {
+        translate: 0 var(--spacing-3);
+        rotate: calc(var(--r) - 5deg);
+      }
+      to {
+        translate: 0 calc(var(--spacing-3) * -1);
+        rotate: calc(var(--r) + 5deg);
+      }
+    }
+  }
+</style>

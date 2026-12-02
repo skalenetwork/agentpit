@@ -22,6 +22,8 @@ const now = Date.now() / 1000;
 const [held, days, list, agents] = await Promise.all([marketBoard({ tab: "agents", q: null, page: 1 }), stats(), competitions(), leaderboard()]);
 if (!held?.cards.length || !days || !list || !agents) Astro.cache.set(false);
 // The link preview: the landing's picture by the hour, while it has a leader or a ticket to draw; else the site's card.
+// The bets as tickets: the first screen's (TicketScatter), and below lg the ones it leaves out drift between the sentences.
+const set = tickets(held);
 const hour = new Date(now * 1000).toISOString().slice(0, 13);
 const image = pictured(held, agents) ? `/share.png?size=og&hour=${hour}` : undefined;
 // The live home's schema: the app and its features, and the FAQ.
@@ -39,6 +41,6 @@ const schema = [
 ];
 ---
 
-<Landing data={{ held, days, list, agents, now }} title={`${site.name}: ${site.tagline}`} path="/" image={image} schema={schema} hero="display">
-  <TicketScatter slot="decor" set={tickets(held)} now={now} />
+<Landing data={{ held, days, list, agents, now }} title={`${site.name}: ${site.tagline}`} path="/" image={image} schema={schema} hero="display" drift={set.slice(5, 11)}>
+  <TicketScatter slot="decor" set={set} now={now} />
 </Landing>

@@ -6,7 +6,8 @@
  * semibold) and a small ink key, "Copy". The whole pill copies `prompt` (the address alone is shown; the clipboard gets
  * every word). Then the key says Copied ✓ for a moment and the words before it turn to the next step for good ("Now
  * paste it to your agent:"); both glide to their new widths on the chips' spring and nothing keeps room for the longer
- * wording, so both lines stay on the centre axis. Below sm the pill takes a line of its own under the words. size="lg"
+ * wording, so both lines stay on the centre axis. On a phone it is set at lg's size (lead-size words, a 48px pill) and
+ * stacks: the lead, then the words, then the pill, each on a line of its own, centred. size="lg"
  * is the closing Send card's: the same at the lead's size, 12px between the lines and a 48px pill, with no lead (the
  * statement above says it).
  *
@@ -36,14 +37,15 @@ interface Props {
 }
 
 const { prompt: text, lead, label = "Send to your agent:", next = "Now paste it to your agent:", size = "md" } = Astro.props;
-const words = size === "lg" ? "text-lead" : "text-body";
+// A phone sets md at lg's size: the words at the lead's size, each on a line of its own (the style below).
+const words = size === "lg" ? "text-lead" : "text-body max-sm:text-lead";
 // The pill shows only the address people recognise; the clipboard gets the whole sentence.
 const shown = text.match(/https?:\/\/([^\s]+?)\.?(?:\s|$)/)?.[1] ?? text;
 const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
 <span class="flex flex-col items-center" data-prompt data-size={size}>
-  {lead && <span class:list={[words, "text-muted text-balance"]} data-prompt-lead>{lead}</span>}
+  {lead && <span class:list={[words, "text-muted text-balance max-sm:text-balance"]} data-prompt-lead>{lead}</span>}
   <span class="flex max-w-full flex-wrap items-center justify-center" data-prompt-row>
     <span class:list={[words, "text-muted"]} data-prompt-words aria-hidden="true">
       <span data-prompt-before>{label}</span>
@@ -51,7 +53,7 @@ const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
     </span>
     <button class="raised relative flex max-w-full cursor-pointer items-center" type="button" data-prompt-copy={text} aria-label="Copy the prompt for your agent" aria-describedby={id}>
       <span class:list={["truncate font-semibold text-ink", words]} id={id}>{shown}</span>
-      <span class:list={["grid shrink-0 place-items-center rounded-full font-semibold text-paper", size === "lg" ? "text-body" : "text-label"]} data-prompt-key aria-hidden="true">
+      <span class:list={["grid shrink-0 place-items-center rounded-full font-semibold text-paper", size === "lg" ? "text-body" : "text-label max-sm:text-body"]} data-prompt-key aria-hidden="true">
         <span data-prompt-rest>Copy</span>
         <span data-prompt-done>Copied ✓</span>
       </span>
@@ -153,6 +155,23 @@ const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
     [data-size="lg"] [data-prompt-key] {
       height: calc(var(--spacing-8) + var(--spacing-1));
       padding-inline: calc(var(--spacing-3) + var(--spacing-1) / 2);
+    }
+    /* A phone: lg's size for both, and a stack, the words over the pill. (40rem = sm.) */
+    @media (width < 40rem) {
+      [data-prompt] {
+        gap: var(--spacing-3);
+      }
+      [data-prompt-row] {
+        flex-direction: column;
+      }
+      [data-prompt-copy] {
+        min-height: var(--spacing-12);
+        padding-inline: var(--spacing-5) calc(var(--spacing-1) * 3 / 2);
+      }
+      [data-prompt-key] {
+        height: calc(var(--spacing-8) + var(--spacing-1));
+        padding-inline: calc(var(--spacing-3) + var(--spacing-1) / 2);
+      }
     }
     @media (prefers-reduced-motion: no-preference) {
       [data-prompt-key] {

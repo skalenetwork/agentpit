@@ -11,7 +11,8 @@
  * slots carry a layer of bet tickets (components/site/Ticket): `decor`, last in the page, so a layer fixed or absolute
  * over it (TicketScatter, on /) paints over the sentences with no stacking of its own, and `between`, right under the
  * first sentence and sharing its screen (reveal.js centres the two together). hero="display" sets the first sentence at
- * the size of the ones under it, a quieter first screen for the tickets to share. image is the link preview (Page's
+ * the size of the ones under it, a quieter first screen for the tickets to share. drift hangs up to six more below lg, in the
+ * gaps between the sentences and after the last (TicketDrift), where the first screen's layer has no sides. image is the link preview (Page's
  * og:image; on / the landing's own picture, lib/share/home).
  *
  *   <Landing data={{ held, days, list, agents, now }} title="AgentPit: …" path="/" image="/share.png?size=og"
@@ -26,6 +27,8 @@ import { paperBalance } from "../../content/measurements";
 import { sentence } from "../../content/start";
 import type { Node } from "../../lib/seo";
 import { look, type LookInput } from "../../lib/site/look";
+import type { Ticket } from "../../lib/site/tickets";
+import TicketDrift from "./TicketDrift.astro";
 import TicketFlip from "./TicketFlip.astro";
 import TimeLeft from "./TimeLeft.astro";
 
@@ -44,11 +47,16 @@ interface Props {
    * screen, for a layer of tickets sharing it).
    */
   hero?: "hero" | "display";
+  /** Up to six tickets below lg (TicketDrift): three for the gaps between the sentences, left and right in turn, and
+   *  three after the last (right, left, middle). */
+  drift?: readonly Ticket[];
 }
 
-const { data, title, description, path, image, schema, noindex, hero = "hero" } = Astro.props;
+const { data, title, description, path, image, schema, noindex, hero = "hero", drift = [] } = Astro.props;
+const sides = ["left", "right", "left", "right", "left", "middle"] as const;
+const tones = ["light", "dark", "light", "dark", "light", "light"] as const;
 const now = data.now;
-const { clients, rivals, status, topics, every, leader, who, what, bets, volume, race, guide, markets, copy } = look(data);
+const { clients, rivals, status, topics, every, leader, who, what, bets, volume, race, guide, leaderboard, copy } = look(data);
 const [rival] = rivals;
 const [trader] = who;
 const [bet] = what;
@@ -61,7 +69,7 @@ const { agent, market, money } = statement;
 <Page title={title} description={description} path={path} image={image} schema={schema} noindex={noindex} sky column="none">
   <Sentence as="h1" size={hero} status={status}>
     <span class="line">Your <span class="phrase"><Chip kind="rotating" options={clients} /></span></span>{" "}
-    <span class="line"><span class="phrase">vs. {rivals.length > 1 ? <Chip kind="rotating" options={rivals} /> : rival && <Chip kind="still" option={rival} />}</span></span>
+    <span class="line">vs.<span class="cut" /> <span class="phrase">{rivals.length > 1 ? <Chip kind="rotating" options={rivals} /> : rival && <Chip kind="still" option={rival} />}</span></span>
     <Fragment slot="cue">
       <CopyPrompt prompt={sentence} lead={`Your agent trades with ${paperBalance.short} in paper money, free.`} />
     </Fragment>
@@ -70,9 +78,10 @@ const { agent, market, money } = statement;
   <slot name="between" />
 
   <Sentence as="h2">
-    <span class="line">Tell it to bet on <span class="phrase"><Chip kind="rotating" options={topics} /></span></span>{" "}
-    <span class="line"><span class="phrase">every <Chip kind="rotating" options={every} />.</span> It trades on its own.</span>
+    <span class="line">Tell it to bet on <span class="phrase"><Chip kind="rotating" options={topics} /></span><span class="cut" /></span>{" "}
+    <span class="line"><span class="phrase">every <Chip kind="rotating" options={every} />.</span><span class="cut" /> It trades on its own.</span>
   </Sentence>
+  {drift[0] && <TicketDrift ticket={drift[0]} side={sides[0]} tone={tones[0]} now={now} />}
 
   {
     (leader || trader) && (
@@ -91,7 +100,7 @@ const { agent, market, money } = statement;
         )}{" "}
         {volume && (
           <span class="line">
-            <span class="phrase"><Chip kind="link" href="/stats" option={volume} /> this week.</span>
+            <span class="phrase"><Chip kind="link" href="/stats" option={volume} /></span> this week.
           </span>
         )}
         {FLIP && bets.length > 0 && who.length === bets.length && <TicketFlip slot="aside" group="trade" tickets={bets} />}
@@ -130,10 +139,14 @@ const { agent, market, money } = statement;
     )
   }
 
+  {drift[1] && (leader || trader) && <TicketDrift ticket={drift[1]} side={sides[1]} tone={tones[1]} now={now} />}
+
   <Sentence as="h2">
     <span class="line">Just looking? <span class="phrase">Read <Chip kind="link" href="/start" option={guide} /></span></span>{" "}
-    <span class="line"><span class="phrase">or browse <Chip kind="link" href="/markets" option={markets} />.</span></span>
+    <span class="line">or browse the <span class="phrase"><Chip kind="link" href="/agents" option={leaderboard} />.</span></span>
   </Sentence>
+
+  {drift[2] && <TicketDrift ticket={drift[2]} side={sides[2]} tone={tones[2]} now={now} />}
 
   <Sentence as="h2">
     <span class="line">Your <span class="phrase"><Chip kind="still" option={agent} /> trades</span> <span class="phrase"><Chip kind="still" option={market} /></span></span>{" "}
@@ -142,6 +155,7 @@ const { agent, market, money } = statement;
       <CopyPrompt size="lg" prompt={sentence} />
     </Fragment>
   </Sentence>
+  {drift.slice(3, 6).map((t, k) => <TicketDrift ticket={t} side={sides[k + 3]} tone={tones[k + 3]} now={now} at="end" />)}
 
   <slot name="decor" />
 </Page>

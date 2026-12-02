@@ -43,7 +43,7 @@ const glow: [number, Rgb][] = [[0, glowBlue], [0.28, bright], [0.55, deep], [0.8
 const ember: [number, Rgb][] = [[0, deep], [0.5, navy], [1, black]];
 
 // The curtain: tall columns of the full ramp hanging from the top corners, deep at the edges and fading through bright
-// and light blue to white towards the middle, where the text sits. Fitted to the text column, so it keeps that white
+// and light blue to white towards the middle, where the text sits. Fitted to the text column (a phone: cropped from a wider screen, field.js), so it keeps that white
 // middle on every screen. At night the same columns glow out of the dark paper with the lit top's night ramp, an ember
 // rising from below, restrained (the dark pages are near-neutral), so the landing reads as the data pages' night sky;
 // its middle stays the paper's.

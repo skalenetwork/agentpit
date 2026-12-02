@@ -288,7 +288,7 @@ positive and negative rather than gaining copies (`system.test.ts`, CAPS).
 | Class | Family | Size | Line height | Tracking | Weight | Use |
 | --- | --- | --- | --- | --- | --- | --- |
 | `text-hero` | Allo Display | `clamp(2.25rem, 0.05rem + 5.5vw, 5rem)` | `1.3` | `-0.015em` | `600` | The h1 chip sentence, one per page. 36 to 80px. |
-| `text-display` | Allo Display | `clamp(1.625rem, 0.525rem + 2.75vw, 3rem)` | `1.45` | `-0.015em` | `500` | h2 chip sentences (Sentence adds `font-semibold`) and the h1 of a hero-layer page without one. 26 to 48px. |
+| `text-display` | Allo Display | `clamp(2rem, 1.2rem + 2vw, 3rem)` | `1.45` | `-0.015em` | `500` | h2 chip sentences (Sentence adds `font-semibold`) and the h1 of a hero-layer page without one. 32 to 48px, so a phone reads it big. |
 | `text-title` | Allo Display | `clamp(1.25rem, 0.85rem + 1vw, 1.75rem)` | `1.25` | `-0.01em` | `470` | A data page's h1, section h2s, cue lines, card figures, names. 20 to 28px, at the title weight and the calm rounding (`--rond-calm`): a heading, not a sentence, a touch thinner and crisper than the hero. |
 | `text-lead` | Allo UI | `clamp(1.0625rem, 0.8625rem + 0.5vw, 1.3125rem)` | `1.45` | `0.008em` | `440` | The note under a sentence or heading. 17 to 21px. |
 | `text-body` | Allo UI | `0.9375rem` | `1.5rem` | `0.008em` | `440` | Paragraphs, prose, dialog and panel bodies; section labels and dialog titles at 500. 15/24, the page default. |
@@ -707,7 +707,9 @@ once per page), never both.
 
 **Sentence**: the big voice of a screen; never a page, section, dialog or prose heading (`text-display`,
 `text-title`). `as` h1 (hero, first on a `column="none"` Page, one per page) or h2 (display). `.line` spans (one idea
-each) hold `.phrase` spans (never wrapped inside); `status` adds the live line ("Live competition · $500 in prizes ·
+each) hold `.phrase` spans (never wrapped inside); on a phone each line starts its own line at 32px, so a phrase must fit 343px (words that may wrap stay
+outside it) and an empty `.cut` span ends the line there on a phone only, and a sentence with cuts runs its lines on
+there so its cuts alone set the breaks (`Your [app] vs.<span class="cut" />` then the rival); `status` adds the live line ("Live competition · $500 in prizes ·
 11d left"; below sm "in prizes" goes, so the time left always shows); slots `lead` and `cue`, and `foot`, a quiet line
 under the cue saying what the action is for (a race's "Ends in" with its ticking countdown and who is in). An h2 opens
 with 64px of its own; `flush` drops it for a band right under a PageHead, where the column's gap separates the two.
@@ -716,7 +718,8 @@ on the column's left edge with its status, lead and cue: any Sentence on a page 
 default) or display (an h2's): `size="display"` on an h1 is a quieter first screen at the size of the sentences under
 it, leaving room for what shares it (the landing's tickets). reveal.js centres the first sentence together with
 whatever stands between it and the next (a band of tickets), so that band is on the first screen; a sentence with
-something in flow after it ends where its words do. Slot `aside`: a piece beside the sentence, over its block from lg,
+something in flow after it ends where its words do. Each sentence gets a screen; on a phone, past the first, two
+thirds of one, so the short stacked sentences sit closer. Slot `aside`: a piece beside the sentence, over its block from lg,
 that comes into focus with it (the landing's flipping ticket, TicketFlip, which places itself right of the words).
 
 ```astro
@@ -828,7 +831,7 @@ for parts only. The wrapper sets the width.
 
 Changing a component: style its parts through `data-*` attributes in its `<style>`, which opens with `@layer
 properties, theme, base, components, utilities;`, keeps every rule in `@layer components` and reads tokens through
-`var()`. The class names `token sizer layer text chips sentence line phrase` are hooks the hashed scripts read, not
+`var()`. The class names `token sizer layer text chips sentence line phrase cut` are hooks the hashed scripts read, not
 styles. Scripts are only `<script is:inline set:html={x} />` copies of files in astro.config.ts's hash list (copy.js,
 chips.js, reveal.js, field.js, countdown.js…), so the CSP never changes. A new system page or component needs an
 `@source` line in `web/src/styles/system.css`: the gate checks exactly those files, and a class anywhere else compiles

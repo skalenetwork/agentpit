@@ -67,7 +67,7 @@ const css = (cls: string) => {
 
 /** Class names that compile to nothing on purpose: Tailwind's group and peer markers, and the hooks the hashed scripts
  * (chips.js, reveal.js) and Art.astro look for. Components style their own parts through data-* attributes instead. */
-const HOOKS = new Set(["group", "peer", "token", "sizer", "layer", "text", "chips", "sentence", "line", "phrase"]);
+const HOOKS = new Set(["group", "peer", "token", "sizer", "layer", "text", "chips", "sentence", "line", "phrase", "cut"]);
 
 /** The custom utilities theme.css defines (roles, materials, link, prose, tilts). */
 const UTILITIES = new Set(theme.utilities.map((u) => u.name).filter((name) => !name.includes("*")));

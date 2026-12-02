@@ -1,5 +1,5 @@
 {
-  // Each chip sentence gets a screen of its own and firms up word by word as it scrolls to the middle:
+  // Each chip sentence gets a screen of its own (two thirds of one on a phone, past the first) and firms up word by word as it scrolls to the middle:
   // light, faint and blurred while it peeks in below, full weight and opacity once centred. Driven by scroll position, not time.
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const sentences = [...document.querySelectorAll(".chips .sentence")];
@@ -134,7 +134,20 @@
       const next = sentences[i + 1];
       // The last of several ends 64px under its words, the footer's fade taking over; a lone sentence (the 404) keeps
       // the room to sit in the middle of its screen.
-      const bottom = extra ? 0 : next ? Math.max(48, vh / 2 - h / 2 - peek(next)) : i > 0 ? 64 : Math.max(112, (vh - h) / 2);
+      // On a phone (below sm) the screen is tall and the words short, so a screen each spread them far apart: past the
+      // first (whose screen the tickets share) each takes two thirds of one, the next sentence closer under it.
+      const room = i > 0 && innerWidth < 640 ? vh * 0.66 : vh;
+      let bottom = extra ? 0 : next ? Math.max(48, room / 2 - h / 2 - peek(next)) : i > 0 ? 64 : Math.max(112, (vh - h) / 2);
+      // Tickets hung in the gap after it (TicketDrift, one or more in a row) get the room they ask for (data-room, the
+      // whole gap, since the next sentence opens with none) and are told the gap, to place themselves in it; until
+      // then they stay hidden.
+      const marks = [];
+      for (let m = section.nextElementSibling; m?.hasAttribute("data-drift-mark"); m = m.nextElementSibling) marks.push(m);
+      for (const m of marks) bottom = Math.max(bottom, Number(m.dataset.room) || 0);
+      for (const m of marks) {
+        m.style.setProperty("--above", `${bottom}px`);
+        m.toggleAttribute("data-placed", true);
+      }
       section.style.paddingTop = top;
       section.style.paddingBottom = `${bottom}px`;
     });

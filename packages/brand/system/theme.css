@@ -201,7 +201,7 @@
 /* The h1 chip sentence on the first screen, one per page. 36px at 640 to 80px at 1440. */
 @utility text-hero { font-family: var(--font-display); font-size: clamp(2.25rem, 0.05rem + 5.5vw, 5rem); line-height: var(--tw-leading, 1.3); letter-spacing: var(--tw-tracking, -0.015em); font-weight: var(--tw-font-weight, var(--font-weight-semibold)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-rest);}
 /* h2 chip sentences (Sentence adds font-semibold) and the h1 of a hero-layer page without one, such as the kit's Overview. 26 to 48px, at the interface weight. Data pages title in text-title. */
-@utility text-display { font-family: var(--font-display); font-size: clamp(1.625rem, 0.525rem + 2.75vw, 3rem); line-height: var(--tw-leading, 1.45); letter-spacing: var(--tw-tracking, -0.015em); font-weight: var(--tw-font-weight, var(--font-weight-medium)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-rest);}
+@utility text-display { font-family: var(--font-display); font-size: clamp(2rem, 1.2rem + 2vw, 3rem); line-height: var(--tw-leading, 1.45); letter-spacing: var(--tw-tracking, -0.015em); font-weight: var(--tw-font-weight, var(--font-weight-medium)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-rest);}
 /* A data page's h1, section h2s (prose too), cue lines, card figures with tabular-nums. 20 to 28px, at the interface weight: a heading, not a sentence. */
 @utility text-title { font-family: var(--font-display); font-size: clamp(1.25rem, 0.85rem + 1vw, 1.75rem); line-height: var(--tw-leading, 1.25); letter-spacing: var(--tw-tracking, -0.01em); font-weight: var(--tw-font-weight, var(--font-weight-display)); text-wrap: balance;  font-variation-settings: "ROND" var(--rond-calm);}
 /* The note under a sentence or heading, with text-muted and max-w-narrow. 17 to 21px. */
@@ -466,6 +466,9 @@
     font-feature-settings: "calt" 1, "liga" 1;
     font-synthesis-weight: none;
     accent-color: var(--color-accent); /* Native checkboxes, radios and ranges in the one blue. */
+    /* Never a sideways scroll: whatever hangs past the screen's sides (a tilted ticket, a long chip) is cut there, and a
+       phone never widens the page to fit it (which shifts everything off centre and cuts the header). */
+    overflow-x: clip;
     scroll-padding-top: var(--height-header);
     scrollbar-gutter: stable;
   }

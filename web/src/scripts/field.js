@@ -90,8 +90,16 @@
     const REF_READ = 240;
     let fitted = 0;
     let columnEl = null;
+    // A phone (below sm) has no margins to fit into: its text runs edge to edge, and the ramp squeezed into 16px read
+    // as two thin dark rims. There the curtain hangs as on a screen STRETCH times as wide, cropped to its middle: only
+    // the ramp's lighter part shows, broad and soft down the sides and in the top corners, and the calm middle keeps
+    // the words on white.
+    const PHONE = 640;
+    const STRETCH = 3.4;
+    let phone = false;
     const layout = (half) => {
       fitted = half;
+      phone = Boolean(config.column) && innerWidth < PHONE;
       const fit = config.column && innerWidth < REF;
       span = config.column ? Math.max(innerWidth, REF) : innerWidth;
       // Fitted columns keep the calm middle as it is on the wide screen, phones included; the rest keep more on phones.
@@ -115,6 +123,15 @@
       };
       across = new Float32Array(w);
       keep = new Float32Array(w);
+      if (phone) {
+        span = innerWidth * STRETCH;
+        for (let x = 0; x < w; x++) {
+          const dx = ((x + 0.5) / w - 0.5) * innerWidth;
+          across[x] = 0.5 + dx / span;
+          keep[x] = calm + (1 - calm) * smooth(clamp((Math.abs(dx) / (innerWidth / 2) - 0.25) / 0.75));
+        }
+        return;
+      }
       for (let x = 0; x < w; x++) {
         const dx = (x / w - 0.5) * innerWidth;
         across[x] = 0.5 + (Math.sign(dx) * place(dx)) / span;
@@ -150,7 +167,7 @@
       // field never counts as narrower than its 1440x900 reference, so on a tall screen (a portrait tablet) the side
       // colour keeps to the margins instead of reaching into the text (without it, a 768 to 1024px portrait screen went
       // darker behind the words than the curtain promises).
-      const wide = config.column ? Math.max(span / innerHeight, REF / 900) : ratio;
+      const wide = phone ? span / innerHeight : config.column ? Math.max(span / innerHeight, REF / 900) : ratio;
       const drift = phase * config.drift;
       // Where each pool's centre is now: along its path by scroll, plus a small wobble over time.
       // Pools hug the sides: each path is pulled out towards its nearer edge, so colour gathers left and right
