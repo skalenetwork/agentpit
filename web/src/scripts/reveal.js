@@ -48,9 +48,10 @@
     for (const sentence of sentences) {
       const box = sentence.getBoundingClientRect();
       const low = vh - peek(sentence);
-      // 0 while the sentence only peeks in at the bottom, 1 once it reaches the middle of the screen.
+      // 0 while the sentence only peeks in at the bottom, 1 once it reaches the middle of the screen. The first is the
+      // page's head, on screen from the start: always set, even where the tickets' room keeps it below the middle.
       const middle = (vh - box.height) / 2;
-      const p = clamp((low - box.top) / (low - middle));
+      const p = sentence === sentences[0] ? 1 : clamp((low - box.top) / (low - middle));
       const list = items.get(sentence);
       const steps = list.length + SPREAD;
       let last = "1.000";
@@ -121,16 +122,24 @@
     return h;
   };
 
+  // The first screen's tickets (TicketScatter). Where they lie above and below the words (below lg, its --bands), the
+  // words leave them their room (data-room-top, down from the page's top, and data-room-bottom, under the words) and
+  // tell them where they end (--foot), so on a short screen the words move down rather than under a ticket.
+  const scatter = document.querySelector("[data-scatter]");
+
   // One sentence per screen: each can sit in the middle with only the top of the next one's first line showing below.
   const layout = () => {
     fit();
     const vh = innerHeight;
+    const bands = scatter && getComputedStyle(scatter).getPropertyValue("--bands").trim() === "1";
+    const roomTop = bands ? Number(scatter.dataset.roomTop) || 0 : 0;
+    const roomBottom = bands ? Number(scatter.dataset.roomBottom) || 0 : 0;
     sections.forEach((section, i) => {
       // The whole block is centred: the sentence plus anything under it (a copy line, a note, a countdown), and on the
       // first screen whatever shares it. A sentence with something after it ends where its words do.
       const h = sentences[i].parentElement.offsetHeight;
       const extra = shared(section);
-      const top = i === 0 ? `${Math.max(76, (vh - h - extra) / 2)}px` : "0px";
+      const top = i === 0 ? Math.max(76, (vh - h - extra) / 2, roomTop) : 0;
       const next = sentences[i + 1];
       // The last of several ends 64px under its words, the footer's fade taking over; a lone sentence (the 404) keeps
       // the room to sit in the middle of its screen.
@@ -138,6 +147,7 @@
       // first (whose screen the tickets share) each takes two thirds of one, the next sentence closer under it.
       const room = i > 0 && innerWidth < 640 ? vh * 0.66 : vh;
       let bottom = extra ? 0 : next ? Math.max(48, room / 2 - h / 2 - peek(next)) : i > 0 ? 64 : Math.max(112, (vh - h) / 2);
+      if (i === 0 && !extra) bottom = Math.max(bottom, roomBottom);
       // Tickets hung in the gap after it (TicketDrift, one or more in a row) get the room they ask for (data-room, the
       // whole gap, since the next sentence opens with none) and are told the gap, to place themselves in it; until
       // then they stay hidden.
@@ -148,8 +158,9 @@
         m.style.setProperty("--above", `${bottom}px`);
         m.toggleAttribute("data-placed", true);
       }
-      section.style.paddingTop = top;
+      section.style.paddingTop = `${top}px`;
       section.style.paddingBottom = `${bottom}px`;
+      if (i === 0 && scatter) scatter.style.setProperty("--foot", `${top + h}px`);
     });
   };
   layout();

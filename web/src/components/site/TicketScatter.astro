@@ -7,7 +7,7 @@
  * the near ones fastest, turning and fading, so the next screens are clear; a ticket under the pointer stops floating
  * and tilts (Ticket). Each place keeps a set distance from the screen's middle, so on a narrower screen the tickets
  * close in on the edges rather than on the words. Below lg the five biggest lie smaller above and below the words instead
- * (no room beside them). Still with reduced motion; without a scroll timeline they
+ * (no room beside them), the words leaving them their room on any screen (reveal.js). Still with reduced motion; without a scroll timeline they
  * stay where they lie. Last in the page (Landing's `decor` slot), so it paints over the sentences with no stacking of
  * its own and under the fixed header.
  *
@@ -40,6 +40,11 @@ const places: readonly { place: number; depth: Depth; side: "left" | "right"; to
   { place: 5, depth: "far", side: "left", tone: "dark" },
   { place: 11, depth: "far", side: "right", tone: "dark" },
 ];
+// Below lg, the room the tickets above and below the words take, in px: the left one's foot under the header (its centre
+// 240px down, half a tilted near ticket 106px, 14px clear), and the right one's under the words (168px down to its
+// centre, 106px, 16px clear). reveal.js keeps the words out of it.
+const ROOM_TOP = 360;
+const ROOM_BOTTOM = 290;
 // Drawn back to front (far, mid, near), so the near tickets lie on top.
 const behind: Record<Depth, number> = { far: 0, mid: 1, near: 2 };
 const shown = places
@@ -50,7 +55,7 @@ const shown = places
 
 {
   shown.length > 0 && (
-    <div aria-label="How agents bet right now" role="group" data-scatter>
+    <div aria-label="How agents bet right now" role="group" data-scatter data-room-top={ROOM_TOP} data-room-bottom={ROOM_BOTTOM}>
       {shown.map((p) => (
         <div data-place={p.place} data-depth={p.depth} data-side={p.side}>
           <div data-float>
@@ -129,10 +134,18 @@ const shown = places
     [data-place="11"] { --x: 97%; --y: 98%; --r: 13deg; --dx: 20vw; --dr: 30deg; --bob: 12.5; }
 
     /* Below lg the sides have no room beside the words, so the tickets lie above and below them instead: the first five
-       (the near ones and one mid, the biggest bets), two up under the header past the screen's sides with the mid one
-       higher between them, and two round the foot, hanging past the first screen, a hint to scroll on. The far ones,
-       and the mid one that would lie at the foot's middle over the words, stay out. */
+       (the near ones and one mid, the biggest bets), the mid one under the header, the two near ones past the screen's
+       sides below it, and two under the words. They are placed from the page's top and from the words' foot (--foot,
+       which reveal.js sets), never by the screen's height, and the words leave them their room (--bands asks reveal.js
+       for data-room-top and data-room-bottom), so a short screen (a folded phone, a tablet on its side) moves the words
+       down rather than under a ticket. On a tall screen the two under the words hang past the first screen instead (90
+       and 93% of it), a hint to scroll on. The far ones, and the mid one that would lie at the foot's middle over the
+       words, stay out. */
     @media (width < 64rem) {
+      [data-scatter] {
+        --bands: 1;
+        --foot: 70svh;
+      }
       [data-side="left"],
       [data-side="right"] {
         left: var(--x);
@@ -147,11 +160,17 @@ const shown = places
       [data-depth="mid"] {
         scale: 0.46;
       }
-      [data-place="2"] { --x: 15%; --y: 25%; --r: -10deg; }
-      [data-place="7"] { --x: 85%; --y: 18%; --r: 9deg; }
-      [data-place="3"] { --x: 50%; --y: 3%; --r: 4deg; }
-      [data-place="4"] { --x: 16%; --y: 90%; --r: -7deg; --dx: -30vw; }
-      [data-place="10"] { --x: 84%; --y: 93%; --r: 8deg; --dx: 30vw; }
+      [data-place="3"] { --x: 50%; --y: var(--spacing-8); --r: 4deg; }
+      [data-place="7"] { --x: 85%; --y: calc(var(--spacing-16) * 2.6875); --r: 9deg; }
+      [data-place="2"] { --x: 15%; --y: calc(var(--spacing-16) * 3.75); --r: -10deg; }
+      [data-place="4"] { --x: 16%; --y: max(calc(var(--foot) + var(--spacing-16) * 2.125), 90svh); --r: -7deg; --dx: -30vw; }
+      [data-place="10"] { --x: 84%; --y: max(calc(var(--foot) + var(--spacing-16) * 2.625), 93svh); --r: 8deg; --dx: 30vw; }
+    }
+    /* From sm the header shows its links across the middle: no ticket up there behind them. */
+    @media (40rem <= width < 64rem) {
+      [data-place="3"] {
+        display: none;
+      }
     }
     @media (prefers-reduced-motion: no-preference) {
       /* Floating: each on its own beat, a few pixels up and a degree round; still under the pointer. */
