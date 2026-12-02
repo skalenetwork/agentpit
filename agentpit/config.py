@@ -1,8 +1,12 @@
+import ipaddress
+import json
 import logging
+import re
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 log = logging.getLogger(__name__)
 
@@ -374,3 +378,179 @@ class Settings(BaseSettings):
     posthog_personal_api_key: str = Field(default="", validation_alias="POSTHOG_PERSONAL_API_KEY")
     posthog_project_id: str = Field(default="", validation_alias="POSTHOG_PROJECT_ID")
     analytics_id_secret: str = Field(default="", validation_alias="ANALYTICS_ID_SECRET")
+
+    # --- Operations: health, observability, limits (v2 track F / G) ---------
+    # Everything below has a default that is safe to deploy without touching
+    # .env; deploy/env.prod.example lists each one.
+    #
+    # How long a filled order waits for its matchOrders receipt inside the
+    # request. Past it the order answers with `settlement: "pending"` and the
+    # mirror's settlement check finishes the job (OrderService.settle_pending).
+    # It used to be 60 s, and the wait for an admin send slot another 120 s.
+    order_settle_wait_seconds: float = Field(
+        default=8.0, ge=0, validation_alias="AGENTPIT_ORDER_SETTLE_WAIT_SECONDS"
+    )
+    # How long a fill may wait for a free admin transaction slot. Past it
+    # nothing was broadcast, so the fill is reversed (settlement failed),
+    # which is an honest answer; waiting longer only holds a worker thread.
+    order_slot_wait_seconds: float = Field(
+        default=30.0, gt=0, validation_alias="AGENTPIT_ORDER_SLOT_WAIT_SECONDS"
+    )
+    # Orders one account may have in flight (placed, not yet answered) at
+    # once, REST and MCP together. Bots that fire orders in parallel get 429
+    # `too_many_inflight_orders` past it instead of exhausting the thread pool.
+    # 0 disables.
+    max_inflight_orders_per_user: int = Field(
+        default=8, ge=0, validation_alias="AGENTPIT_MAX_INFLIGHT_ORDERS_PER_USER"
+    )
+
+    # From SIGTERM to a forced exit, in seconds. uvicorn drains requests for
+    # up to 60 s (deploy/Dockerfile.api), then the lifespan cancels the
+    # loops; a thread one of them started may still be running, and this
+    # bounds the wait for it below compose's 90 s stop_grace_period, with a
+    # log line naming it instead of a silent SIGKILL. 0 = no deadline.
+    shutdown_deadline_seconds: float = Field(
+        default=80.0, ge=0, validation_alias="AGENTPIT_SHUTDOWN_DEADLINE_SECONDS"
+    )
+
+    # Boot schema DDL: each lock wait gives up after this many ms, logs who
+    # holds the lock and retries, for at most boot_lock_wait_seconds before
+    # the api exits (agentpit/ops/boot.py).
+    boot_lock_timeout_ms: int = Field(
+        default=5_000, ge=0, validation_alias="AGENTPIT_BOOT_LOCK_TIMEOUT_MS"
+    )
+    boot_lock_wait_seconds: float = Field(
+        default=900.0, ge=0, validation_alias="AGENTPIT_BOOT_LOCK_WAIT_SECONDS"
+    )
+
+    # Polymarket feed kill switch: when the mirror has heard nothing from
+    # Polymarket for this long, new orders are refused (503 `trading_paused`)
+    # and the sweeper fills nothing, because every price would be stale.
+    # Cancels keep working. Only active with LIQUIDITY_ENGINE=true. 0 disables.
+    feed_stale_seconds: float = Field(
+        default=60.0, ge=0, validation_alias="AGENTPIT_FEED_STALE_SECONDS"
+    )
+
+    # /readyz thresholds. Each one only marks its check `degraded` (HTTP 200):
+    # /readyz answers 503 only when the database is unreachable, startup has
+    # not finished, or the process is draining for shutdown.
+    readyz_chain_head_max_age_seconds: float = Field(
+        default=120.0, gt=0, validation_alias="AGENTPIT_READYZ_CHAIN_HEAD_MAX_AGE_SECONDS"
+    )
+    # How often the background probe refreshes what /readyz and /metrics
+    # report. Requests only read the cached result.
+    health_probe_interval_seconds: float = Field(
+        default=10.0, gt=0, validation_alias="AGENTPIT_HEALTH_PROBE_INTERVAL_SECONDS"
+    )
+
+    # Logs: "json" (one object per line, with request_id), "text", or "auto"
+    # (json when stderr is not a terminal, i.e. in docker).
+    log_format: str = Field(default="auto", validation_alias="AGENTPIT_LOG_FORMAT")
+
+    # Sentry: off unless a DSN is set.
+    sentry_dsn: str = Field(default="", validation_alias="SENTRY_DSN")
+    sentry_environment: str = Field(
+        default="production", validation_alias="SENTRY_ENVIRONMENT"
+    )
+    sentry_traces_sample_rate: float = Field(
+        default=0.0, ge=0, le=1, validation_alias="SENTRY_TRACES_SAMPLE_RATE"
+    )
+
+    # GET /metrics (Prometheus). With a token set, a scrape must send
+    # `Authorization: Bearer <token>`. Without one, only callers on a
+    # private or loopback address that did NOT come through a proxy are
+    # served (Prometheus on the compose network); everyone else gets 404.
+    # Caddy also refuses /metrics on the public host.
+    metrics_token: str = Field(default="", validation_alias="AGENTPIT_METRICS_TOKEN")
+
+    # Rate limits: token buckets, in memory, per process. `rate` is requests
+    # per second refilled, `burst` the bucket size.
+    #   enforce -- answer 429 past the limit
+    #   observe -- let it through, count it in agentpit_rate_limited_total
+    #   off     -- no limits at all
+    rate_limit_mode: str = Field(default="enforce", validation_alias="AGENTPIT_RATE_LIMIT_MODE")
+    # Public reads per client address get their own mode, default observe:
+    # the landing renders on Cloudflare Workers, so its requests arrive from
+    # a few Cloudflare addresses, and nobody has measured that traffic yet.
+    # Flip to enforce once agentpit_rate_limited_total{scope="ip_read"} has
+    # been looked at (or exempt Cloudflare's ranges below).
+    rate_limit_public_mode: str = Field(
+        default="observe", validation_alias="AGENTPIT_RATE_LIMIT_PUBLIC_MODE"
+    )
+    # Client networks no per-address limit applies to. A JSON list
+    # (["10.0.0.0/8","2001:db8::/32"]) or the same separated by commas or
+    # spaces. A malformed entry is logged and skipped, never fatal.
+    rate_limit_exempt_cidrs: Annotated[list[str], NoDecode] = Field(
+        default=[], validation_alias="AGENTPIT_RATE_LIMIT_EXEMPT_CIDRS"
+    )
+    # POST/DELETE on the order routes, per credential (API key or bearer).
+    rate_limit_order_rate: float = Field(default=20.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_ORDER_RATE")
+    rate_limit_order_burst: int = Field(default=60, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_ORDER_BURST")
+    # Order placements per account (REST and MCP), after authentication.
+    rate_limit_user_order_rate: float = Field(default=10.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_USER_ORDER_RATE")
+    rate_limit_user_order_burst: int = Field(default=40, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_USER_ORDER_BURST")
+    # POST /mcp, per credential.
+    rate_limit_mcp_rate: float = Field(default=10.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_MCP_RATE")
+    rate_limit_mcp_burst: int = Field(default=60, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_MCP_BURST")
+    # POST /mcp per client address, whatever token it carries. High on
+    # purpose: hosted MCP clients share a few egress addresses.
+    rate_limit_mcp_ip_rate: float = Field(default=50.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_MCP_IP_RATE")
+    rate_limit_mcp_ip_burst: int = Field(default=300, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_MCP_IP_BURST")
+    # Every GET/HEAD, per client address.
+    rate_limit_read_rate: float = Field(default=20.0, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_READ_RATE")
+    rate_limit_read_burst: int = Field(default=200, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_READ_BURST")
+    # 401 answers per client address. Once spent, requests from that address
+    # that carry a credential get 429 until it refills: guessing API keys
+    # costs time.
+    rate_limit_auth_fail_rate: float = Field(default=0.5, gt=0, validation_alias="AGENTPIT_RATE_LIMIT_AUTH_FAIL_RATE")
+    rate_limit_auth_fail_burst: int = Field(default=30, ge=1, validation_alias="AGENTPIT_RATE_LIMIT_AUTH_FAIL_BURST")
+
+    @field_validator("rate_limit_exempt_cidrs", mode="before")
+    @classmethod
+    def _exempt_cidrs(cls, value: object) -> list[str]:
+        # Never raises: a typo here must not crash-loop the api.
+        if value is None or value == "":
+            return []
+        if isinstance(value, (list, tuple)):
+            items = [str(v) for v in value]
+        else:
+            text = str(value).strip()
+            items = []
+            if text.startswith("["):
+                try:
+                    parsed = json.loads(text)
+                    items = [str(v) for v in parsed] if isinstance(parsed, list) else []
+                except ValueError:
+                    items = []
+                if not items:
+                    text = text.strip("[]")
+            if not items:
+                items = [p.strip().strip('"').strip("'") for p in re.split(r"[,\s]+", text)]
+        kept = []
+        for item in (i.strip() for i in items):
+            if not item:
+                continue
+            try:
+                ipaddress.ip_network(item, strict=False)
+            except ValueError:
+                log.error("AGENTPIT_RATE_LIMIT_EXEMPT_CIDRS: %r is not a network; skipped", item)
+                continue
+            kept.append(item)
+        return kept
+
+    @field_validator("rate_limit_mode", "rate_limit_public_mode", mode="after")
+    @classmethod
+    def _rate_limit_mode(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in ("enforce", "observe", "off"):
+            # Not a raise: a typo must not crash-loop the api (see
+            # `_normalize_authkit_domain`). Enforcing is the safe reading.
+            log.error("rate limit mode %r is not enforce|observe|off; enforcing", value)
+            return "enforce"
+        return value
+
+    @field_validator("log_format", mode="after")
+    @classmethod
+    def _log_format(cls, value: str) -> str:
+        value = value.strip().lower()
+        return value if value in ("json", "text", "auto") else "auto"

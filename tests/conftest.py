@@ -168,6 +168,20 @@ def _truncate_all() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Every test starts with full buckets and no orders in flight: the app is
+    one process-wide singleton, so a test that spends the 401 or read budget
+    of the TestClient's single address would otherwise throttle the next."""
+    from agentpit.ops import ratelimit
+
+    limits = getattr(app.state, "rate_limits", None)
+    if limits is not None:
+        limits.clear()
+    ratelimit.reset_order_admission()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_competition_files(monkeypatch, tmp_path):
     """Every app lifespan syncs an empty folder, never the repo's competitions/."""
     monkeypatch.setattr("agentpit.api.app.FOLDER", tmp_path)

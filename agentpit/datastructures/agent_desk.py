@@ -76,6 +76,9 @@ class TradeResult(BaseModel):
     usd: float
     resting_shares: float
     profile_url: str | None
+    # How the fill's on-chain settlement stood when the trade answered:
+    # confirmed, pending (it stands and lands shortly) or null without a fill.
+    settlement: Literal["confirmed", "pending", "failed"] | None = None
 
 
 class CancelResult(BaseModel):

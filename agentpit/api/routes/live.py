@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from agentpit.liquidity import feed
+from agentpit.ops import lifecycle
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +119,10 @@ async def live(
     try:
         sent = _read(ids)
         yield ServerSentEvent(data=sent, retry=5000)
-        while _tick is not None and loop.time() < deadline:
+        # A draining process ends its streams at the next tick: the browser's
+        # EventSource reconnects (retry=5000) to whichever process is up,
+        # instead of holding this one's shutdown for up to MAX_STREAM_SECONDS.
+        while _tick is not None and loop.time() < deadline and not lifecycle.draining():
             await _tick.wait()
             changed = {
                 k: v

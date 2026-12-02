@@ -32,6 +32,8 @@ from agentpit.liquidity.feed import MarketRef
 from agentpit.liquidity.replica import BookReplica
 from agentpit.domain.exceptions import (
     AdminGasPausedError,
+    SettlementPendingError,
+    TradingPausedError,
     BusinessRuleError,
     GasBudgetExceededError,
     InsufficientBalanceError,
@@ -49,6 +51,8 @@ from agentpit.polymarket.format import decimal_str_to_size_micro, price_to_decim
 from agentpit.polymarket.resolve import ResolvedOutcome, resolve_by_token_id
 from agentpit.services.leaderboard_service import touch
 from agentpit.services.market_service import market_lock
+from agentpit.ops import metrics
+from agentpit.ops.ratelimit import order_admission
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +60,6 @@ _USDC_DECIMALS = 6
 _USDC_SCALE = Decimal(10**_USDC_DECIMALS)
 _PRICE_ONE = 10**_USDC_DECIMALS  # stored PRICE units that equal $1.00
 _ZERO_ADDR = "0x0000000000000000000000000000000000000000"
-_SETTLE_TIMEOUT_S = 60
 _RECEIPT_CHECK_AFTER_S = 5
 
 # The CTFExchange decides crossing on the EXACT order amounts, not our rounded
@@ -134,6 +137,26 @@ class OrderService:
                 existing = TableRead.get_idempotency_order_id(conn, user.api_key, coid)
                 if existing is not None:
                     return self._build_replay_response(conn, existing)
+        # After the replay, so a client retrying an order that already went
+        # through gets its answer even while the feed is down or it is at its cap.
+        if self._feed_stalled():
+            metrics.TRADING_PAUSED.inc()
+            raise TradingPausedError()
+        if user.is_bot:
+            return self._place(user, payload, coid)
+        with order_admission(user.user_id, self._settings):
+            return self._place(user, payload, coid)
+
+    def _feed_stalled(self) -> bool:
+        """The kill switch: the mirror's prices are older than
+        `feed_stale_seconds`, so nothing can be priced honestly."""
+        return self._settings.liquidity_engine_enabled and feed.stalled(
+            self._settings.feed_stale_seconds
+        )
+
+    def _place(
+        self, user: User, payload: PlaceOrderRequest, coid: str | None
+    ) -> OrderResponse:
         resolved = self._resolve_token(payload)
         token_id_int = int(resolved.token_id)
         size_micro = decimal_str_to_size_micro(str(payload.size))
@@ -148,7 +171,7 @@ class OrderService:
         self._onchain.check_sponsored()
 
         # Pre-flight balance check — reject obvious losers before signing.
-        self._check_balance(user.eth_address, payload.side, maker_amount, token_id_int)
+        self._check_balance(user, payload.side, maker_amount, token_id_int)
 
         order = OrderData(
             salt=secrets.randbits(256),
@@ -250,6 +273,11 @@ class OrderService:
 
         with self._db.read() as conn:
             row = self._get_order_row(conn, order_id)
+            settlement = (
+                None if match is None else self._settlement_of(conn, [match.trade_id])
+            )
+        if settlement is not None:
+            metrics.ORDER_SETTLEMENT.labels(settlement).inc()
         making_amount, taking_amount = (
             ("", "")
             if settled is None
@@ -269,10 +297,33 @@ class OrderService:
             takingAmount=taking_amount,
             makingAmount=making_amount,
             tradeIDs=[settled.trade_id] if settled is not None else [],
+            settlement=settlement,
         )
+
+    @staticmethod
+    def _settlement_of(conn, trade_ids: list[str]) -> str | None:
+        """How the fills' settlement stands: `pending` while any is, `failed`
+        when all did, else `confirmed`; None without a fill."""
+        if not trade_ids:
+            return None
+        rows = conn.execute(
+            "SELECT STATUS FROM trades WHERE TRADE_ID = ANY(%s)", (trade_ids,)
+        ).fetchall()
+        statuses = {r["STATUS"] for r in rows}
+        if not statuses:
+            return None
+        if "PENDING" in statuses:
+            return "pending"
+        if statuses == {"FAILED"}:
+            return "failed"
+        return "confirmed"
 
     def sweep(self) -> None:
         if feed.HOUSE is None:
+            return
+        if self._feed_stalled():
+            # Resting orders stay resting: filling them on a book that stopped
+            # updating would fill at prices Polymarket no longer shows.
             return
         now = int(time.time())
         budget = self._settings.daily_sponsored_gas_per_account
@@ -669,6 +720,7 @@ class OrderService:
             takingAmount=taking_amount,
             makingAmount=making_amount,
             tradeIDs=[t["TRADE_ID"] for t in settled],
+            settlement=self._settlement_of(conn, [t["TRADE_ID"] for t in trades]),
         )
 
     @staticmethod
@@ -754,18 +806,61 @@ class OrderService:
             raise GasBudgetExceededError(retry_after=_SECONDS_PER_DAY - now % _SECONDS_PER_DAY)
 
     def _check_balance(
-        self, eth_address: str, side: str, maker_amount: int, token_id_int: int
+        self, user: User, side: str, maker_amount: int, token_id_int: int
     ) -> None:
+        """What the account can spend: its chain balance less what its fills
+        still settling will take out of it.
+
+        Since a fill may answer `settlement: "pending"`, the next order can
+        arrive before the chain shows the last one. Counting only the chain
+        balance would let two buys spend the same cash (the second one's
+        matchOrders reverts) and refuse a sell of shares just bought. So
+        pending outflows are subtracted, and when it is a pending fill --
+        not a real shortfall -- that stands in the way, the answer is a
+        retryable `SettlementPendingError` instead of "insufficient balance".
+        Pending inflows are never spent early: a pending buy can still fail,
+        and a sell resting on its shares would then revert.
+        """
+        out_cash, out_tokens, in_tokens = self._pending_flows(user.api_key, str(token_id_int))
         if side == "BUY":
-            bal = self._onchain.usd_balance(eth_address)
-            if bal < maker_amount:
-                raise InsufficientBalanceError(f"need {maker_amount} apUSD, have {bal}")
-        else:
-            bal = self._onchain.ctf_balance(eth_address, token_id_int)
-            if bal < maker_amount:
-                raise InsufficientBalanceError(
-                    f"need {maker_amount} outcome tokens, have {bal}"
-                )
+            bal = self._onchain.usd_balance(user.eth_address)
+            if bal - out_cash >= maker_amount:
+                return
+            if bal >= maker_amount:
+                raise SettlementPendingError()
+            raise InsufficientBalanceError(f"need {maker_amount} apUSD, have {bal}")
+        bal = self._onchain.ctf_balance(user.eth_address, token_id_int)
+        if bal - out_tokens >= maker_amount:
+            return
+        if bal >= maker_amount or bal - out_tokens + in_tokens >= maker_amount:
+            raise SettlementPendingError()
+        raise InsufficientBalanceError(
+            f"need {maker_amount} outcome tokens, have {bal}"
+        )
+
+    def _pending_flows(self, api_key: str, token_id: str) -> tuple[int, int, int]:
+        """(cash its pending buys will pay, `token_id` its pending sells will
+        deliver, `token_id` its pending buys will bring in), for one account.
+
+        A buy's cash is bounded by its own limit price times the size filled,
+        rounded up -- never less than what matchOrders takes."""
+        with self._db.read() as conn:
+            rows = conn.execute(
+                "SELECT t.ASSET_ID, t.TRADE_SIZE, o.SIDE, o.PRICE FROM trades t "
+                "JOIN orders o ON o.ORDER_ID = t.TAKER_ORDER_ID "
+                "WHERE t.STATUS = 'PENDING' AND t.TAKER_API_KEY = %s",
+                (api_key,),
+            ).fetchall()
+        out_cash = out_tokens = in_tokens = 0
+        for r in rows:
+            size = int(r["TRADE_SIZE"])
+            if r["SIDE"] == "BUY":
+                out_cash += -(-int(r["PRICE"]) * size // _PRICE_ONE)
+                if r["ASSET_ID"] == token_id:
+                    in_tokens += size
+            elif r["ASSET_ID"] == token_id:
+                out_tokens += size
+        return out_cash, out_tokens, in_tokens
 
     def _insert_order(
         self,
@@ -1067,7 +1162,13 @@ class OrderService:
                 [match.house_amount],
             )
             try:
-                tx = sender.submit(call, essential=True)
+                # The shorter slot wait is for the request path only: the
+                # sweeper runs in the background and keeps the sender's own.
+                tx = sender.submit(
+                    call,
+                    essential=True,
+                    slot_timeout=self._settings.order_slot_wait_seconds if wait else None,
+                )
             except TxUnknown as unknown:
                 tx = unknown.pending
             tx_hash = "0x" + tx.tx_hash.hex()
@@ -1075,7 +1176,10 @@ class OrderService:
                 TableWrite.settle_trades(conn, [match.trade_id], "PENDING", tx_hash)
             if not wait:
                 return "", tx_hash
-            receipt = sender.wait(tx, timeout=_SETTLE_TIMEOUT_S)
+            # Short on purpose (P0-6): past it the fill answers
+            # `settlement: "pending"` and `settle_pending` (the mirror's
+            # settlement check) reads the receipt later.
+            receipt = sender.wait(tx, timeout=self._settings.order_settle_wait_seconds)
         except Exception as exc:
             lost = tx_hash is None or isinstance(exc, TxDropped)
             status = "FAILED" if lost else "PENDING"

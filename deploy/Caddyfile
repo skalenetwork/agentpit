@@ -52,6 +52,11 @@ api.agentpit.dev {
 			header Content-Type application/json*
 		}
 	}
+	# Prometheus scrapes the api directly on the compose network; the public
+	# host never serves metrics, whatever the api would decide on its own.
+	@internal path /metrics /metrics/*
+	respond @internal 404
+
 	reverse_proxy api:8000
 }
 
