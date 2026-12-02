@@ -47,7 +47,9 @@ x-logging: &default-logging
 
 services:
   postgres:
-    image: postgres:16
+    # An exact minor: a bare `postgres:16` would move to whatever 16.x is
+    # newest the next time the image is pulled.
+    image: postgres:16.14
     container_name: agentpit-db
     restart: unless-stopped
     logging: *default-logging
@@ -114,12 +116,15 @@ services:
     # so a slow database or chain never marks a working process unhealthy.
     # Readiness (/readyz) is for routing, not restarts. The slim image has no
     # curl. start_period covers the boot, which runs schema DDL and chain
-    # checks before the first request is served.
+    # checks before the first request is served. The in-process snapshot
+    # builds can hold the event loop for a few seconds (worst right after a
+    # boot, when every snapshot is cold), so one check may wait up to 10 s and
+    # it takes five misses in a row, over a minute, to call the API unhealthy.
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"]
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=10).status == 200 else 1)"]
       interval: 15s
-      timeout: 5s
-      retries: 3
+      timeout: 12s
+      retries: 5
       start_period: 300s
     # Above uvicorn's 60 s graceful shutdown (deploy/Dockerfile.api) plus the
     # lifespan's own wind-down, so a deploy never SIGKILLs an order waiting
