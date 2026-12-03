@@ -44,6 +44,8 @@
  * only a title starts its figure at the same depth), 12px to the figure, the figure, its one-line sub, then the body.
  * Cards that share a grid share a size (card, almost always) and the grid's one gap (gap-4 across and down).
  */
+import { card, type CardFigure, type CardSize } from "@agentpit/brand/system/components/Card.ts";
+
 interface Base {
   /**
    * card: 16px radius and 20px padding (the press wash then sits 8px inside it, concentric), every card in a page's
@@ -51,7 +53,7 @@ interface Base {
    * from sm) padding, only for a lone full-width reading block (a closing "Send your agent in", a docs frame), never
    * beside or under cards in a grid.
    */
-  size: "card" | "panel";
+  size: CardSize;
   /** A short note pushed to the right of the title row: a date, a count. */
   note?: string;
   /**
@@ -59,13 +61,7 @@ interface Base {
    * its sign: "+12%" is positive, "−4%" negative, anything else ink. The head above it is always one line (the title
    * truncates, the note never wraps), so cards side by side keep their values level.
    */
-  figure?: {
-    value: string;
-    unit?: string;
-    sub?: string;
-    /** A signed amount at the start of the sub line, coloured by its sign ("−$5,114", "+12%"); the sub's words follow it in muted. */
-    change?: string;
-  };
+  figure?: CardFigure;
 }
 type Props = Base &
   (
@@ -82,8 +78,6 @@ type Props = Base &
   );
 
 const { size, title, note, figure, href } = Astro.props;
-const sizes = { card: "gap-3 rounded-card p-5", panel: "gap-4 rounded-panel p-6 sm:p-8" } as const;
-const signed = (value: string) => (/^\+[$\d]/.test(value) ? "text-positive" : /^[−-][$\d]/.test(value) ? "text-negative" : "text-ink");
 const slots = {
   icon: Astro.slots.has("icon"),
   tile: Astro.slots.has("tile"),
@@ -99,18 +93,19 @@ const value = slots.value ? (await Astro.slots.render("value")).trim() : "";
 const control = slots.control ? (await Astro.slots.render("control")).trim() : "";
 const head = title || note || slots.icon || slots.tile || slots.note || control;
 const subline = figure && (slots.sub || figure.sub || figure.change);
+const look = card({ size, link: Boolean(href), control: Boolean(control) });
 ---
 
-<div class:list={["flex flex-col tint", sizes[size], href && "relative"]} data-card>
+<div {...look.hooks} class={look.className}>
   {
     head && (
-      <div class:list={["flex min-h-6 min-w-0 items-center gap-2 text-label whitespace-nowrap text-muted", control && "max-sm:flex-wrap max-sm:gap-y-3"]}>
+      <div class={look.head}>
         {slots.tile ? <slot name="tile" /> : <slot name="icon" />}
         {
           title && (
-            <h3 class="min-w-0 truncate">
+            <h3 class={look.title}>
               {href ? (
-                <a class="press" href={href} data-card-link data-size={size}>
+                <a {...look.link.hooks} class={look.link.className} href={href}>
                   {title}
                 </a>
               ) : (
@@ -120,33 +115,33 @@ const subline = figure && (slots.sub || figure.sub || figure.change);
           )
         }
         {control ? (
-          <div class="flex min-w-0 items-center max-sm:h-auto max-sm:w-full sm:ml-auto" data-control>
+          <div {...look.control.hooks} class={look.control.className}>
             <Fragment set:html={control} />
           </div>
         ) : slots.note ? (
-          <span class="ml-auto flex shrink-0 items-center gap-3 tabular-nums">
+          <span class={look.notes}>
             <slot name="note" />
           </span>
         ) : (
-          note && <span class="ml-auto shrink-0 tabular-nums">{note}</span>
+          note && <span class={look.note}>{note}</span>
         )}
       </div>
     )
   }
   {
     figure && (
-      <div class="flex min-w-0 flex-col gap-1">
-        <p class="flex min-w-0 items-baseline gap-1 overflow-hidden whitespace-nowrap">
-          <span class:list={["shrink-0 text-title tabular-nums", signed(figure.value)]}>{value ? <Fragment set:html={value} /> : figure.value}</span>
-          {figure.unit && <span class="min-w-0 truncate text-label text-muted">{figure.unit}</span>}
+      <div class={look.figure}>
+        <p class={look.line}>
+          <span class={look.value(figure.value)}>{value ? <Fragment set:html={value} /> : figure.value}</span>
+          {figure.unit && <span class={look.unit}>{figure.unit}</span>}
         </p>
         {subline && (
-          <p class="truncate text-label text-muted" data-sub>
+          <p {...look.sub.hooks} class={look.sub.className}>
             {slots.sub ? (
               <slot name="sub" />
             ) : (
               <>
-                {figure.change && <span class:list={["tabular-nums", signed(figure.change)]}>{figure.change}</span>} {figure.sub}
+                {figure.change && <span class={look.change(figure.change)}>{figure.change}</span>} {figure.sub}
               </>
             )}
           </p>
@@ -156,50 +151,3 @@ const subline = figure && (slots.sub || figure.sub || figure.change);
   }
   <slot />
 </div>
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The sub is running text: the reading weight, one step under the head's interface weight. */
-    [data-sub] {
-      --tw-font-weight: var(--font-weight-normal);
-    }
-    /* A whole-card link is the card's press (theme.css, press): its wash and focus ring take the card's own corners. */
-    [data-card-link] {
-      --press-radius: var(--radius-card);
-      --press-inline: var(--spacing-0);
-    }
-    [data-card-link][data-size="panel"] {
-      --press-radius: var(--radius-panel);
-    }
-    /* The control's 24px box centres the taller track on the head's line, overflowing it evenly, so the head keeps its
-       24px (below sm the Tabs have a line of their own and take their height). On a touch screen the track is 48px and
-       would reach the body, so the box takes its height there too. The height lives here, not in an h-6 class, because
-       a utility would outrank the touch rule. */
-    [data-control] {
-      height: var(--spacing-6);
-    }
-    @media (pointer: coarse) {
-      [data-control] {
-        height: auto;
-      }
-    }
-    /* Rows in a Card line up with its head: the Card's padding is their inset, so their own goes (their press wash
-       then reaches 8px into that padding). */
-    [data-card] :global([data-row]) {
-      --row-inline: var(--spacing-0);
-      --press-inline: calc(var(--spacing-3) * -1);
-    }
-    /* Equal padding on every side: the Card's padding is the room around its content, so a table's last row gives back
-       its cell padding (and Row gives back the room under its last row's words; Row.astro). */
-    /* A table in a Card ends where the Card's tint does, so its last row drops the base layer's closing hairline. */
-    [data-card] :global(tbody tr:last-child > *) {
-      border-bottom: 0;
-      padding-bottom: var(--spacing-0);
-    }
-    /* Its wash reaches 12px under the words, as it does over them, 8px inside the Card's edge. */
-    [data-card] :global(tbody tr:last-child) {
-      --press-block-end: calc(var(--spacing-3) * -1);
-    }
-  }
-</style>

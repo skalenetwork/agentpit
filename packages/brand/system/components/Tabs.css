@@ -1,0 +1,39 @@
+/* Tabs (web/src/components/system/Tabs.astro, app/src/system/Tabs.tsx): the look its recipe (Tabs.ts) cannot say in
+   classes. Global, so it keys only on Tabs' public hooks: data-tab (each item), data-tabs (a radio track), and the
+   data-tab-panels wrapper with its data-panel views, which pages set. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The current item is the surface thumb alone, no edge; a glyph sits 6px before the words. */
+  [data-tab] {
+    height: var(--height-control);
+    column-gap: calc(var(--spacing-1) * 3 / 2);
+    /* Colour and fill ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+    transition:
+      color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+  }
+  /* On a touch screen each item is the 40px touch target (the track 48px): the scrolling track clips anything drawn
+     outside it, so an invisible hit ring cannot work here. */
+  @media (pointer: coarse) {
+    [data-tab] {
+      height: var(--height-field);
+    }
+  }
+  /* A radio's input is visually hidden, so its label carries the focus ring. */
+  [data-tab]:has(:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* Radios and their panels: in a data-tab-panels wrapper the Nth data-panel goes with the Nth item, and every panel
+     but the checked item's is hidden. */
+  [data-tab-panels]:has([data-tabs] > :nth-child(1) > :checked) [data-panel]:not(:nth-child(1 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(2) > :checked) [data-panel]:not(:nth-child(2 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(3) > :checked) [data-panel]:not(:nth-child(3 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(4) > :checked) [data-panel]:not(:nth-child(4 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(5) > :checked) [data-panel]:not(:nth-child(5 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(6) > :checked) [data-panel]:not(:nth-child(6 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(7) > :checked) [data-panel]:not(:nth-child(7 of [data-panel])),
+  [data-tab-panels]:has([data-tabs] > :nth-child(8) > :checked) [data-panel]:not(:nth-child(8 of [data-panel])) {
+    display: none;
+  }
+}

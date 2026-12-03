@@ -21,7 +21,8 @@ export const Loading = ({ label = "Loading" }: { label?: string }) => (
  * (`refreshing` in `api.ts`). Spread on the element that holds them:
  * `<div {...marked(old)} className={`${REFRESHING} ...`}>`.
  */
-export const REFRESHING = "transition-opacity duration-300 data-refreshing:opacity-60";
+/** The dim itself is the system's (theme.css, [data-refreshing]); screens on the old theme still pass this. */
+export const REFRESHING = "";
 export const marked = (refreshing: boolean) => (refreshing ? { "data-refreshing": "", "aria-busy": true } : {});
 
 export const Failure = ({ error, onRetry }: { error: unknown; onRetry?: () => void }) => {

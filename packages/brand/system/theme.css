@@ -75,7 +75,7 @@
   --ease-out: cubic-bezier(0.19, 1, 0.22, 1); /* Hover, fades, exits, the letter morph. The default transition curve. */
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* Things that travel or draw on screen: the header dock, the arrow draw, the sky fade, the live pulse. */
   --ease-spring: linear(0, 0.035, 0.125, 0.248, 0.386, 0.525, 0.657, 0.773, 0.872, 0.95, 1.01, 1.051, 1.078, 1.091, 1.095, 1.091, 1.082, 1.07, 1.057, 1.044, 1.032, 1.021, 1.012, 1.004, 0.999, 0.995, 0.992, 0.991, 0.991, 0.991, 0.992, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1, 1, 1); /* A damped spring (ratio 0.6, 9.5% overshoot) sampled over 420ms. Only with --duration-base. */
-  --dimmed: 0.5; /* What the rest of a chart falls to while one part is hovered: half, so the hovered part stands out and the others stay readable. */
+  --dimmed: 0.5; /* What the rest of a chart falls to while one part is hovered, and figures still refreshing from an earlier visit (data-refreshing): half, so they read as not current yet. */
   --faded: 0.15; /* Far back: the other lanes of a race while one is followed (so the one lane reads alone through the crossings), and a team's colour behind its price. */
 
   /* @group layout: Sizes derived from the keys, not utilities. */
@@ -456,6 +456,16 @@
 @utility -tilt-* { --tilt: calc(--value(--tilt-*) * -1); }
 
 @layer base {
+  /* Figures from an earlier visit, shown while the current ones load (the console): they fall back to --dimmed and come
+     up when the fresh ones land. Set data-refreshing (with aria-busy) on what holds them. */
+  [data-refreshing] {
+    opacity: var(--dimmed);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-refreshing] {
+      transition: opacity var(--duration-base) var(--ease-out);
+    }
+  }
   /* Both schemes: every colour is a light-dark() pair, sky pages included (the curtain has a night palette). */
   :root { color-scheme: light dark; }
   html {

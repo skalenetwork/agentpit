@@ -21,6 +21,9 @@ const WEB = resolve(SRC, "..");
 const BRAND = resolve(WEB, "../packages/brand/system");
 const ENTRY = join(SRC, "styles/system.css");
 const RULES = "packages/brand/system/DESIGN.md";
+/** The shared component sheets and their recipes (packages/brand/system/components), which the site and the console both load. */
+const SHARED = resolve(WEB, "../packages/brand/system/components");
+const SHEETS_INDEX = resolve(SHARED, "../components.css");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tailwind, loaded the way @tailwindcss/vite loads system.css.
@@ -287,7 +290,11 @@ export function classProblem(cls: string, file: string): string | null {
   if (/^(?:duration|delay|ease)-/.test(bare)) return "a motion class (motion lives in the component's style)";
   if (/^(?:leading|tracking)-/.test(bare)) return "a leading or tracking class (each role carries its own)";
   if (bare === "transition-all") return "transition-all";
-  for (const rule of SCOPED) if (rule.pattern.test(bare)) return rule.files.includes(name) ? null : `${bare} outside ${rule.files.join(" or ")} (${rule.fix})`;
+  // A component's classes live in its .astro, its recipe (.ts) and its React twin (.tsx): one name, any of the three.
+  // "route" and the kit's index.astro match exactly, so a live index page never inherits the kit's exemptions.
+  const stem = (f: string) => f.replace(/\.(?:astro|tsx?)$/, "");
+  const allowed = (files: string[]) => files.some((f) => f === name || (f !== "index.astro" && name !== "route" && stem(f) === stem(name)));
+  for (const rule of SCOPED) if (rule.pattern.test(bare)) return allowed(rule.files) ? null : `${bare} outside ${rule.files.join(" or ")} (${rule.fix})`;
   if (/^-?z-/.test(bare) || /^opacity-/.test(bare) || /^scheme-/.test(bare)) if (!BUILT_INS.has(bare)) return `${bare}`;
   const out = css(cls);
   if (out === null) return "not in the system vocabulary";
@@ -334,19 +341,19 @@ const SET_ELSEWHERE = new Set(["--t", "--tilt", "--font-geist-mono"]);
 /** Component constants the guard counts: each file may hold exactly this many literals of each kind. */
 const COUNTED: Record<string, Partial<Record<Kind, number>>> = {
   // The primary hover: color-mix(in oklab, var(--color-ink) 88%, var(--color-paper)), equal to contrast.ts PRIMARY_HOVER.
-  "Button.astro": { colour: 1 },
+  "Button.css": { colour: 1 },
   // The handwritten note: its draw and write delays (--draw-at, --write-at), Caveat's own +0.01em, and its geometry
   // beside the chip from lg and under it below (the pill's 2px, the note's offsets, the arrow's widths, the words' margins).
   "Chip.astro": { timing: 2, "letter-spacing": 1, length: 8 },
   // The tooltip's hover delay (--wait) and its anchor's lift while it shows.
-  "Sheet.astro": { timing: 1, "z-index": 1 },
+  "Sheet.css": { timing: 1, "z-index": 1 },
   // The in-chip die-cut ring (0.055em of white).
-  "Avatar.astro": { shadow: 1 },
+  "Avatar.css": { shadow: 1 },
   // The grain over the sky, at 16%; and the sticky bar's stacking (data-sticky), over the content and under the header.
-  "Page.astro": { opacity: 1, "z-index": 1 },
+  "Page.css": { opacity: 1, "z-index": 1 },
   // The live dot's dip, to 35%.
-  "Badge.astro": { opacity: 1 },
-  // The same live dip, in the chart part's own keyframes (Badge's are scoped): the end-dot halo.
+  "Badge.css": { opacity: 1 },
+  // The same live dip, in the chart part's own keyframes (Badge's are badge-pulse, in Badge.css): the end-dot halo.
   "TrendChart.astro": { opacity: 1 },
   // The scroll reveal: each word and chip from 20% and blurred by 0.08em, the lead and cue from 20%, to sharp.
   "Sentence.astro": { opacity: 3, filter: 2 },
@@ -695,6 +702,69 @@ export function layout(file: string, source: string): string[] {
   return errors;
 }
 
+/**
+ * A shared sheet (packages/brand/system/components/<Name>.css): the same checks as a component's <style>, and, since
+ * nothing scopes it, no :global() (invalid outside Astro) and no selector that does not name a data-* hook (a bare
+ * element or class selector would restyle every page).
+ */
+export function checkSheet(file: string, css: string): string[] {
+  const errors = check(file, `<style>${css}</style>`);
+  if (/:global\(/.test(css)) errors.push(report(file, lineAt(css, css.indexOf(":global(")), ":global() in a shared sheet", "drop it: a shared sheet is global already"));
+  const { rules } = walk(css);
+  // Keyframe steps (from, to, 50%) are not selectors.
+  // Each selector of a list: split at its top-level commas only, never inside :is() or :where().
+  const selectors = (prelude: string) => {
+    const out: string[] = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < prelude.length; i++) {
+      if (prelude[i] === "(") depth++;
+      else if (prelude[i] === ")") depth--;
+      else if (prelude[i] === "," && depth === 0) {
+        out.push(prelude.slice(from, i));
+        from = i + 1;
+      }
+    }
+    return [...out, prelude.slice(from)];
+  };
+  for (const r of rules.filter((r) => !r.prelude.startsWith("@") && !/^(?:from|to|\d*\.?\d+%)(?:\s*,\s*(?:from|to|\d*\.?\d+%))*$/.test(r.prelude)))
+    for (const selector of selectors(r.prelude))
+      if (!/\[data-[\w-]+/.test(selector) && !/^\s*(?:html|:root)\b/.test(selector))
+        errors.push(report(file, lineAt(css, r.at), `"${selector.trim().slice(0, 40)}" names no data-* hook`, "anchor it on the component's own hook (data-<name>, data-<name>-<part>)"));
+  return errors;
+}
+
+/** A recipe (packages/brand/system/components/<Name>.ts): every class it hands out is in the system. */
+export function checkRecipe(file: string, source: string): string[] {
+  const errors: string[] = [];
+  for (const s of literals(source))
+    for (const token of s.value.split(/\s+/).filter((t) => t && classLike(t))) {
+      const problem = classProblem(token, file);
+      if (problem) errors.push(report(file, lineAt(source, s.at), `${token}: ${problem}`, fixFor(token)));
+    }
+  return errors;
+}
+
+/**
+ * A console file (app/, React): every class it hands out is in the system, and it writes no style prop. The source is
+ * transpiled first, so JSX text (with its apostrophes) never confuses the string scan; a class's line is its first
+ * place in the source.
+ */
+const transpiler = new Bun.Transpiler({ loader: "tsx" });
+export function checkConsole(file: string, source: string): string[] {
+  const errors: string[] = [];
+  const style = source.search(/\sstyle=\{/);
+  if (style >= 0) errors.push(report(file, lineAt(source, style), "a style prop", "a class, or a data-* hook in a shared sheet (the site's CSP blocks style=)"));
+  // A JSX element's name becomes a string ("table"), which Tailwind would read as a utility: drop those first.
+  const code = file.endsWith(".html") ? source.replace(/[\s\S]*?class="([^"]*)"/g, '"$1" ') : transpiler.transformSync(source).replace(/\b(?:jsx|jsxs|jsxDEV|createElement)\w*\(\s*"[a-z][\w-]*"/g, "jsx(_");
+  for (const s of literals(code))
+    for (const token of s.value.split(/\s+/).filter((t) => t && !/["'()=]/.test(t) && classLike(t))) {
+      const problem = classProblem(token, file);
+      if (problem) errors.push(report(file, lineAt(source, Math.max(0, source.indexOf(token))), `${token}: ${problem}`, fixFor(token)));
+    }
+  return errors;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The files in scope.
 
@@ -709,6 +779,16 @@ const SCOPE = SOURCES.flatMap((source) => {
   return existsSync(dirname(path)) ? readdirSync(dirname(path)).filter((f) => glob.match(f)).map((f) => join(dirname(path), f)) : [];
 });
 const rel = (path: string) => relative(WEB, path);
+/** The console's files on the system: its twins and the screens moved so far (each joins as it moves). */
+const APP = resolve(WEB, "../app");
+const CONSOLE = [
+  ...["src/system", "src/site"].flatMap((dir) => readdirSync(join(APP, dir)).filter((f) => f.endsWith(".tsx")).map((f) => join(APP, dir, f))),
+  ...["index.html", "src/shell.tsx", "src/pages/agents.tsx"].map((f) => join(APP, f)),
+];
+const SHEETS = readdirSync(SHARED).filter((f) => f.endsWith(".css")).map((f) => join(SHARED, f));
+const RECIPES = readdirSync(SHARED).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(SHARED, f));
+/** The recipe a component renders from, if it has one. */
+const recipeOf = (component: string) => RECIPES.find((r) => basename(r, ".ts") === basename(component, ".astro"));
 /** Every kit page and part, found on disk rather than listed, so a new one without an @source line fails the gate.
  * _Md.astro (no classes) stays out on purpose. */
 const KIT_FILES = [...new Bun.Glob("pages/kit/**/*.astro").scanSync({ cwd: SRC })].map((f) => join(SRC, f)).filter((f) => !/\/_Md\.astro$/.test(f));
@@ -723,8 +803,8 @@ describe("the gate itself", () => {
   test("system.css turns off automatic detection and reads only .astro files, every component and the kit among them", () => {
     expect(readFileSync(ENTRY, "utf8"), 'keep @import "tailwindcss" source(none): without it Tailwind scans all of web/').toMatch(/@import\s+"tailwindcss"\s+source\(none\);/);
     expect(
-      SOURCES.filter((s) => !s.endsWith(".astro") || /[*?[{]/.test(dirname(s))),
-      "an @source line names .astro files, with a glob in the file name only (renames.ts and the fixtures name banned classes on purpose)",
+      SOURCES.filter((s) => !(s.endsWith(".astro") || s.endsWith("packages/brand/system/components/*.ts")) || /[*?[{]/.test(dirname(s))),
+      "an @source line names .astro files or the shared recipes, with a glob in the file name only (renames.ts and the fixtures name banned classes on purpose)",
     ).toEqual([]);
     expect([...COMPONENTS, ...KIT_FILES].filter((f) => !SCOPE.includes(f)).map(rel), "add an @source line for these to styles/system.css").toEqual([]);
   });
@@ -862,30 +942,58 @@ describe("the system's files", () => {
   });
 
   test("the extractor reads every component (a blind extractor cannot pass)", () => {
-    const thin = COMPONENTS.map((f) => [rel(f), classes(readFileSync(f, "utf8")).length] as const).filter(([, n]) => n < 5);
+    const count = (f: string) => {
+      const recipe = recipeOf(f);
+      return classes(readFileSync(f, "utf8")).length + (recipe ? literals(readFileSync(recipe, "utf8")).flatMap((l) => l.value.split(/\s+/).filter(classLike)).length : 0);
+    };
+    const thin = COMPONENTS.map((f) => [rel(f), count(f)] as const).filter(([, n]) => n < 5);
     expect(thin, "fewer than 5 classes found: the extractor missed this file's class lists").toEqual([]);
   });
 
   test("every class, style and script is in the system", () => {
-    const errors = SCOPE.flatMap((f) => check(rel(f), readFileSync(f, "utf8")));
+    const errors = SCOPE.flatMap((f) => (f.endsWith(".ts") ? checkRecipe(rel(f), readFileSync(f, "utf8")) : check(rel(f), readFileSync(f, "utf8"))));
     expect(errors, `\n${errors.join("\n")}\n`).toEqual([]);
   });
 
+  test("every shared sheet is in the system, global-safe, and imported once by components.css", () => {
+    const errors = SHEETS.flatMap((f) => checkSheet(rel(f), readFileSync(f, "utf8")));
+    expect(errors, `\n${errors.join("\n")}\n`).toEqual([]);
+    const imported = [...readFileSync(SHEETS_INDEX, "utf8").matchAll(/@import\s+"\.\/components\/([^"]+)"/g)].map((m) => m[1]);
+    expect(imported.toSorted(), "components.css imports every sheet exactly once").toEqual(SHEETS.map((f) => basename(f)).toSorted());
+    expect(readFileSync(ENTRY, "utf8"), "system.css imports the shared sheets").toMatch(/@import\s+"@agentpit\/brand\/system\/components\.css";/);
+  });
+
+  test("the console check is not blind: it catches an off-system class and a style prop in TSX", () => {
+    const bad = checkConsole("app/src/x.tsx", 'export const X = () => <div className={`p-[7px] ${a ? "text-sm" : "flex"}`} style={{ color: "red" }}>it\'s</div>;');
+    expect(bad.map((e) => e.split(" ")[1]).toSorted()).toEqual(["a", "p-[7px]:", "text-sm:"]);
+    expect(checkConsole("app/src/x.tsx", 'export const X = () => <table className="flex gap-2 text-label">it\'s</table>;')).toEqual([]);
+  });
+
+  test("the console's twins and moved screens use only the system's classes", () => {
+    const errors = CONSOLE.flatMap((f) => checkConsole(rel(f), readFileSync(f, "utf8")));
+    expect(errors, `\n${errors.join("\n")}\n`).toEqual([]);
+  });
+
+  test("a component is styled by its <style> or by its shared sheet, never both", () => {
+    const both = COMPONENTS.filter((f) => /<style\b/.test(readFileSync(f, "utf8")) && SHEETS.some((s) => basename(s, ".css") === basename(f, ".astro"))).map(rel);
+    expect(both).toEqual([]);
+  });
+
   test("Button's primary hover is contrast.ts's PRIMARY_HOVER, the mix the contrast test checks", () => {
-    const button = readFileSync(join(HERE, "Button.astro"), "utf8");
+    const button = readFileSync(join(SHARED, "Button.css"), "utf8");
     expect(button.match(/color-mix\([^;]*\)(?=;)/g) ?? []).toEqual([PRIMARY_HOVER]);
   });
 
   test("a sky page's muted is contrast.ts's SKY_MUTED, the value the curtain pairs check", () => {
-    const page = readFileSync(join(HERE, "Page.astro"), "utf8");
+    const page = readFileSync(join(SHARED, "Page.css"), "utf8");
     expect(page.match(/--color-muted:\s*[^;]+(?=;)/g) ?? [], "Page sets --color-muted once, on the sky page's root, to SKY_MUTED").toEqual([`--color-muted: ${SKY_MUTED}`]);
-    expect(page, "the reassignment is keyed on the sky field").toMatch(/:global\(html:has\(\[data-sky\]\)\)\s*\{\s*--color-muted:/);
+    expect(page, "the reassignment is keyed on the sky field").toMatch(/html:has\(\[data-sky\]\)\s*\{\s*--color-muted:/);
   });
 
   test("no file writes a colour token but Page's sky muted, so the pairs contrast.ts checks are the pairs on screen", () => {
     // A var() passes the colour-literal check, so a page could still repoint a token (--color-muted: var(--color-quiet)).
-    const writes = SCOPE.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/(?:^|[{;])\s*(--color-[\w-]+)\s*:/gm)].map((m) => `${rel(f)}: ${m[1]}`));
-    expect(writes, "change the colour in theme.css (and its pairs in contrast.ts), not in a component or page").toEqual([`${rel(join(HERE, "Page.astro"))}: --color-muted`]);
+    const writes = [...SCOPE, ...SHEETS].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/(?:^|[{;])\s*(--color-[\w-]+)\s*:/gm)].map((m) => `${rel(f)}: ${m[1]}`));
+    expect(writes, "change the colour in theme.css (and its pairs in contrast.ts), not in a component or page").toEqual([`${rel(join(SHARED, "Page.css"))}: --color-muted`]);
   });
 
   test("the border classes draw --hairline, so the base layer can thin dividers", () => {

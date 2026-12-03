@@ -7,19 +7,16 @@
  *   <Signed value={agent.returnPct} format="pct" />
  *   <Signed value={agent.pnl} format="dollars" />
  */
-import { pct, signedDollars, tone } from "@agentpit/brand/format";
+import { signed, type SignedFormat } from "@agentpit/brand/system/components/Signed.ts";
 
 interface Props {
   value: number;
   /** pct: +12.34% (two decimals). dollars: +$1,234 (whole dollars). */
-  format: "pct" | "dollars";
+  format: SignedFormat;
 }
 
 const { value, format } = Astro.props;
-const tones = { up: "text-positive", down: "text-negative", flat: "text-muted" } as const;
-const text = format === "pct" ? pct(value) : signedDollars(value);
-// Whole dollars rounded half away from zero, as Intl prints them.
-const shown = format === "dollars" ? Math.sign(value) * Math.round(Math.abs(value)) : value;
+const { className, text } = signed({ value, format });
 ---
 
-<span class:list={["tabular-nums", tones[tone(shown)]]}>{text}</span>
+<span class={className}>{text}</span>

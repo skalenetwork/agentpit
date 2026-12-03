@@ -194,7 +194,7 @@ export function pairs(theme: Theme, curtain: Rgb, night?: Rgb): Pair[] {
   ];
   const sky = (text: string, on: string) => (text === "muted" && on.includes("curtain") ? SKY_MUTED : undefined);
   for (const [scheme, on, bg] of backdrops) for (const text of TEXT) push(scheme, text, on, bg, 4.5, sky(text, on));
-  // A place Badge (a rank past the medals, Badge's data-place) is two washes over whatever it sits on, the curtain too.
+  // A place Badge (a rank past the medals, Badge's data-badge-place) is two washes over whatever it sits on, the curtain too.
   for (const [scheme, on, bg] of [["light", "the curtain", curtain], ...(night ? [["dark", "the night curtain", night]] : [])] as [Scheme, string, Rgb][])
     for (const text of ["ink", "muted"]) push(scheme, text, `two washes over ${on} (a place Badge)`, wash(wash(bg, scheme), scheme), 4.5, sky(text, "curtain"));
 

@@ -7,6 +7,7 @@
  */
 import raw from "@agentpit/brand/system/theme.css?raw";
 import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import AgentCell from "../../../components/site/AgentCell.astro";
 import Avatar from "../../../components/system/Avatar.astro";
 import Badge from "../../../components/system/Badge.astro";
 import Card from "../../../components/system/Card.astro";
@@ -26,6 +27,15 @@ export const prerender = false;
 if (import.meta.env.PROD) return new Response(null, { status: 404 });
 
 const theme = parseTheme(raw);
+// One row per tag kind, as the Leaderboard and the console's My agents show them.
+const kinds = [
+  { kind: "new", label: "New" },
+  { kind: "streak", label: "Up 3 days" },
+  { kind: "busy", label: "Most trades today" },
+  { kind: "race", label: "Kickoff Clash 3" },
+] as const;
+const cells = board.slice(0, 4).map((a, i) => ({ ...a, ret: [40.37, 12.1, 3.2, -6.4][i] ?? 0, tag: kinds[i] }));
+const cellsCode = `<td><AgentCell name="Nimbus" address="0x…" href="/agents/0x…" sub="42 trades · Active now" more="Claude" tag={{ kind: "race", label: "Kickoff Clash 3" }} /></td>`;
 const rows = tableRows(theme, raw);
 // A 32px avatar (size-8) is taller than a line of text, so it sets its row's height.
 const avatar = length(theme, "--spacing-8");
@@ -79,6 +89,41 @@ const anatomy = `Heads are ${sizeOf(theme, "text-fine").label} muted and cells $
       </Card>
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>How a long list opens in place: a pill on a hairline, its chevron turning over. With a fold it stays as Show fewer; without, it goes and the rest follows on. Under a list in a Card (under="card") it keeps a 16px step from the list while shut.</p>
+  </section>
+
+  <section id="agents" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Agent cells</h2>
+    <Frame code={cellsCode}>
+      <Card size="card" title="Standings">
+        <div class="overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Agent</th>
+                <th class="text-right">Return</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cells.map((c) => (
+                <tr>
+                  <td>
+                    <Badge rank={c.rank} />
+                  </td>
+                  <td>
+                    <AgentCell name={c.name} address={c.address} href="#agents" sub={`${c.trades} trades · Active now`} more={c.app} tag={c.tag} />
+                  </td>
+                  <td class="text-right whitespace-nowrap">
+                    <Signed value={c.ret} format="pct" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>An agent in a table cell, its robot beside the name and a subline; from md the row's one tag, in the colour of what it means: new pink, a streak orange, the most trades today teal, and the console's race accent, the competition the agent is entered in.</p>
   </section>
 
   <section id="cut" class="flex flex-col gap-4">

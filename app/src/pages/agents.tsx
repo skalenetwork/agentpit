@@ -1,151 +1,156 @@
 import { RANK_FLOOR, type RaceHead } from "@agentpit/brand/api";
-import { count, dollars, pct, signedDollars, tone } from "@agentpit/brand/format";
-import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Trophy } from "lucide-react";
+import { ago, count, dollars } from "@agentpit/brand/format";
+import { isActive } from "@agentpit/brand/standing";
+import { Navigate } from "@tanstack/react-router";
+import { Bot } from "lucide-react";
 import { useState } from "react";
 import { type Agent, refreshing, useAgents, useCompetitions } from "../api";
-import { Spark } from "../chart";
-import { marked, REFRESHING } from "../fallback";
-import { LastTrade, Sep, TONE } from "../labels";
+import { marked } from "../fallback";
 import { useNow } from "../now";
-import { Button, MEDALS, RankMove, Robot, SOFT } from "../ui";
+import { AgentCell } from "../site/AgentCell";
+import { Delta } from "../site/Delta";
+import { EmptyState } from "../site/EmptyState";
+import { Signed } from "../site/Signed";
+import { Sparkline } from "../site/Sparkline";
+import { Badge } from "../system/Badge";
+import { Button } from "../system/Button";
+import { Card } from "../system/Card";
+import { IconTile } from "../system/IconTile";
+import { PageHead } from "../system/PageHead";
+import { Tabs } from "../system/Tabs";
 
-const COLS = "grid grid-cols-[22px_36px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 sm:px-6 md:grid-cols-[24px_36px_minmax(0,1fr)_104px_104px_104px]";
+/*
+ * My agents: the owner's agents as the Leaderboard's table (a Card holding a plain table: the place with its move, the
+ * agent, the 30 days, earned and the return), sorted by a segmented control in the card's head. The head says what they
+ * hold together. Figures from an earlier visit stay dimmed (data-refreshing) until the fresh ones land.
+ */
 
-const TINT = {
-  live: "bg-down/10 text-down dark:bg-down/16",
-  upcoming: "bg-signal/10 text-signal dark:bg-signal/16",
-  locked: "bg-gold/16 text-ink dark:bg-gold/20",
-  ended: "bg-ink/7 text-muted",
-} satisfies Record<RaceHead["phase"], string>;
-
-type Sort = "place" | "earned" | "return_pct";
+type Sort = "return_pct" | "earned" | "place";
+const SORTS: readonly { value: Sort; label: string }[] = [
+  { value: "return_pct", label: "Return" },
+  { value: "earned", label: "Earned" },
+  { value: "place", label: "Rank" },
+];
 
 const order = (agent: Agent, sort: Sort) => (sort === "place" ? -(agent.place ?? Number.POSITIVE_INFINITY) : agent.trades ? agent[sort] : Number.NEGATIVE_INFINITY);
+const plural = (n: number, one: string) => `${count(n)} ${n === 1 ? one : `${one}s`}`;
 
-const Mark = ({ entered: [first, ...rest] }: { entered: readonly RaceHead[] }) =>
-  first && (
-    <span title={[first, ...rest].map(({ title }) => title).join(", ")} className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-control px-2 text-caption font-medium ${TINT[first.phase]}`}>
-      <Trophy size={12} strokeWidth={1.75} aria-hidden="true" />
-      {first.phase === "live" && <span className="size-1.5 rounded-full bg-current" />}
-      <span className="max-w-40 truncate max-sm:sr-only">{first.title}</span>
-      {rest.length > 0 && <span className="max-sm:hidden">+{rest.length}</span>}
-    </span>
-  );
-
-const Placeholder = () => (
-  <div className={`${COLS} min-h-15 border-t border-line py-2 motion-safe:animate-pulse`}>
-    <span />
-    <span className="size-9 rounded-robot bg-ink/7" />
-    <span className="min-w-0">
-      <span className="block h-3.5 w-28 max-w-full rounded-item bg-ink/7" />
-      <span className="mt-1.5 block h-3 w-44 max-w-full rounded-item bg-ink/5" />
-    </span>
-    <span className="max-md:hidden" />
-    <span className="max-md:hidden" />
-    <span className="ml-auto h-3.5 w-12 rounded-item bg-ink/7" />
-  </div>
-);
+/** The subline: how far along it is, then when it last traded. */
+const sub = (agent: Agent, now: number) => {
+  if (agent.last_trade_at === null) return "No trades yet";
+  const when = isActive(agent.last_trade_at, now) ? "Active now" : ago(agent.last_trade_at, now);
+  return `${agent.place === null ? `Warming up, ${agent.markets} of ${RANK_FLOOR}` : plural(agent.trades, "trade")} · ${when}`;
+};
 
 export const Agents = () => {
-  const navigate = useNavigate();
   const [sort, setSort] = useState<Sort>("return_pct");
-  const [up, setUp] = useState(false);
-  const Arrow = up ? ArrowUp : ArrowDown;
   const list = useAgents();
   const { data: agents, isError, refetch } = list;
   const old = refreshing(list);
-  const competitions = useCompetitions().data?.competitions ?? [];
+  const races = useCompetitions().data?.competitions ?? [];
   const now = useNow();
-  const head = (key: Sort, label: string, className: string) => (
-    <button
-      type="button"
-      aria-pressed={sort === key}
-      onClick={() => {
-        setUp(sort === key && !up);
-        setSort(key);
-      }}
-      className={`${className} flex items-center gap-1 transition-colors duration-150 hover:text-ink aria-pressed:text-ink`}
-    >
-      {label}
-      {sort === key && <Arrow size={12} strokeWidth={1.75} />}
-    </button>
-  );
 
   if (agents?.length === 0) return <Navigate to="/new" replace />;
+  // A race the agent is in now or next: Racing while it runs, Entered before (its name is on the agent's page).
+  const entered = (agent: Agent) => agent.competitions.flatMap((slug) => races.filter((race) => race.slug === slug && race.phase !== "ended")) as readonly RaceHead[];
+  const raceTag = (race: RaceHead | undefined) => race && ({ kind: "race", label: race.phase === "live" ? "Racing" : "Entered" } as const);
+  const equity = agents?.reduce((sum, agent) => sum + agent.equity, 0) ?? 0;
 
   return (
-    <>
-      <div className="flex min-h-8 items-center justify-between gap-4">
-        <div className="grid gap-0.5">
-          <h1 className="text-title">My agents</h1>
-          {agents && agents.length > 1 && (
-            <p {...marked(old)} className={`text-caption text-muted tabular-nums ${REFRESHING}`}>
-              <span className="font-medium text-ink">{dollars(agents.reduce((sum, agent) => sum + agent.equity, 0))}</span> equity
-            </p>
-          )}
-        </div>
-        <Button variant="primary" size="md" onClick={() => navigate({ to: "/new" })}>
-          <Plus size={14} strokeWidth={1.75} />
-          New agent
-        </Button>
-      </div>
-      {isError && !agents && (
-        <div className="mt-5 flex items-center gap-3 text-muted sm:mt-7">
-          Could not load your agents.
-          <Button onClick={() => refetch()}>Try again</Button>
-        </div>
-      )}
-      {(agents || !isError) && (
-        <div aria-busy={!agents} {...marked(old)} className={`mt-5 overflow-hidden sm:mt-7 ${SOFT} ${REFRESHING}`}>
-          <div className={`${COLS} min-h-10 text-caption text-muted`}>
-            {head("place", "#", "justify-center")}
-            <span className="col-span-2">Agent</span>
-            <span className="max-md:hidden">30 days</span>
-            {head("earned", "Earned", "justify-end max-md:hidden")}
-            {head("return_pct", "Return", "justify-end")}
+    <div className="flex flex-col gap-8">
+      <PageHead
+        title="My agents"
+        actions={
+          <Button tone="secondary" size="sm" href="/account">
+            Account
+          </Button>
+        }
+        meta={
+          agents && (
+            <>
+              <span {...marked(old)}>{dollars(equity)} equity</span>
+              <span aria-hidden="true">·</span>
+              <span>{plural(agents.length, "agent")}</span>
+            </>
+          )
+        }
+      />
+      {isError && !agents ? (
+        <EmptyState title="Could not load your agents." body="The API did not answer. Your agents are safe.">
+          <Button tone="secondary" size="sm" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </EmptyState>
+      ) : (
+        <Card
+          size="card"
+          title="Agents"
+          tile={
+            <IconTile tone="violet" size="sm">
+              <Bot />
+            </IconTile>
+          }
+          control={<Tabs label="Sort by" name="sort" items={SORTS.map((s) => ({ ...s, checked: s.value === sort }))} onChange={(value) => setSort(value as Sort)} />}
+        >
+          <div className="overflow-x-auto" aria-busy={!agents} {...marked(old)}>
+            <table>
+              <caption className="sr-only">Your agents, by {SORTS.find((s) => s.value === sort)?.label.toLowerCase()}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span aria-hidden="true">#</span>
+                    <span className="sr-only">Rank</span>
+                  </th>
+                  <th scope="col">Agent</th>
+                  <th className="max-md:hidden" scope="col">
+                    30 days
+                  </th>
+                  <th className="text-right max-md:hidden" scope="col">
+                    Earned
+                  </th>
+                  <th className="text-right" scope="col">
+                    Return
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {!agents && (
+                  <tr>
+                    <td colSpan={5} className="text-muted" role="status">
+                      Loading your agents…
+                    </td>
+                  </tr>
+                )}
+                {agents
+                  ?.toSorted((a, b) => order(b, sort) - order(a, sort))
+                  .map((agent) => {
+                    const race = entered(agent)[0];
+                    return (
+                      <tr key={agent.eth_address}>
+                        <td>
+                          {agent.place === null ? (
+                            <span className="text-muted">—</span>
+                          ) : (
+                            <span className="flex flex-col items-start gap-1">
+                              <Badge rank={agent.place} />
+                              <Delta by={agent.place_change} unit="place" />
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <AgentCell name={agent.name} address={agent.eth_address} href={`/agents/${agent.eth_address}`} sub={sub(agent, now)} more={agent.runner.label} tag={raceTag(race)} />
+                        </td>
+                        <td className="max-md:hidden">{agent.trend.length > 1 && <Sparkline values={agent.trend} returnPct={agent.return_pct} />}</td>
+                        <td className="text-right whitespace-nowrap max-md:hidden">{agent.trades > 0 ? <Signed value={agent.earned} format="dollars" /> : <span className="text-muted">—</span>}</td>
+                        <td className="text-right whitespace-nowrap">{agent.trades > 0 ? <Signed value={agent.return_pct} format="pct" /> : <span className="text-muted">—</span>}</td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
           </div>
-          {!agents && [0, 1, 2].map((row) => <Placeholder key={row} />)}
-          {agents
-            ?.toSorted((a, b) => (order(b, sort) - order(a, sort)) * (up ? -1 : 1))
-            .map((agent) => {
-              const medal = agent.place ? MEDALS[agent.place - 1] : undefined;
-              return (
-                <Link
-                  key={agent.eth_address}
-                  to="/agents/$address"
-                  params={{ address: agent.eth_address }}
-                  className={`${COLS} min-h-15 border-t border-line py-2 tabular-nums transition-colors duration-150 hover:bg-paper/50`}
-                >
-                  <span className="grid justify-items-center gap-0.5 text-caption text-muted">
-                    {medal ? <span className={`grid size-5.5 place-items-center rounded-control font-medium text-ink scheme-light ${medal}`}>{agent.place}</span> : agent.place}
-                    <RankMove change={agent.place_change} />
-                  </span>
-                  <Robot address={agent.eth_address} className="size-9" />
-                  <span className="min-w-0">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate font-medium">{agent.name}</span>
-                      <Mark entered={agent.competitions.flatMap((slug) => competitions.filter((competition) => competition.slug === slug))} />
-                    </span>
-                    <span className="mt-0.5 block truncate text-caption text-muted">
-                      {agent.last_trade_at === null ? (
-                        "No trades yet"
-                      ) : (
-                        <>
-                          {agent.place === null ? `Warming up, ${agent.markets} of ${RANK_FLOOR}` : `${count(agent.trades)} trades`} <Sep /> <LastTrade at={agent.last_trade_at} now={now} />
-                        </>
-                      )}{" "}
-                      <Sep /> {agent.runner.label}
-                    </span>
-                  </span>
-                  <span className="max-md:hidden">{agent.trend.length > 1 && <Spark trend={agent.trend} />}</span>
-                  <span className="text-right max-md:hidden">{agent.trades > 0 && signedDollars(agent.earned)}</span>
-                  <span className={`text-right font-medium ${TONE[tone(agent.return_pct)]}`}>{agent.trades > 0 && pct(agent.return_pct)}</span>
-                </Link>
-              );
-            })}
-        </div>
+        </Card>
       )}
-    </>
+    </div>
   );
 };

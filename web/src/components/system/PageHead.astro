@@ -33,18 +33,15 @@
  *
  *   <PageHead title="Markets" metaAt="end"><Fragment slot="meta">…</Fragment><form role="search">…</form></PageHead>
  */
-interface Crumb {
-  label: string;
-  href: string;
-}
+import { pageHead, type PageHeadCrumb, type PageHeadMetaAt } from "@agentpit/brand/system/components/PageHead.ts";
 
 interface Props {
   /** The h1, in text-title; a long name wraps (break-words), or, beside a lead, ends in an ellipsis. */
   title: string;
   /** Ancestors, outermost first. The breadcrumb ends on the title, marked aria-current. */
-  trail?: readonly Crumb[];
+  trail?: readonly PageHeadCrumb[];
   /** under (the default): the meta line under the title. end: at the head's right end, in line with the title. */
-  metaAt?: "under" | "end";
+  metaAt?: PageHeadMetaAt;
 }
 
 const { title, trail, metaAt = "under" } = Astro.props;
@@ -55,44 +52,45 @@ const rows = Astro.slots.has("default");
 // A lead beside the title and its meta line is a lockup: the words take the picture's height (theme.css, lockup).
 const lead = Astro.slots.has("lead");
 const lockup = lead && meta;
+const look = pageHead({ lockup });
 ---
 
-<header class="flex flex-col gap-4">
+<header class={look.className}>
   {
     trail?.length ? (
-      <nav aria-label="Breadcrumb" data-crumbs>
-        <ol class="flex min-w-0 items-center gap-2 text-label" data-read>
+      <nav {...look.crumbs.hooks} aria-label="Breadcrumb">
+        <ol {...look.trail.hooks} class={look.trail.className}>
           {trail.map((crumb) => (
-            <li class="flex shrink-0 items-center gap-2">
-              <a class="text-muted transition-colors hover:text-ink" href={crumb.href}>
+            <li class={look.crumb}>
+              <a class={look.crumbLink} href={crumb.href}>
                 {crumb.label}
               </a>
-              <span class="text-muted" aria-hidden="true">
+              <span class={look.slash} aria-hidden="true">
                 /
               </span>
             </li>
           ))}
-          <li class="min-w-0 truncate text-ink" aria-current="page">
+          <li class={look.here} aria-current="page">
             {title}
           </li>
         </ol>
       </nav>
     ) : null
   }
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <div class:list={["flex min-w-0 items-center gap-4", lockup && "text-title"]} data-lockup={lockup || undefined}>
+  <div class={look.row}>
+    <div {...look.block.hooks} class={look.block.className}>
       {
         lead && (
-          <span class="flex shrink-0" data-lead>
+          <span {...look.lead.hooks} class={look.lead.className}>
             <slot name="lead" />
           </span>
         )
       }
-      <div class:list={lockup ? "lockup" : "flex min-w-0 flex-col gap-1"}>
-        <h1 class:list={["text-title text-ink", !lockup && "break-words"]}>{title}</h1>
+      <div class={look.words}>
+        <h1 class={look.title}>{title}</h1>
         {
           meta && !end && (
-            <p class:list={["flex items-center gap-x-2 text-label text-muted", !lockup && "flex-wrap gap-y-1"]} data-read>
+            <p {...look.meta.hooks} class={look.meta.className}>
               <slot name="meta" />
             </p>
           )
@@ -101,9 +99,9 @@ const lockup = lead && meta;
     </div>
     {
       (actions || end) && (
-        <div class="flex flex-wrap items-center gap-2">
+        <div class={look.side}>
           {end && (
-            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted" data-read>
+            <p {...look.end.hooks} class={look.end.className}>
               <slot name="meta" />
             </p>
           )}
@@ -114,35 +112,9 @@ const lockup = lead && meta;
   </div>
   {
     rows && (
-      <div class="flex flex-col gap-4">
+      <div class={look.rows}>
         <slot />
       </div>
     )
   }
 </header>
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The lockup's height, set on the title block, whose font is the h1's (text-title), so 1cap is the h1's cap height:
-       that, 12px, then a meta line's Badge (20px, or 24px for a size lg one). One height whether the line holds a Badge
-       or only words (their baseline then lands on the foot), so every page's picture is the same size and every head
-       sits the same (an agent's with its rank Badge, an owner's without). Registered as a length (theme.css), it is
-       resolved here and inherited in pixels by the picture and the words. */
-    [data-lockup] {
-      --lockup: calc(1cap + var(--spacing-3) + var(--spacing-5));
-    }
-    [data-lockup]:has([data-badge="lg"]) {
-      --lockup: calc(1cap + var(--spacing-3) + var(--spacing-6));
-    }
-    /* The breadcrumb stands 8px further off the title block than the head's 16px gap (24px in all), so the crumbs read
-       as the way back, not as part of the title. */
-    [data-crumbs] {
-      margin-bottom: var(--spacing-2);
-    }
-    [data-lockup] > [data-lead] {
-      width: var(--lockup);
-      height: var(--lockup);
-    }
-  }
-</style>

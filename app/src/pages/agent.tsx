@@ -7,11 +7,11 @@ import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import { type Agent, GRANT, type Order, refreshing, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
 import { BetSheet, Outcome } from "../bet";
 import { EarnedLine } from "../chart";
+import { Crumbs } from "../crumbs";
 import { marked, Pending, REFRESHING } from "../fallback";
 import { HUE, LastTrade, Sep, TONE } from "../labels";
 import { useNow } from "../now";
 import { ApiError } from "../session";
-import { Crumbs } from "../shell";
 import { Thumb } from "../thumb";
 import { Actions, Button, Copy, Fault, Input, Note, RankPill, Robot, Sheet, SOFT, Well } from "../ui";
 

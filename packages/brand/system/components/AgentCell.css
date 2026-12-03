@@ -1,0 +1,17 @@
+/* AgentCell (web/src/components/site/AgentCell.astro, app/src/site/AgentCell.tsx): the look its recipe (AgentCell.ts)
+   cannot say in classes. Global, so every hook is AgentCell's own (data-agent-cell, data-agent-cell-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* A table sizes a cell to its content, and a truncated name is as wide as its whole text, so on a phone the agent's
+     cell would push the numbers out of view. Its cell takes the room the other columns leave and no more, so the
+     name and subline truncate instead. */
+  td:has(> [data-agent-cell]) {
+    width: 100%;
+    max-width: 0;
+  }
+  /* The lockup's words are its 32px (theme.css, lockup); the cell keeps the 36px the name's 20px line and the
+     subline's 16px took before, the robot and its words centred in it, so no table of agents gets tighter. */
+  [data-agent-cell][data-agent-cell-lockup] {
+    min-height: calc(var(--spacing-8) + var(--spacing-1));
+  }
+}

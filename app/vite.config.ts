@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
@@ -23,6 +24,8 @@ const preconnect = (origin: string | null): Plugin => ({
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), preconnect(apiOrigin(loadEnv(mode, process.cwd(), "VITE_").VITE_API_BASE_URL))],
   define: { "import.meta.env.VITE_BUILD_ID": JSON.stringify(BUILD_ID) },
+  // The site's public files: the Allo fonts theme.css loads (/fonts/allo), the app icons (/apps) and the favicons.
+  publicDir: fileURLToPath(new URL("../web/public", import.meta.url)),
   server: { port: 5173, strictPort: true },
   build: { cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"], assetsInlineLimit: 0 },
 }));

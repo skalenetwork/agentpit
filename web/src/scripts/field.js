@@ -427,7 +427,7 @@
     // The header's band and capsule are clear at rest, over the top, and fill (glass, or paper over a sticky bar) only
     // once the page scrolls: their own fill never counts, so a page that loads scrolled still guards the header as it
     // will rest over the colour.
-    const docks = (e) => e.hasAttribute("data-bar") || e.hasAttribute("data-capsule");
+    const docks = (e) => e.hasAttribute("data-page-bar") || e.hasAttribute("data-page-capsule");
     // The nearest translucent fill between a line and the field: its alpha (0 to 1) and luminance. A chip's label sits
     // on its pill, a sibling.
     const tint = (el) => {
@@ -466,7 +466,7 @@
     const scan = (areas) => {
       const out = [];
       const over = (b, pad) => areas.some((r) => b.x < r.x + r.w + pad && b.x + b.w > r.x - pad && b.y < r.y + r.h + pad && b.y + b.h > r.y - pad);
-      const box = (r, el) => ({ x: r.left + scrollX, y: r.top + (el.closest("[data-bar]") ? 0 : scrollY), w: r.width, h: r.height });
+      const box = (r, el) => ({ x: r.left + scrollX, y: r.top + (el.closest("[data-page-bar]") ? 0 : scrollY), w: r.width, h: r.height });
       // An icon is kept at 3:1, and only one that reaches it on paper: a gold crown never could, and clearing for it
       // would only whiten the colour around it.
       const add = (el, rects, icon = false) => {

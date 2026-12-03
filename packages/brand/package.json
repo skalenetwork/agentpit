@@ -11,6 +11,7 @@
     "./marketIcon": "./marketIcon.ts",
     "./polymarket.svg": "./polymarket.svg",
     "./runners/*": "./runners/*",
+    "./site": "./site.ts",
     "./standing": "./standing.ts",
     "./system/*": "./system/*",
     "./theme.css": "./theme.css"

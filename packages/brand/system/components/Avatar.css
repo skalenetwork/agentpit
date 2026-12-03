@@ -1,0 +1,39 @@
+/* Avatar (web/src/components/system/Avatar.astro, app/src/system/Avatar.tsx): the look its recipe (Avatar.ts) cannot
+   say in classes. Global, so every hook is Avatar's own (data-avatar, data-avatar-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* A mark's app tile is white in both schemes, as an app icon is; the mark keeps its shape inside it (a team's logo
+     is not always square). */
+  [data-avatar-mark] {
+    background-color: var(--navy-100);
+  }
+  [data-avatar-mark] > img {
+    object-fit: contain;
+  }
+  [data-avatar-brand="polymarket"] {
+    background-color: var(--brand-polymarket);
+  }
+  [data-avatar-brand="hermes"] {
+    background-color: var(--brand-hermes);
+  }
+  /* The mark in white at its own optical size inside the tile. */
+  [data-avatar-brand] > svg {
+    width: 58%;
+    height: 58%;
+    color: var(--navy-100);
+  }
+  [data-avatar-brand="hermes"] > svg {
+    width: 88%;
+    height: 88%;
+  }
+  /* A hairline drawn over the picture's own edge (outlines paint above content), following the tile or the circle. */
+  [data-avatar-tile] {
+    outline: 0.5px solid var(--color-line);
+    outline-offset: -0.5px;
+  }
+  /* Inside a chip: a thin white ring that follows the tile's rounding, the die-cut edge (the one counted shadow: the
+     ring's width). */
+  [data-avatar-ring] {
+    box-shadow: 0 0 0 0.055em var(--navy-100);
+  }
+}

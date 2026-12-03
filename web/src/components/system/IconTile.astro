@@ -11,7 +11,7 @@
  *
  * The glyph goes in the default slot, any @lucide/astro icon with no props: the tile sizes and strokes it.
  */
-type Tone = "neutral" | "accent" | "positive" | "negative" | "amber" | "orange" | "violet" | "pink" | "teal" | "sun";
+import { type IconTileSize, type IconTileTone, iconTile } from "@agentpit/brand/system/components/IconTile.ts";
 
 interface Props {
   /**
@@ -21,59 +21,17 @@ interface Props {
    * sun: the day (a Today card's sun): amber's soft tint under an amber-outlined sun filled with gold, so it reads
    * yellow beside the other tiles. Gold otherwise means first place, so sun is for the day only.
    */
-  tone: Tone;
+  tone: IconTileTone;
   /** sm: 24px with a 16px glyph, beside a 13/20 label (a Card head, a legend, a dense Row). lg: 32px with a 20px glyph, the lead of a default Row (an Avatar's size 8). */
-  size: "sm" | "lg";
+  size: IconTileSize;
   /** Names the tile for screen readers when nothing beside it says what it means; without it the tile is hidden from them. */
   label?: string;
 }
 
 const { tone, size, label } = Astro.props;
-// Each tone's tint under its own solid; written out whole so Tailwind and the class gate see every class.
-const tones = {
-  neutral: "bg-wash text-muted",
-  accent: "bg-accent-tint text-accent",
-  positive: "bg-positive-tint text-positive",
-  negative: "bg-negative-tint text-negative",
-  amber: "bg-amber-tint text-amber",
-  orange: "bg-orange-tint text-orange",
-  violet: "bg-violet-tint text-violet",
-  pink: "bg-pink-tint text-pink",
-  teal: "bg-teal-tint text-teal",
-  // Amber's own tint and outline (its glyph passes 3:1 there), the disc filled gold (the style below).
-  sun: "bg-amber-tint text-amber",
-} as const;
-const sizes = { sm: "size-6", lg: "size-8" } as const;
+const { className, hooks } = iconTile({ tone, size });
 ---
 
-<span
-  class:list={["inline-flex shrink-0 items-center justify-center rounded-tile", sizes[size], tones[tone]]}
-  data-icon-tile={size}
-  data-sun={tone === "sun" || undefined}
-  role={label ? "img" : undefined}
-  aria-label={label}
-  aria-hidden={label ? undefined : "true"}
->
+<span {...hooks} class={className} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : "true"}>
   <slot />
 </span>
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The glyph: two thirds of the tile (16 in 24, 20 in 32), at lucide's stroke of 2, in the tone's solid. */
-    [data-icon-tile] > :global(svg) {
-      flex-shrink: 0;
-      width: var(--spacing-4);
-      height: var(--spacing-4);
-      stroke-width: 2;
-    }
-    [data-icon-tile="lg"] > :global(svg) {
-      width: var(--spacing-5);
-      height: var(--spacing-5);
-    }
-    /* The sun's disc in gold inside its amber outline (the rays are lines, so only the disc fills). */
-    [data-sun] > :global(svg) {
-      fill: var(--color-gold);
-    }
-  }
-</style>

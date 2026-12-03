@@ -17,6 +17,7 @@
  *   <a class="relative" href="/rules">Rules<Sheet kind="tooltip">Read before you enter</Sheet></a>
  *   <Button tone="ghost" size="sm" icon label="Send to your agent">…<Sheet kind="tooltip" align="end">Send to your agent</Sheet></Button>
  */
+import { sheet, sheetParts as part, sheetTitleId } from "@agentpit/brand/system/components/Sheet.ts";
 import Button from "./Button.astro";
 
 interface Item {
@@ -74,29 +75,19 @@ type Props =
     };
 
 const props = Astro.props;
-// Enter: fade up 8px on the default transition (150ms ease-out); exit: fade only.
-const motion = "transition transition-discrete not-open:opacity-0 starting:open:translate-y-2 starting:open:opacity-0";
+const { className, hooks } = sheet(props);
 ---
 
 {
   props.kind === "dialog" && (
-    <div
-      id={props.id}
-      popover="auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={`${props.id}-title`}
-      class:list={["overlay m-auto w-full flex-col rounded-panel text-ink open:flex max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none", motion]}
-      data-dialog
-      data-wide={props.wide ? "" : undefined}
-    >
-      <div class="flex items-start justify-between gap-4" data-head>
-        <div class="flex min-w-0 flex-col gap-1">
-          <h2 class="text-body text-pretty" id={`${props.id}-title`} data-title>
+    <div {...hooks} id={props.id} popover="auto" role="dialog" aria-modal="true" aria-labelledby={sheetTitleId(props.id)} class={className}>
+      <div {...part.head.hooks} class={part.head.className}>
+        <div class={part.heading.className}>
+          <h2 {...part.title.hooks} class={part.title.className} id={sheetTitleId(props.id)}>
             {props.title}
           </h2>
           {props.sub && (
-            <p class="text-label text-muted" data-read>
+            <p {...part.sub.hooks} class={part.sub.className}>
               {props.sub}
             </p>
           )}
@@ -105,11 +96,11 @@ const motion = "transition transition-discrete not-open:opacity-0 starting:open:
           ✕
         </Button>
       </div>
-      <div class="flex min-h-0 flex-col gap-4 text-body" data-body>
+      <div {...part.body.hooks} class={part.body.className}>
         <slot />
       </div>
       {Astro.slots.has("actions") && (
-        <div class="justify-end gap-2" data-actions>
+        <div {...part.actions.hooks} class={part.actions.className}>
           <slot name="actions" />
         </div>
       )}
@@ -118,16 +109,11 @@ const motion = "transition transition-discrete not-open:opacity-0 starting:open:
 }
 {
   props.kind === "menu" && (
-    <nav id={props.id} popover="auto" aria-label={props.label} class:list={["overlay flex-col gap-1 rounded-panel p-1 text-ink open:flex", motion]} data-menu>
-      <ul class="flex flex-col">
+    <nav {...hooks} id={props.id} popover="auto" aria-label={props.label} class={className}>
+      <ul class={part.list.className}>
         {props.items.map((item) => (
           <li>
-            <a
-              class="flex h-field items-center rounded-full px-4 text-label whitespace-nowrap transition-colors hover:bg-wash current:bg-wash"
-              href={item.href}
-              aria-current={item.current ? "page" : undefined}
-              data-item
-            >
+            <a {...part.item.hooks} class={part.item.className} href={item.href} aria-current={item.current ? "page" : undefined}>
               {item.label}
             </a>
           </li>
@@ -139,179 +125,8 @@ const motion = "transition transition-discrete not-open:opacity-0 starting:open:
 }
 {
   props.kind === "tooltip" && (
-    <span
-      id={props.id}
-      role={props.id ? "tooltip" : undefined}
-      aria-hidden={props.id ? undefined : "true"}
-      class="overlay pointer-events-none absolute rounded-full px-3 py-1 text-label whitespace-nowrap text-ink"
-      data-tip
-      data-above={props.above || undefined}
-      data-align={props.align}
-    >
+    <span {...hooks} id={props.id} role={props.id ? "tooltip" : undefined} aria-hidden={props.id ? undefined : "true"} class={className}>
       <slot />
     </span>
   )
 }
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The dialog's title: body size at the interface weight, a heading of the box, not of the page. */
-    [data-title] {
-      --tw-font-weight: var(--font-weight-medium);
-    }
-    /* The dialog: 20px in, a Card's padding, and never taller than the screen less 32px over and under it (48px over a
-       bottom sheet). The title row and the actions keep their places; the body scrolls between them, reaching the
-       dialog's edges so its scrollbar sits at the edge and the words keep their full width. */
-    [data-dialog] {
-      /* 544px: the narrow column and a step more, room for a bet's chart and three figures. */
-      max-width: calc(var(--container-narrow) + var(--spacing-16));
-      max-height: calc(100dvh - var(--spacing-8) * 2);
-      padding-block: var(--spacing-5);
-    }
-    [data-dialog][data-wide] {
-      max-width: var(--container-wide);
-    }
-    /* While a dialog eases to a new height, its body does not scroll (no scrollbar flashes in and out). */
-    [data-dialog][data-resizing] [data-body] {
-      overflow-y: hidden;
-    }
-    [data-head],
-    [data-actions] {
-      padding-inline: var(--spacing-5);
-    }
-    /* A row, set here rather than as a class so a wide dialog can stand its actions two by two on a phone (below). */
-    [data-actions] {
-      display: flex;
-    }
-    /* The close button (an sm control, 28px) is taller than the title's 24px line: it rides 4px up, so the title's line
-       keeps the row; its centre sits 2px over the line's. */
-    [data-head] > :global(:last-child) {
-      margin-block: calc(var(--spacing-1) * -1);
-    }
-    [data-body] {
-      flex-grow: 1; /* A dialog that eases to a new height (ShareStudio) keeps its actions at its foot as it moves. */
-      padding: var(--spacing-4) var(--spacing-5);
-      overflow-y: auto; /* Here, not as a class, so a dialog easing to a new height can stop it (data-resizing). */
-      overflow-x: hidden; /* It scrolls down only, never sideways. */
-      overscroll-behavior: contain;
-      /* Its scrollbar is the theme's minimal 6px thumb (setting scrollbar-width here would swap it for Chrome's native one). */
-    }
-    /* A lone action spans the dialog (a bet's "Open on Polymarket"); two keep to the end, secondary then primary. */
-    [data-actions] > :global(:only-child) {
-      flex: 1;
-    }
-    /* A wide dialog's actions (ShareStudio's four) never run past a phone's edge: below sm they stand two by two, each
-       half the row, the primary last. When an odd number shows (the studio's Share hidden where a browser cannot share
-       files), the primary is left alone on the last row and spans it. */
-    @media (width < 40rem) {
-      [data-dialog][data-wide] [data-actions] {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      [data-dialog][data-wide] [data-actions] > :global(:nth-last-child(1 of :not([hidden])):nth-child(odd of :not([hidden]))) {
-        grid-column: 1 / -1;
-      }
-    }
-    [data-body]:last-child {
-      padding-bottom: var(--spacing-0);
-    }
-    /* Rows sit on the dialog's edge like they do in a Card: their words line up with the body's, and their wash reaches
-       12px past them. */
-    [data-body] :global([data-row]) {
-      --row-inline: var(--spacing-0);
-      --press-inline: calc(var(--spacing-3) * -1);
-    }
-    @media (width < 40rem) {
-      [data-dialog] {
-        max-height: calc(100dvh - var(--spacing-12));
-      }
-    }
-    /* Menu items read like running text: the reading weight. */
-    [data-item] {
-      --tw-font-weight: var(--font-weight-normal);
-    }
-    /* A menu drops under the button that opened it (its implicit anchor), right edges aligned, flipping when there is
-       no room. Without anchor positioning it pins to the top right, under the header. */
-    [data-menu] {
-      inset: auto;
-      margin: var(--spacing-2) 0 0;
-      min-width: calc(var(--container-narrow) / 2); /* 240px, so a short list never drops as a sliver. */
-      position-area: block-end span-inline-start;
-      position-try-fallbacks: flip-block, flip-inline;
-    }
-    @supports not (position-area: block-end) {
-      [data-menu] {
-        inset: var(--height-header) var(--spacing-4) auto auto;
-        margin: 0;
-      }
-    }
-
-    /* The tooltip's anchor is whatever element it sits in: that becomes its containing block and, while the tooltip
-       shows, lifts itself over its neighbours (the one counted z-index). */
-    :global(:has(> [data-tip])) {
-      position: relative;
-    }
-    :global(:has(> [data-tip]):is(:hover, :focus-visible)) {
-      z-index: 1;
-    }
-    [data-tip] {
-      --wait: 120ms; /* The counted hover delay, so a pointer passing over does not flash it. */
-      /* Centred on its anchor; align (below) hangs it inward from an edge instead. */
-      --tip-at: 50%;
-      --tip-shift: -50%;
-      top: calc(100% + var(--spacing-2));
-      left: var(--tip-at);
-      translate: var(--tip-shift) calc(var(--spacing-1) * -1);
-      scale: 0.94;
-      transform-origin: var(--tip-at) 0;
-      opacity: 0;
-      transition:
-        opacity var(--duration-fast) var(--ease-out),
-        translate var(--duration-fast) var(--ease-out),
-        scale var(--duration-fast) var(--ease-out);
-    }
-    /* align: hung inward from the anchor's left edge (start) or to its right edge (end), never past the screen's edge. */
-    [data-tip][data-align="start"] {
-      --tip-at: 0%;
-      --tip-shift: 0%;
-    }
-    [data-tip][data-align="end"] {
-      --tip-at: 100%;
-      --tip-shift: -100%;
-    }
-    /* A chart's tooltip (above): over its anchor, rising into place, with no wait, so it follows the pointer across the
-       data. */
-    [data-tip][data-above] {
-      --wait: calc(var(--duration-fast) * 0);
-      top: auto;
-      bottom: calc(100% + var(--spacing-2));
-      translate: var(--tip-shift) var(--spacing-1);
-      transform-origin: var(--tip-at) 100%;
-    }
-    /* Shown on the anchor's hover or keyboard focus, and put away once the anchor has done its job (a copy chip's
-       data-copied). */
-    @media (hover: hover) {
-      :global(:hover:not([data-copied])) > [data-tip] {
-        opacity: 1;
-        translate: var(--tip-shift) 0;
-        scale: 1;
-        transition:
-          opacity var(--duration-fast) var(--ease-out) var(--wait),
-          translate var(--duration-base) var(--ease-spring) var(--wait),
-          scale var(--duration-base) var(--ease-spring) var(--wait);
-      }
-    }
-    :global(:focus-visible:not([data-copied])) > [data-tip] {
-      opacity: 1;
-      translate: var(--tip-shift) 0;
-      scale: 1;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      [data-tip] {
-        translate: var(--tip-shift) 0;
-        scale: 1;
-      }
-    }
-  }
-</style>
