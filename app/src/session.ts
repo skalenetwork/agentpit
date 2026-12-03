@@ -300,7 +300,14 @@ const fallback = memoryStore();
 const session = createSession({
   base: (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, ""),
   storage: () => globalThis.localStorage ?? fallback,
-  fetch: (url, init) => fetch(url, init),
+  // `bun run demo` answers from fixtures in the browser (src/demo.ts); other builds fold this check away and never load it.
+  fetch: (url, init) =>
+    import.meta.env.MODE === "demo"
+      ? import("./demo").then(({ answer }) => {
+          const { pathname, search } = new URL(url);
+          return answer(`${pathname}${search}`, init.method ?? "GET", typeof init.body === "string" ? JSON.parse(init.body) : undefined);
+        })
+      : fetch(url, init),
   lock: webLock,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   random: Math.random,
