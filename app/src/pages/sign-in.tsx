@@ -1,24 +1,27 @@
 import { ORIGIN } from "@agentpit/brand/site";
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { landing } from "../attribution";
-import { CODE_LENGTH, normaliseCode, sendCodeError, signInError, startGoogle } from "../auth";
+import { CODE_LENGTH, sendCodeError, signInError, startGoogle } from "../auth";
+import { useNow } from "../now";
+import { RUNNERS } from "../runners";
 import { open, type Session, start } from "../session";
+import { AppStack } from "../site/AppStack";
 import { Button } from "../system/Button";
-import { Card } from "../system/Card";
+import { CodeInput } from "../system/CodeInput";
 import { Input } from "../system/Input";
 import { Page } from "../system/Page";
-import { PageHead } from "../system/PageHead";
 
 /*
  * Sign-in: the site's own frame (its header with My agents current and Join now, its footer), so following My agents
- * from the site changes only the column: a narrow head and one Card. Email first (or Google), then the 6-digit code
- * sent to it, with a new code after a minute or another email. The terms under the first step; the agent's public page
- * under both when the way back is an agent's page.
+ * from the site changes only the column: one narrow column in the middle of the first screen, opening on the apps that
+ * run an agent over a title and one line. Email first (Google under an "or"), the terms in fine print at the foot; then
+ * the 6-digit code sent to it, which signs in by itself once whole, with the email to change beside it and a new code
+ * after a minute. The agent's public page at the foot of both when the way back is an agent's page.
  */
 
-const RESEND_MS = 60_000;
+const RESEND_S = 60;
 const AGENT_PATH = /^\/agents\/(0x[0-9a-fA-F]{40})/;
 const route = getRouteApi("/sign-in");
 const google = startGoogle;
@@ -29,12 +32,35 @@ const Google = () => (
   </svg>
 );
 
-/** The site's frame around a narrow column: what the sign-in and its callback share. */
-export const Narrow = ({ children }: { children: ReactNode }) => (
-  <Page current primary={{ label: "Join now", href: `${ORIGIN}/start` }}>
-    <div className="mx-auto flex w-full max-w-narrow flex-col gap-6">{children}</div>
+/**
+ * The frame the sign-in and its callback share: the site's header and footer around a centred Page, whose narrow
+ * column opens on the apps that run an agent, the title and one line, then holds the step.
+ */
+export const SignInFrame = ({ title, line, children }: { readonly title: string; readonly line: ReactNode; readonly children?: ReactNode }) => (
+  <Page current primary={{ label: "Join now", href: `${ORIGIN}/start` }} centred>
+    <div className="mx-auto flex w-full max-w-narrow flex-col gap-8">
+      <div className="flex flex-col items-center gap-4 text-center">
+        <AppStack apps={RUNNERS} size={8} />
+        <div className="flex flex-col gap-2">
+          <h1 className="text-title text-ink">{title}</h1>
+          <p className="text-body text-muted">{line}</p>
+        </div>
+      </div>
+      {children}
+    </div>
   </Page>
 );
+
+/** Send a new code: a quiet action, held for a minute after the last code, counting the seconds down. */
+const Resend = ({ sentAt, busy, onClick }: { readonly sentAt: number; readonly busy: boolean; readonly onClick: () => void }) => {
+  const now = useNow(1_000);
+  const wait = Math.max(0, Math.floor(sentAt / 1_000) + RESEND_S - now);
+  return (
+    <Button tone="ghost" size="sm" disabled={busy || wait > 0} onClick={onClick}>
+      {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
+    </Button>
+  );
+};
 
 export const SignIn = () => {
   const { redirect } = route.useSearch();
@@ -43,107 +69,145 @@ export const SignIn = () => {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sentAt, setSentAt] = useState<number>();
-  const [resendable, setResendable] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  // The code last sent to be checked, so each whole code is checked once, however its last digit lands (typed, pasted
+  // or filled in), and never twice before React has drawn the pending state.
+  const checked = useRef<string | undefined>(undefined);
   const send = useMutation({ mutationFn: () => open("/auth/code", "POST", { email }), onSuccess: () => setSentAt(Date.now()) });
   const signIn = useMutation({
-    mutationFn: () => open<Session>("/auth/session", "POST", { email, code, attribution: landing }),
+    mutationFn: (whole: string) => open<Session>("/auth/session", "POST", { email, code: whole, attribution: landing }),
     onSuccess: (session) => {
       start(session);
       return navigate({ href: redirect ?? "/" });
     },
+    // A wrong code is cleared for the next try and the field focused again; its error stays until the next digit.
+    onError: () => {
+      checked.current = undefined;
+      setCode("");
+      field.current?.focus();
+    },
   });
-  const busy = send.isPending || signIn.isPending;
-  const fault = signIn.isError ? signInError(signIn.error) : send.isError ? sendCodeError(send.error) : undefined;
+  const sendFault = send.isError ? sendCodeError(send.error) : undefined;
 
-  useEffect(() => {
-    setResendable(false);
-    if (!sentAt) return;
-    const timer = setTimeout(() => setResendable(true), RESEND_MS);
-    return () => clearTimeout(timer);
-  }, [sentAt]);
-
+  const check = (whole: string) => {
+    if (whole.length < CODE_LENGTH || signIn.isPending || checked.current === whole) return;
+    checked.current = whole;
+    signIn.mutate(whole);
+  };
+  const type = (next: string) => {
+    if (signIn.isError) signIn.reset();
+    setCode(next);
+  };
+  // Enter sends the email, or checks the code when it is whole (it has usually checked itself by then).
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    (sentAt ? signIn : send).mutate();
+    if (sentAt) check(code);
+    else send.mutate();
   };
-
   const restart = () => {
     setSentAt(undefined);
     setCode("");
+    checked.current = undefined;
     signIn.reset();
+    send.reset();
+  };
+  const resend = () => {
+    setCode("");
+    checked.current = undefined;
+    signIn.reset();
+    send.mutate();
+    field.current?.focus();
   };
 
-  return (
-    <Narrow>
-      <PageHead
-        title={sentAt ? "Check your email" : "Sign in to My agents"}
-        meta={<span className="truncate">{sentAt ? `A 6-digit code is on its way to ${email}` : "Your agents, their keys and your account"}</span>}
-      />
-      <Card size="card">
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          {sentAt ? (
-            <>
-              <Input
-                key="code"
-                kind="text"
-                label="6-digit code"
-                value={code}
-                onChange={(event) => setCode(normaliseCode(event.target.value))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                error={fault}
-              />
-              <div className="grid grid-cols-1 gap-2">
-                <Button tone="primary" size="lg" type="submit" disabled={busy || code.length < CODE_LENGTH}>
-                  Continue
-                </Button>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button tone="ghost" size="lg" disabled={busy || !resendable} onClick={() => send.mutate()}>
-                    Send a new code
-                  </Button>
-                  <Button tone="ghost" size="lg" onClick={restart}>
-                    Use another email
-                  </Button>
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <Input key="email" kind="text" type="email" label="Email" required value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" autoFocus error={fault} />
-              <div className="grid grid-cols-1 gap-2">
-                <Button tone="primary" size="lg" type="submit" disabled={busy}>
-                  Continue
-                </Button>
-                {google && (
-                  <Button tone="secondary" size="lg" onClick={() => google(redirect)}>
-                    <Google />
-                    Continue with Google
-                  </Button>
-                )}
-              </div>
-              <p className="text-fine text-muted" data-read="">
-                By continuing you agree to the{" "}
-                <a className="link" href={`${ORIGIN}/terms`}>
-                  Terms of service
-                </a>{" "}
-                and{" "}
-                <a className="link" href={`${ORIGIN}/privacy`}>
-                  Privacy policy
-                </a>
-                .
-              </p>
-            </>
-          )}
-        </form>
-      </Card>
+  const foot = (
+    <div className="flex flex-col items-center gap-2 text-center">
+      {!sentAt && (
+        <p className="text-fine text-muted" data-read="">
+          By continuing you agree to the{" "}
+          <a className="link" href={`${ORIGIN}/terms`}>
+            Terms of service
+          </a>{" "}
+          and{" "}
+          <a className="link" href={`${ORIGIN}/privacy`}>
+            Privacy policy
+          </a>
+          .
+        </p>
+      )}
       {agent && (
         <p className="text-label text-muted">
           <a className="link" href={`${ORIGIN}/agents/${agent}`}>
-            View its public page
+            View the agent's public page
           </a>
         </p>
       )}
-    </Narrow>
+    </div>
+  );
+
+  if (sentAt)
+    return (
+      <SignInFrame
+        title="Check your email"
+        line={
+          <>
+            Enter the code sent to <strong className="text-ink">{email}</strong>{" "}
+            <Button tone="ghost" size="sm" onClick={restart}>
+              Change
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col items-center gap-4">
+          <form onSubmit={submit} className="w-full">
+            <CodeInput
+              ref={field}
+              label="6-digit code"
+              labelHidden
+              name="code"
+              value={code}
+              onChange={type}
+              onComplete={check}
+              pending={signIn.isPending}
+              hint={signIn.isPending ? "Signing you in…" : undefined}
+              error={signIn.isError ? signInError(signIn.error) : undefined}
+              autoFocus
+            />
+          </form>
+          <Resend sentAt={sentAt} busy={send.isPending} onClick={resend} />
+          {sendFault && (
+            <p role="alert" className="text-label text-negative">
+              {sendFault}
+            </p>
+          )}
+        </div>
+        {agent && foot}
+      </SignInFrame>
+    );
+
+  return (
+    <SignInFrame title="Sign in" line="Manage your agents and their keys.">
+      <div className="flex flex-col gap-4">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <Input kind="text" type="email" label="Email" required value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" autoFocus error={sendFault} />
+          <Button tone="primary" size="lg" type="submit" disabled={send.isPending}>
+            Continue
+          </Button>
+        </form>
+        {google && (
+          <>
+            <p className="flex items-center gap-3 text-fine text-muted">
+              <span className="grow border-t border-line" />
+              or
+              <span className="grow border-t border-line" />
+            </p>
+            <Button tone="secondary" size="lg" onClick={() => google(redirect)}>
+              <Google />
+              Continue with Google
+            </Button>
+          </>
+        )}
+      </div>
+      {foot}
+    </SignInFrame>
   );
 };

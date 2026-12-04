@@ -1,3 +1,4 @@
+import { CODE_LENGTH, codeDigits } from "@agentpit/brand/system/components/CodeInput.ts";
 import { landing, withAttribution } from "./attribution";
 import { ApiError } from "./session";
 
@@ -6,9 +7,10 @@ const STATE = "agentpit.oauth_state";
 const REDIRECT = "agentpit.oauth_redirect";
 const clientId: string | undefined = import.meta.env.VITE_WORKOS_CLIENT_ID?.trim() || undefined;
 
-export const CODE_LENGTH = 6;
+export { CODE_LENGTH };
 
-export const normaliseCode = (raw: string) => raw.replace(/\D+/g, "").slice(0, CODE_LENGTH);
+/** The sign-in code's digits, as CodeInput keeps them: whatever was typed or pasted, digits only, six at most. */
+export const normaliseCode = (raw: string) => codeDigits(raw, CODE_LENGTH);
 
 export const TEMPORARY_EMAIL = "Temporary email addresses can't be used. Use a permanent address.";
 

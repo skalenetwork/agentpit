@@ -10,6 +10,7 @@ import type Avatar from "../../components/system/Avatar.astro";
 import type Badge from "../../components/system/Badge.astro";
 import type Button from "../../components/system/Button.astro";
 import type Card from "../../components/system/Card.astro";
+import type CodeInput from "../../components/system/CodeInput.astro";
 import type Input from "../../components/system/Input.astro";
 import type Row from "../../components/system/Row.astro";
 import type Tabs from "../../components/system/Tabs.astro";
@@ -22,6 +23,7 @@ export type BadgeProps = ComponentProps<typeof Badge>;
 export type CardProps = ComponentProps<typeof Card>;
 export type AvatarProps = ComponentProps<typeof Avatar>;
 export type InputProps = ComponentProps<typeof Input>;
+export type CodeInputProps = ComponentProps<typeof CodeInput>;
 export type RowProps = ComponentProps<typeof Row>;
 export type TabsProps = ComponentProps<typeof Tabs>;
 
@@ -248,6 +250,19 @@ export const inputCode = {
   block: '<Input kind="block" label="Send to your agent" value={prompt} />',
   wrap: '<Input kind="block" label="Send this market to your agent" value={prompt} wrap />',
 };
+
+// A one-time code: empty with its label, then partly typed with the active slot ringed (focused, as if the field had
+// focus), whole, a wrong code (cleared, as the sign-in leaves it, the error under the slots) and disabled. The four
+// after the first hide their label, as the sign-in does. The frame captions each under it. Each is live: type or paste.
+export const codeInput = [
+  { caption: "Empty, its label shown", props: { label: "6-digit code", name: "kit-code-empty" } },
+  { caption: "Partly typed", props: { label: "6-digit code", labelHidden: true, name: "kit-code-typing", value: "482", focused: true } },
+  { caption: "Whole", props: { label: "6-digit code", labelHidden: true, name: "kit-code-whole", value: "482913" } },
+  { caption: "A wrong code", props: { label: "6-digit code", labelHidden: true, name: "kit-code-error", error: "That code is wrong or expired." } },
+  { caption: "Disabled", props: { label: "6-digit code", labelHidden: true, name: "kit-code-disabled", value: "482913", disabled: true } },
+] satisfies readonly (Call<CodeInputProps> & { caption: string })[];
+
+export const codeInputCode = code("CodeInput", codeInput);
 
 // Sheet ----------------------------------------------------------------------------------------------------------------
 

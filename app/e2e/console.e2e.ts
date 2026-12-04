@@ -27,8 +27,13 @@ test("sign in, see the agents, open one", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/sign-in/);
   await page.getByLabel("Email").fill("owner@example.com");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("6-digit code").fill("123456");
-  await page.getByRole("button", { name: "Continue" }).click();
+  // The code checks itself once whole. A wrong one is cleared for the next try, its error kept, the field still focused.
+  const code = page.getByLabel("6-digit code");
+  await code.fill("000000");
+  await expect(page.getByText("That code is wrong or expired.")).toBeVisible();
+  await expect(code).toHaveValue("");
+  await expect(code).toBeFocused();
+  await code.fill("123456");
 
   await expect(page.getByRole("heading", { name: "My agents" })).toBeVisible();
   const agent = page.getByRole("link", { name: /ivenster/ });

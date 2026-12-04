@@ -451,7 +451,7 @@ export function check(file: string, source: string): string[] {
       errors.push(report(file, lineAt(source, m.index ?? 0), `${m[1]}="${value.slice(0, 40)}" (a colour literal)`, "currentColor with a text-* class, or a token in the component's style"));
   }
   // A system component takes no class: it would be dropped or, worse, restyle the component from outside.
-  for (const m of p.markup.matchAll(/<(Button|Badge|Card|Row|Input|Sheet|Avatar|Chip|Sentence|Page|PageHead|Tabs|IconTile|Meter)\b/g)) {
+  for (const m of p.markup.matchAll(/<(Button|Badge|Card|Row|Input|CodeInput|Sheet|Avatar|Chip|Sentence|Page|PageHead|Tabs|IconTile|Meter)\b/g)) {
     let depth = 0;
     let quote = "";
     let end = m.index ?? 0;
@@ -938,7 +938,7 @@ describe("one card grid and one card stack a section (DESIGN.md, Spacing and lay
 describe("the system's files", () => {
   test("the components are all here", () => {
     const names = COMPONENTS.map((f) => basename(f, ".astro")).sort();
-    expect(names).toEqual(["Avatar", "Badge", "Button", "Card", "Chip", "CopyPrompt", "IconTile", "Input", "Meter", "Page", "PageHead", "Row", "Sentence", "ShareStudio", "Sheet", "Tabs"]);
+    expect(names).toEqual(["Avatar", "Badge", "Button", "Card", "Chip", "CodeInput", "CopyPrompt", "IconTile", "Input", "Meter", "Page", "PageHead", "Row", "Sentence", "ShareStudio", "Sheet", "Tabs"]);
   });
 
   test("the extractor reads every component (a blind extractor cannot pass)", () => {
@@ -1046,10 +1046,10 @@ describe(`${RULES} names only classes that exist`, () => {
 
   test("the component snippets", () => {
     const snippets = [...section("Components").matchAll(/```astro\n([\s\S]*?)```/g)].map((m) => m[1] ?? "");
-    expect(snippets.length, "one snippet per component").toBeGreaterThanOrEqual(14);
+    expect(snippets.length, "one snippet per component").toBeGreaterThanOrEqual(15);
     const errors = snippets.flatMap((s, i) => check(`DESIGN.md snippet ${i + 1}`, s));
     expect(errors).toEqual([]);
-    for (const component of ["Button", "Badge", "Card", "Row", "Input", "Sheet", "Avatar", "Chip", "Sentence", "Page", "PageHead", "Tabs", "IconTile", "Meter"])
+    for (const component of ["Button", "Badge", "Card", "Row", "Input", "CodeInput", "Sheet", "Avatar", "Chip", "Sentence", "Page", "PageHead", "Tabs", "IconTile", "Meter"])
       expect(
         snippets.some((s) => s.includes(`<${component}`)),
         `a snippet for ${component}`,

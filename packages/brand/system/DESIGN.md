@@ -142,6 +142,7 @@ page renders through `Page`, the console's through its React twin. The dev-only 
 | A meter: progress, steps, or a whole split into parts | `<Meter>` (exact, steps or parts with a legend) |
 | A ticking countdown | `<TimeLeft at={at} now={now} />` (the first on a page carries countdown.js); a status line says "11d left" |
 | A column | `max-w-page` (1080), `max-w-wide` (960, Sentence only), `max-w-text` (720), `max-w-narrow` (480) |
+| One short task alone on a screen (the sign-in) / a one-time code | `<Page centred>` around a `max-w-narrow` column / `<CodeInput>`, submitted from `onComplete` once the code is whole |
 | An inline mark / an icon / an icon that names a category by colour | An Allo symbol in the text (✓ ✕ → ⌘ ⌕ ★) / `@lucide/astro` at `size-4` (sm) or `size-5` (lg); an icon-only Button sizes its glyph itself / `<IconTile>` |
 
 ## Vocabulary
@@ -495,7 +496,7 @@ exception is `scrollbar-width: none` on a control strip that scrolls (a row of t
 
 ## Components
 
-Sixteen components in `web/src/components/system/`, each imported from its own file; each entry opens with what it is
+Seventeen components in `web/src/components/system/`, each imported from its own file; each entry opens with what it is
 for and not for. Variant props are closed unions, the ones that shape a component are required, and none takes `class`
 or `style` (the gate rejects them). When none fits, add a variant to it (here and on `/kit` too); never restyle one
 from outside.
@@ -611,6 +612,27 @@ dialog or menu they keep their hairline on a clear fill. The label, not the fill
 <Input kind="text" label="Search markets" type="search" name="q" id="x-search" placeholder="Bitcoin, elections…" />
 <Input kind="copy" label="API key" value={key} mono />
 <Input kind="block" label="Send to your agent" value={prompt} wrap />
+```
+
+**CodeInput**: a one-time code, typed or pasted from an email (the console's sign-in); never a PIN, a password or a
+number to edit (Input). One real `<input>` (numeric keyboard, `autocomplete="one-time-code"`, `maxlength` the code's
+`length`, 6 by default) lies clear over a row of slots that only show its digits, so taps, paste, autofill and the
+phone's code suggestion all reach one field, and a screen reader hears one field by its `label` (`labelHidden` where
+the line above already says what to enter). It keeps digits only; a paste holding a whole code ("123 456") replaces
+it. The slots are circles on the tint, at most twice a control (56px) and smaller on a narrow phone, the digits in
+`text-title`; the active slot (where the next digit lands, the last once the code is whole) carries the focus ring and,
+while empty, a caret that fades in and out (still under reduced motion). `error` gives every slot a negative edge and
+the message under them, `hint` a muted line there, `disabled` wash and quiet digits; the line under the slots is kept
+while empty, so nothing moves as an error comes and goes. Centred in its column. In the console it is controlled
+(`value`, `onChange`) and `onComplete` hears the whole code once each time it is whole, never while `pending` (the
+slots dim and typing is turned away until the check is done): submit from there, with no Continue button. After a
+wrong code, clear it and focus the field again, keeping the error until the next digit. `focused` draws the active
+slot as focused without focus, for a static specimen.
+
+```astro
+<CodeInput label="6-digit code" labelHidden name="code" />
+<CodeInput label="6-digit code" name="code" value="482" focused />
+<CodeInput label="6-digit code" name="code" error="That code is wrong or expired." />
 ```
 
 **Sheet**: anything that floats; never the header (Page owns it). `kind` dialog (`title`, an optional muted `sub` under
@@ -766,22 +788,26 @@ apart, a 48px pill; no `lead`, since the statement above says it). Runs prompt.j
 or dark with the OS: blue pools on white by day, the same glowing out of the dark paper at night; the home page and the
 404, with muted at `--muted-sky` across the whole page), `"top"` (the lit top of a data page, light or dark: see "The
 lit top" in Patterns) or false (paper, light or dark: every other page, under a `text-title` head); `column` page
-(1080), text (720) or none (Sentence pages, with the scroll reveal); `send` the id of the page's own dialog for the
-header's Join now (a race's entry dialog); without it Join now goes to /start, every way in on one page, and My agents
-stays as it is for coming back. Search and sharing: `path`, the page's own path ("/agents/0x…"), gives its canonical URL
-and the address its Open Graph and Twitter cards share (the live pages set it; a kit page leaves it out); `image` is the
-link preview, a path: the page's share image at 1200×630, stamped by the hour (see Sharing); left out, the path's card
-(`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`); `schema` adds schema.org nodes (an article, an
-FAQ, breadcrumbs; Organization and WebSite are always there); `noindex` keeps the page out of search, with no canonical
-link. The header: the nav, a quiet My agents link (the console) and the one primary, Join now; on a phone all of them in
-the menu, Join now its filled last item. The bar docks into the capsule over the first 80px of scroll; a page too
-short to scroll keeps the open bar (Page marks it on the root, data-page-short, with a small script in each app). The console's header (Page.tsx, the twin) is the same header, item for item, so
-moving between the two apps it never changes: My agents is current there and its primary is New agent.
+(1080), text (720) or none (Sentence pages, with the scroll reveal); `centred` for one short task (the console's
+sign-in): main is the first screen under the header, its column in the middle of it and the footer below the fold
+(the small viewport, `svh`, so a phone's browser bars never push it off centre; a taller column still grows); `send`
+the id of the page's own dialog for the header's Join now (a race's entry dialog); without it Join now goes to /start,
+every way in on one page, and My agents stays as it is for coming back. Search and sharing: `path`, the page's own
+path ("/agents/0x…"), gives its canonical URL and the address its Open Graph and Twitter cards share (the live pages
+set it; a kit page leaves it out); `image` is the link preview, a path: the page's share image at 1200×630, stamped by
+the hour (see Sharing); left out, the path's card (`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`);
+`schema` adds schema.org nodes (an article, an FAQ, breadcrumbs; Organization and WebSite are always there); `noindex`
+keeps the page out of search, with no canonical link. The header: the nav, a quiet My agents link (the console) and
+the one primary, Join now; on a phone all of them in the menu, Join now its filled last item. The bar docks into the
+capsule over the first 80px of scroll; a page too short to scroll keeps the open bar (Page marks it on the root,
+data-page-short, with a small script in each app). The console's header (Page.tsx, the twin) is the same header, item
+for item, so moving between the two apps it never changes: My agents is current there and its primary is New agent.
 
 ```astro
 <Page title="AgentPit" sky column="none">…Sentences…</Page>
 <Page title="Leaderboard" sky="top" column="page">…PageHead, the podium…<section data-sky-end>…</section>…</Page>
 <Page title="Rules" sky={false} column="text"><article class="prose">…</article></Page>
+<Page title="Sign in" sky={false} column="page" centred><div class="mx-auto w-full max-w-narrow">…</div></Page>
 ```
 
 **PageHead**: the head of every page that is not a Sentence page: the data pages, the Reading pages (about, terms,

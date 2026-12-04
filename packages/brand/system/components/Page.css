@@ -108,6 +108,13 @@
   [data-page-main] {
     margin-top: var(--height-header);
   }
+  /* A centred main (the console's sign-in) is the first screen under the header, so its column sits in the middle of
+     what you see and the footer starts below the fold. At least that tall, never fixed: a taller column still grows.
+     The small viewport, measured with a phone's browser bars showing, so the bars never push the column off centre and
+     the height does not jump as they slide away. */
+  [data-page-main][data-page-centred] {
+    min-height: calc(100svh - var(--height-header));
+  }
 
   /* A bar that sticks under the header (a Tabs track over a long grid) marks itself data-sticky, on paper with no
      divider under it: Page sticks it under the header and stacks it over the content scrolling beneath (the

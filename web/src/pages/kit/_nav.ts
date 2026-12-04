@@ -41,7 +41,7 @@ export const topics: readonly Topic[] = [
   kit("card", "Card", "Components", "Groups related content on paper, with one anatomy for figures."),
   kit("row", "Row", "Components", "One line of a list with a single value."),
   kit("meter", "Meter", "Components", "Progress, steps, or a whole split into coloured parts with a legend."),
-  kit("input", "Input", "Components", "Text entry and values to copy, always labelled; only search may hide its label."),
+  kit("input", "Input", "Components", "Text entry, values to copy and one-time codes, always labelled."),
   kit("sheet", "Sheet", "Components", "Everything that floats: dialogs, menus and tooltips."),
   kit("tabs", "Tabs", "Components", "Switches between views of one page, as pills."),
   kit("podium", "Podium", "Components", "The top of a ranking as seats: three or five places, in three sizes."),
