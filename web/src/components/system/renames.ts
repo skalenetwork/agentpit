@@ -97,7 +97,7 @@ export const renames: Readonly<Record<string, string>> = {
   "text-primary-foreground": "text-paper",
   "bg-secondary": 'a Button with tone="secondary" (the tint, no edge)',
   "text-destructive": "text-negative",
-  "bg-destructive": "text-negative (a danger Button tone does not exist yet)",
+  "bg-destructive": 'a Button with tone="danger" (the tint, in negative; never a red fill)',
   "bg-card": "a Card",
   "bg-popover": "the overlay material (a Sheet)",
   "ring-ring": "nothing: the focus outline is global",

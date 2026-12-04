@@ -1,0 +1,81 @@
+/* Input (web/src/components/system/Input.astro, app/src/system/Input.tsx): the look its recipe (Input.ts) cannot say in
+   classes. Global, so every hook is Input's own (data-input, data-input-*); it is styled through the public
+   [popover] too. copy.js (and the twin's copy) marks the copy group data-copied. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The copy field nests the 28px button in the 40px pill: (40 - 28) / 2 = 6px inside its 1px edge. The edge is
+     line here and transparent under the tint, which hands it back in a dialog or menu (revert-layer). */
+  /* A block's Copy: inside the well at its top end, where the copy field's sits, 6px in from the edge and centred on
+     the first line (16px padding, half the 20px line, less half the 28px button); the code keeps clear of it (the
+     button and its inset), and a long line scrolls inside the code, which stops short of the button. copy.js copies the well's <p>. */
+  [data-input-well-copy] {
+    top: calc(var(--spacing-4) + var(--spacing-5) / 2 - var(--height-control) / 2);
+    right: calc((var(--height-field) - var(--height-control)) / 2);
+  }
+  [data-input-code] {
+    padding: var(--spacing-4);
+    padding-inline-end: calc(var(--spacing-16) + var(--spacing-2));
+  }
+  [data-input-field] {
+    padding-inline-end: calc((var(--height-field) - var(--height-control)) / 2);
+    border-color: var(--color-line);
+  }
+  /* The hint is running text: the reading weight. An error keeps it, in negative. */
+  [data-input-hint] {
+    --tw-font-weight: var(--font-weight-normal);
+  }
+
+  /* Field states. The input takes no utility for its type, edge or text colour: it inherits 13/20 from its wrapper's
+     text-label, and this layer sets the rest, so the states and the touch size below can override them (a utility
+     class would outrank this layer). Its one utility is tint, the fill at rest, which hands disabled, invalid and a
+     field in a dialog or menu back to this layer (revert-layer): there the line edge below shows. Reading weight;
+     16px on touch screens, so iOS never zooms on focus. */
+  [data-input] {
+    font-weight: var(--font-weight-normal);
+    border-color: var(--color-line);
+    color: var(--color-ink);
+    outline-offset: -1px; /* The global 2px focus outline hugs the pill and covers its hairline. */
+    /* Fill and edge ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out);
+  }
+  @media (pointer: coarse) {
+    [data-input] {
+      font-size: var(--spacing-4);
+    }
+  }
+  /* Hover: one wash laid over the fill (the tint, or paper inside a Card), as an image, so it composes with whatever
+     fill the tint gives the field. */
+  @media (hover: hover) {
+    [data-input]:hover:not(:focus, :disabled) {
+      background-image: linear-gradient(var(--color-wash), var(--color-wash));
+    }
+    /* Not inside a dialog or menu, where a field stays clear on hover. This kept the old quiet placeholder at 4.5:1;
+       the placeholder is muted now, which passes on a wash over the dark surface too, so the rule is kept only so
+       behaviour does not change here. */
+    [popover] [data-input]:hover:not(:focus, :disabled) {
+      background-image: none;
+    }
+  }
+  [data-input][aria-invalid="true"] {
+    border-color: var(--color-negative);
+  }
+  [data-input][aria-invalid="true"]:focus-visible {
+    outline-color: var(--color-negative);
+  }
+  [data-input]:disabled {
+    background-color: var(--color-wash);
+    border-color: transparent;
+    color: var(--color-quiet);
+    cursor: not-allowed;
+  }
+  /* On a touch screen the 28px Copy button reaches the 44px target with an invisible 8px ring, as an sm Button does. */
+  @media (pointer: coarse) {
+    [data-input-hit]::before {
+      content: "";
+      position: absolute;
+      inset: calc(var(--spacing-2) * -1);
+    }
+  }
+}

@@ -12,18 +12,21 @@ export type PageHeadMetaAt = "under" | "end";
 export interface PageHeadLook {
   /** A lead beside the title with a meta line: a lockup (theme.css, lockup), as tall as the words. */
   readonly lockup: boolean;
+  /** What it says is from an earlier visit and is being fetched again (the console): dimmed (theme.css, data-refreshing) and busy. */
+  readonly refreshing?: boolean;
 }
 
 const join = (...parts: (string | false)[]) => parts.filter(Boolean).join(" ");
 
 /**
- * The class lists and data hooks, top to bottom: the crumbs (data-page-head-crumbs: 8px further off the title block),
- * their list and items, the title row, the title block (data-page-head-lockup when it is a lockup, which sizes the lead,
+ * The class lists and data hooks, top to bottom: the header (data-refreshing and aria-busy while it is refreshing), the
+ * crumbs (data-page-head-crumbs: 8px further off the title block), their list and items, the title row, the title block (data-page-head-lockup when it is a lockup, which sizes the lead,
  * data-page-head-lead), the words, the h1, the meta line, the actions box with the end meta, and the rows. The crumbs
  * and the meta lines are read, at the reading weight (data-read, the base layer's public hook).
  */
-export const pageHead = ({ lockup }: PageHeadLook) => ({
+export const pageHead = ({ lockup, refreshing = false }: PageHeadLook) => ({
   className: "flex flex-col gap-4",
+  hooks: { "data-refreshing": refreshing ? "" : undefined, "aria-busy": refreshing ? ("true" as const) : undefined },
   crumbs: { hooks: { "data-page-head-crumbs": "" } },
   trail: { className: "flex min-w-0 items-center gap-2 text-label", hooks: { "data-read": "" } },
   crumb: "flex shrink-0 items-center gap-2",

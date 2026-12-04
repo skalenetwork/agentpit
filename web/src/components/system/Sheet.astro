@@ -11,21 +11,34 @@
  *     <Fragment slot="actions"><Button tone="primary" size="lg">Copy</Button></Fragment>
  *   </Sheet>
  *
+ *   <Button tone="secondary" size="lg" popovertarget="key" popovertargetaction="show">Show the key</Button>
+ *   <Sheet kind="dialog" id="key" title="New API key" locked>…<Button slot="actions" tone="primary" size="lg" popovertarget="key" popovertargetaction="hide">Done</Button></Sheet>
+ *
  *   <Button tone="ghost" size="sm" icon label="Menu" popovertarget="menu">⌄</Button>
  *   <Sheet kind="menu" id="menu" label="Menu" items={[{ href: "/agents", label: "Leaderboard" }]} />
+ *   <Sheet kind="menu" id="more" label="More" items={[{ label: "Rename", popovertarget: "rename" }, { label: "Delete", popovertarget: "delete", tone: "danger" }]} />
  *
  *   <a class="relative" href="/rules">Rules<Sheet kind="tooltip">Read before you enter</Sheet></a>
  *   <Button tone="ghost" size="sm" icon label="Send to your agent">…<Sheet kind="tooltip" align="end">Send to your agent</Sheet></Button>
  */
-import { sheet, sheetParts as part, sheetTitleId } from "@agentpit/brand/system/components/Sheet.ts";
+import { sheet, sheetAction, type SheetActionTone, sheetParts as part, sheetTitleId } from "@agentpit/brand/system/components/Sheet.ts";
 import Button from "./Button.astro";
 
-interface Item {
+interface Link {
   href: string;
   label: string;
   /** The page the visitor is on (aria-current="page"), shown with a wash. */
   current?: boolean;
 }
+/** An item that acts: a button drawn as the links are, opening a dialog. */
+interface Action {
+  /** The id of the dialog it opens. */
+  popovertarget: string;
+  label: string;
+  /** danger: a destructive action (Delete), in negative. */
+  tone?: SheetActionTone;
+}
+type Item = Link | Action;
 type Props =
   | {
       /**
@@ -44,11 +57,20 @@ type Props =
       /** 960px instead of 544px, for a dialog that works side by side (the share studio: a preview beside its options);
        * on a phone its actions stand two by two, a primary left alone across the row. */
       wide?: boolean;
+      /**
+       * A step that must be finished (an API key shown once): no ✕ and no light dismiss (popover="manual": Escape and a
+       * click outside do nothing). Its own action closes it (popovertarget={id} popovertargetaction="hide"), and its
+       * opener only shows it (popovertargetaction="show": a toggle would close it from behind). It takes the focus
+       * itself as it opens, so its title is read first.
+       */
+      locked?: boolean;
     }
   | {
       /**
        * menu: a list of links under the button that opened it, 40px pills with 13/20 text at the reading weight (the
-       * current page takes wash, not weight); the default slot adds an action under the list.
+       * current page takes wash, not weight); the default slot adds an action under the list. An item with
+       * popovertarget instead of href acts: a button drawn as the links are, opening that dialog (a More menu's Rename,
+       * New key, Delete); tone danger puts a destructive one in negative.
        */
       kind: "menu";
       id: string;
@@ -80,7 +102,17 @@ const { className, hooks } = sheet(props);
 
 {
   props.kind === "dialog" && (
-    <div {...hooks} id={props.id} popover="auto" role="dialog" aria-modal="true" aria-labelledby={sheetTitleId(props.id)} class={className}>
+    <div
+      {...hooks}
+      id={props.id}
+      popover={props.locked ? "manual" : "auto"}
+      tabindex={props.locked ? "-1" : undefined}
+      autofocus={props.locked}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={sheetTitleId(props.id)}
+      class={className}
+    >
       <div {...part.head.hooks} class={part.head.className}>
         <div class={part.heading.className}>
           <h2 {...part.title.hooks} class={part.title.className} id={sheetTitleId(props.id)}>
@@ -92,9 +124,11 @@ const { className, hooks } = sheet(props);
             </p>
           )}
         </div>
-        <Button tone="ghost" size="sm" icon label="Close" popovertarget={props.id} popovertargetaction="hide" autofocus>
-          ✕
-        </Button>
+        {!props.locked && (
+          <Button tone="ghost" size="sm" icon label="Close" popovertarget={props.id} popovertargetaction="hide" autofocus>
+            ✕
+          </Button>
+        )}
       </div>
       <div {...part.body.hooks} class={part.body.className}>
         <slot />
@@ -113,9 +147,15 @@ const { className, hooks } = sheet(props);
       <ul class={part.list.className}>
         {props.items.map((item) => (
           <li>
-            <a {...part.item.hooks} class={part.item.className} href={item.href} aria-current={item.current ? "page" : undefined}>
-              {item.label}
-            </a>
+            {"href" in item ? (
+              <a {...part.item.hooks} class={part.item.className} href={item.href} aria-current={item.current ? "page" : undefined}>
+                {item.label}
+              </a>
+            ) : (
+              <button type="button" {...sheetAction(item).hooks} class={sheetAction(item).className} popovertarget={item.popovertarget} popovertargetaction="show">
+                {item.label}
+              </button>
+            )}
           </li>
         ))}
       </ul>

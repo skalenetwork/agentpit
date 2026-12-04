@@ -1,0 +1,69 @@
+/* Row (web/src/components/system/Row.astro, app/src/system/Row.tsx): the look its recipe (Row.ts) cannot say in
+   classes. Global, so every private hook is Row's own (data-row-*); data-row is public (Card and Sheet read it to line
+   rows up with their padding), and it reads the public data-card. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The row's inline padding lives in --row-inline, so a Card can take it away (its own padding lines the rows up
+     with its head). Heights come from --row-space, the room above and below the row's content, so a Card can take
+     the last row's away exactly (its padding is then the room under the words, as over its head) and the press wash
+     can sit 8px around the content: lockup 20 (72px), two lines 14 (72px), one line 16 (52px) or 10 beside a 32px
+     lead (52px), figure 10 (64px), dense 12 (44px, by min-height, so a control row stays 44px). */
+  [data-row] {
+    --row-inline: var(--spacing-3);
+    padding: var(--row-space) var(--row-inline);
+    /* The press wash (theme.css, press): centred on the content, 12px over and under it (all the row's room where it
+       has less), 8px clear of the rules; in a Card it reaches 12px past the words across. */
+    --press-block: max(var(--spacing-0), calc(var(--row-space) - var(--spacing-3)));
+    --press-inline: var(--spacing-0);
+  }
+  [data-row="default"] {
+    --row-space: var(--spacing-4);
+  }
+  [data-row="default"][data-row-lead] {
+    --row-space: calc(var(--spacing-2) + var(--spacing-1) / 2);
+  }
+  [data-row="default"][data-row-two-line] {
+    --row-space: calc(var(--spacing-3) + var(--spacing-1) / 2);
+  }
+  [data-row="default"][data-row-lockup] {
+    --row-space: var(--spacing-5);
+  }
+  /* A lockup's height: the lead's 32px (theme.css, lockup). */
+  [data-row-lockup] {
+    --lockup: var(--spacing-8);
+  }
+  [data-row="dense"] {
+    --row-space: var(--spacing-3);
+    min-height: calc(var(--height-field) + var(--spacing-1));
+    padding-block: var(--spacing-0);
+  }
+  [data-row="figure"] {
+    --row-space: calc(var(--spacing-2) + var(--spacing-1) / 2);
+  }
+  /* A figure row's bare lucide lead: 20px and muted, beside the key over the value. An IconTile or Avatar sizes itself. */
+  [data-row="figure"] > svg {
+    flex-shrink: 0;
+    width: var(--spacing-5);
+    height: var(--spacing-5);
+    color: var(--color-muted);
+  }
+  /* The subline and a figure row's key are read, not pressed: the reading weight. */
+  [data-row-sub],
+  [data-row-key] {
+    --tw-font-weight: var(--font-weight-normal);
+  }
+  /* Equal padding on every side of a Card: its last row gives back the room under its words, so the Card's padding
+     is the room there, as over its head. */
+  [data-card] [data-row]:last-child {
+    margin-bottom: calc(var(--row-space) * -1);
+  }
+  /* Under a figure or a line in a Card, the first row's wash starts one Card gap (12px) below it, not the gap plus
+     the row's room over the wash. */
+  [data-card] [data-row]:first-child {
+    margin-top: calc(var(--press-block) * -1);
+  }
+  /* The arrow lights to ink with the wash. */
+  [data-row]:has([data-row-link]:hover) [data-row-arrow] {
+    color: var(--color-ink);
+  }
+}

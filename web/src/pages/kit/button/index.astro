@@ -1,6 +1,6 @@
 ---
 /**
- * /kit/button: every Button tone, size and state, each with its code. Development only (404 in production) and noindex.
+ * /kit/button: every Button tone, size and state, and the danger tone, each with its code. Development only (404 in production) and noindex.
  * The specimens and their code come from one list in _specimens.ts; the size and glyph captions read theme.css.
  */
 import design from "@agentpit/brand/system/DESIGN.md?raw";
@@ -12,7 +12,7 @@ import Md from "../_Md.astro";
 import Code from "../_parts/Code.astro";
 import Frame from "../_parts/Frame.astro";
 import Shell from "../_parts/Shell.astro";
-import { button, buttonCode, buttonStates } from "../_specimens";
+import { button, buttonCode, buttonDanger, buttonStates } from "../_specimens";
 
 export const prerender = false;
 if (import.meta.env.PROD) return new Response(null, { status: 404 });
@@ -114,6 +114,21 @@ const doc = usage(design, "Button");
       </div>
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>Hover, press and focus are live: tab through the frame. The ghost and nav tones show their current pill beside the resting one. Disabled is quiet text with the not-allowed cursor; a disabled link loses its href.</p>
+  </section>
+
+  <section id="danger" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Danger</h2>
+    <Frame code={buttonCode.danger}>
+      <div class="flex flex-wrap items-center gap-3">
+        {buttonDanger.map((b) => <Button {...b.props}>{b.text}</Button>)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A destructive action, the secondary in negative and never a red fill: Leave a race, Delete agent, and the confirm in its dialog beside Cancel (<a
+        class="link text-ink transition-colors hover:text-accent"
+        href="/kit/sheet#actions">the menu's Delete</a
+      >).
+    </p>
   </section>
 
   <section id="usage" class="flex flex-col gap-4">

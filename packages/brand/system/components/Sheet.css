@@ -32,9 +32,14 @@
     display: flex;
   }
   /* The close button (an sm control, 28px) is taller than the title's 24px line: it rides 4px up, so the title's line
-     keeps the row; its centre sits 2px over the line's. */
-  [data-sheet-head] > :last-child {
+     keeps the row; its centre sits 2px over the line's. A locked dialog has no close button: its heading stays put. */
+  [data-sheet-head] > :last-child:not(:only-child) {
     margin-block: calc(var(--spacing-1) * -1);
+  }
+  /* A locked dialog takes the focus itself as it opens (tabindex -1), so its title is read first and no key dismisses
+     it. The box is not a control: no focus ring around it. */
+  [data-sheet-dialog]:focus-visible {
+    outline: none;
   }
   [data-sheet-body] {
     flex-grow: 1; /* A dialog that eases to a new height (ShareStudio) keeps its actions at its foot as it moves. */

@@ -1,0 +1,36 @@
+/* WalletRow (web/src/components/site/WalletRow.astro, app/src/site/WalletRow.tsx): the look its recipe (WalletRow.ts)
+   cannot say in classes. Global, so every private hook is WalletRow's own (data-wallet-row-*); it also reads the public
+   data-copied (copy.js on the site, the twin's copy in the console), set on the trail while it says Copied. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The copy glyph and the check share the label's one cell: while the row is marked copied, the copy glyph gives way
+     to the check, popping in on the spring, then comes back. */
+  [data-wallet-row-glyph] {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      scale var(--duration-base) var(--ease-spring);
+  }
+  [data-wallet-row-glyph="check"],
+  [data-copied] [data-wallet-row-glyph="copy"] {
+    opacity: 0;
+    scale: 0.5;
+  }
+  [data-copied] [data-wallet-row-glyph="check"] {
+    opacity: 1;
+    scale: 1;
+  }
+  /* The label rings when its visually hidden button has keyboard focus; on a touch screen an invisible 8px ring takes
+     its 28px to 44px. */
+  [data-wallet-row-copy]:has(:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    [data-wallet-row-copy]::before {
+      content: "";
+      position: absolute;
+      inset: calc(var(--spacing-2) * -1);
+    }
+  }
+}

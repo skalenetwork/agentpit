@@ -6,6 +6,7 @@
     "./api": "./api.ts",
     "./bets": "./bets.ts",
     "./chart": "./chart.ts",
+    "./figures": "./figures.ts",
     "./format": "./format.ts",
     "./logo.svg": "./logo.svg",
     "./marketIcon": "./marketIcon.ts",
@@ -14,7 +15,8 @@
     "./site": "./site.ts",
     "./standing": "./standing.ts",
     "./system/*": "./system/*",
-    "./theme.css": "./theme.css"
+    "./theme.css": "./theme.css",
+    "./tickets": "./tickets.ts"
   },
   "scripts": {
     "test": "bun test"

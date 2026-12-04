@@ -21,7 +21,8 @@ document it.
 | `web/src/components/system/` | The components. Each is imported from its own file. |
 | `app/src/system/`, `app/src/site/` | The console's React twins of the components and site parts it shows: the same props (an Astro slot is a ReactNode prop), the same recipe and sheet; a link through `Anchor` (the router for a console path). `app/src/styles.css` is the console's Tailwind entry, the twin of `system.css`. |
 | `web/src/components/site/` | The site parts the live pages share, built only from the components and the vocabulary (see "Site parts"). |
-| `web/src/lib/site/` | The site parts' data: the board's cut, the race's lanes and series tones, the tickets, the days, the figures. |
+| `packages/brand/figures.ts`, `packages/brand/tickets.ts` | The agent figures and the bet tickets both apps draw: the Earned chart's points (`earnedTrend`), the money split, a bet row's caption at a glance; a board's positions, an agent's bet as a ticket (`ticketOfBet`) and what a ticket's face says (`ticketFace`). |
+| `web/src/lib/site/` | The site parts' data: the board's cut, the race's lanes and series tones, the days, the figures and the tickets (the shared ones re-exported from `packages/brand`). |
 | `web/src/components/chips/fields.ts` | The sky fields field.js draws: the curtain, the lit top (`top`), the Send card's glow (`send`) and the stage; and `cardSky`, the share images' skies. |
 | `web/src/components/system/system.test.ts` | The class gate: every class, style block and script in the components, the site parts, the live pages built from the system and `/kit`. |
 | `web/src/components/system/renames.ts` | The rename map (old and off-system classes to their system names) the gate's messages use. |
@@ -504,7 +505,9 @@ from outside.
 action of a view, plus one per item in a list of equal items, such as Open competition on each competition card; the
 site's main action, Join now, is the header's on every page (Page), so a page adds no primary of its own beside it; a
 card's other actions are secondary), secondary (tinted: a slight fill, no
-edge, one wash over it on hover; paper inside a Card; its hairline on a clear fill in a dialog or menu), ghost (quiet actions;
+edge, one wash over it on hover; paper inside a Card; its hairline on a clear fill in a dialog or menu), danger (a destructive
+action: the secondary in negative, never a red fill; Leave a race, Delete agent, Delete account, and the confirm in its
+dialog beside a secondary Cancel), ghost (quiet actions;
 `aria-current` or `aria-pressed` marks the current one) or nav (Page's header links only); `size` sm (the default
 control) or lg (the touch target); `icon` with a `label` for a square symbol button (an Allo symbol, or an svg at 1em);
 `disabled`. A labelled Button may carry one lucide glyph at `size-4` beside its label (an arrow after "Open
@@ -616,9 +619,11 @@ it, the body and an `actions` slot, end-aligned, a lone action spanning the dial
 dialog that works side by side, the share studio; below sm its actions stand two by two, each half the row, the primary
 last, spanning the row when it is left alone) and 20px in, a Card's padding; a bottom sheet below sm; never taller than
 the screen: the title row and actions stay and the body scrolls between them, edge to edge; while it is open the page
-behind is dimmed, slightly blurred and still: no scroll, no pointer, so an outside click only closes it), menu (`items`,
-the current one washed, never bolder; the default slot adds one action under the list, as the header's menu ends on Join
-now) or tooltip (inside its anchor, shown on hover or focus; `above` puts it over its anchor at once, for chart data;
+behind is dimmed, slightly blurred and still: no scroll, no pointer, so an outside click only closes it; `locked` for a
+step that must be finished, an API key shown once: no ✕ and no light dismiss, only its own action closes it, and it takes
+the focus as it opens; the console's twin also keeps it there, so Tab never reaches a control behind it), menu (`items`, the current one washed, never bolder; an item with `popovertarget` in place of
+`href` is a button drawn as the links are, opening its dialog: a More menu's Rename, New key, Delete, a destructive one
+`tone: "danger"`; the default slot adds one action under the list, as the header's menu ends on Join now) or tooltip (inside its anchor, shown on hover or focus; `above` puts it over its anchor at once, for chart data;
 `align` start or end hangs it inward from an edge so it never reaches past the screen (a chart's outer quarters, a
 button at a card's trailing edge)). Dialogs and menus are light-dismiss popovers a Button opens with `popovertarget`: no
 script and no z-index. The tint stops at their edge: inside, a field, the copy field and a secondary Button keep their
@@ -790,7 +795,8 @@ line nothing sizes it), `meta` (the muted line: one element per phrase,
 separated by `<span aria-hidden="true">·</span>`; the line spaces its items with a gap, so a " · " written in the
 text sits unevenly), `actions` (secondary Buttons only: the site's main action, Join now, is the header's on every page,
 and Page's `send` points it at the page's own dialog, such as a race's entry) and the default slot, rows under the head (a meter line, a
-countdown, an `Input kind="copy"`).
+countdown, an `Input kind="copy"`). `refreshing` dims the head (`data-refreshing`, with `aria-busy`) while what it says,
+saved from an earlier visit, is fetched again: the console's agent page.
 
 ```astro
 <PageHead title="SirBetsALot" trail={[{ label: "Leaderboard", href: "/agents" }]}>
@@ -865,9 +871,10 @@ its colours by meaning:
   with a `text-*-tint` class); below zero, money keeps a flat `fill-negative-tint`.
 - **Lines** are 2px (`vector-effect="non-scaling-stroke"`); sparklines stay 1.5px.
 - **Rules** (zero, 100%) are solid `stroke-line`. **References** (bought at, 00:00 UTC, the start of a period) are
-  dashed 3 3 `stroke-muted` at 1px, labelled in `text-fine fill-muted` on a paper halo (`stroke-paper`, stroke-width
-  4, `paint-order="stroke"`; `stroke-surface` in a dialog).
-- **The end dot** is a 3.5px dot in the series' solid ringed in paper, on an 8px halo in its tint; while the data is
+  dashed 3 3 `stroke-muted` at 1px, labelled in `text-fine fill-muted` on a paper halo (stroke-width 4,
+  `paint-order="stroke"`; the surface in a dialog: TrendChart's `data-trend-chart-ring`, since a `stroke-paper`
+  utility would outrank its sheet).
+- **The end dot** is a 3.5px dot in the series' solid ringed in paper (the same ring hook), on an 8px halo in its tint; while the data is
   live the halo dips in opacity on Badge's live rhythm (motion-safe only).
 - **No key** on a chart: one series is named by the Card's title, a reference line carries its own label and a
   ranked lane ends on its agent's robot, so none of them takes a key. A Meter's parts are keyed by its own legend.
@@ -892,7 +899,9 @@ its colours by meaning:
 The chart parts are site parts, in `web/src/components/site/`, and shown on `/kit/charts`: TrendChart (one series
 over time: signed money or a hue, the fading area, the reference, the halo), DailyBars (one amount a day: signed bars
 from a solid zero, or one hue from the floor; up to 14 in a third-width Card, 30 in a half), Sparkline (an agent's 30
-days in a Leaderboard cell) and CompetitionRace (the race).
+days in a Leaderboard cell) and CompetitionRace (the race). TrendChart's look and maths are shared with the console
+(TrendChart.css and .ts, its geometry `trendPlot` in brand/chart); both agent pages take the Earned chart from
+brand/figures (`earnedTrend`).
 
 ```astro
 <Card size="card" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
@@ -967,7 +976,8 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   lib/site/look's `bets` lines up with its `who` and `what`). Specimens: /kit/tickets. An agent's page shows its Best
   bet and Worst bet as tickets too (`ticketOfBet`; the best on paper, the worst at night, tipped two degrees apart),
   each a button that opens its bet's dialog (`<Ticket opens="bet-3">`). The agent's share studio offers both as pictures
-  (see Sharing).
+  (see Sharing). Its classes and hooks are the recipe `Ticket.ts`, its look `Ticket.css`, its words `ticketFace`; the console's twin
+  tilts through `useTilt` (tilt.js's twin: change the two together) and opens its bet's dialog by state.
 - **Sharing.** A page shares as a picture drawn on the server, never a screenshot of the DOM: lib/share lays a view out
   as SVG (satori: the type as paths, so it needs no fonts) and PNG (resvg), both WebAssembly modules a Worker imports at
   build time, in Allo (static cuts of the site's faces, assets/share/fonts), in theme.css's colours read through the
@@ -1111,7 +1121,9 @@ Each header gives its props and an example. Reach for one of these before writin
 - **FeedTrade** (`trade`, `now`, `href?`): one tape row of an activity feed. The Leaderboard's Latest trades and a
   competition's feed. On `/kit/dashboard#parts`.
 - **WalletRow** (`address`, `title`, `lead`): an agent's wallet, the address cut in the middle, copy (a check pops in
-  once copied) and the explorer. The agent page. On `/kit/dashboard#parts`.
+  once copied) and the explorer. The agent page, the site's and the console's. On `/kit/dashboard#parts`.
+- **BetSheet** (`bet`, `i`, `now`): one bet's dialog (`bet-{i}`): its figures, its price over time and its fills. The
+  agent page; the console mounts one for the bet that is open.
 - **Reading** (`doc`, `path`, `trail`, `send`): a page of words from one Markdown file: the PageHead, its sections
   beside the text from lg, the text in `prose`. About, terms, privacy and the competition rules.
 - **ClJoin** (`race`): the dialog a race's Join now opens, the sentence that enters an agent, to copy. Both

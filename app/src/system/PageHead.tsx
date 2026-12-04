@@ -15,7 +15,7 @@
  * The site's named slots are props here: lead (an Avatar at size fill, always with a meta line: the head is then a
  * lockup and sizes it), meta (words, Badges and links, one element per phrase, separated by a hidden ·), actions
  * (secondary Buttons only). metaAt="end" moves the meta line to the head's right end, before the actions (not with a
- * lead).
+ * lead). refreshing dims the head (data-refreshing, aria-busy) while what it says, from an earlier visit, is fetched again.
  */
 import { type PageHeadCrumb, type PageHeadMetaAt, pageHead } from "@agentpit/brand/system/components/PageHead.ts";
 import type { ReactNode } from "react";
@@ -33,20 +33,22 @@ export interface PageHeadProps {
   readonly actions?: ReactNode;
   /** Rows under the head: a meter line, a countdown, an Input kind="copy". */
   readonly children?: ReactNode;
+  /** What it says is from an earlier visit and is being fetched again: dimmed (theme.css, data-refreshing) and busy. */
+  readonly refreshing?: boolean;
 }
 
 /** A slot is filled when it renders something. */
 const filled = (node: ReactNode) => node !== undefined && node !== null && node !== false && node !== "";
 
-export const PageHead = ({ title, trail, metaAt = "under", lead, meta, actions, children }: PageHeadProps) => {
+export const PageHead = ({ title, trail, metaAt = "under", lead, meta, actions, children, refreshing = false }: PageHeadProps) => {
   const pictured = filled(lead);
   const lined = filled(meta);
   const end = lined && metaAt === "end" && !pictured;
   const acted = filled(actions);
   // A lead beside the title and its meta line is a lockup: the words take the picture's height (theme.css, lockup).
-  const look = pageHead({ lockup: pictured && lined });
+  const look = pageHead({ lockup: pictured && lined, refreshing });
   return (
-    <header className={look.className}>
+    <header {...look.hooks} className={look.className}>
       {trail?.length ? (
         <nav {...look.crumbs.hooks} aria-label="Breadcrumb">
           <ol {...look.trail.hooks} className={look.trail.className}>

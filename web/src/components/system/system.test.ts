@@ -354,7 +354,7 @@ const COUNTED: Record<string, Partial<Record<Kind, number>>> = {
   // The live dot's dip, to 35%.
   "Badge.css": { opacity: 1 },
   // The same live dip, in the chart part's own keyframes (Badge's are badge-pulse, in Badge.css): the end-dot halo.
-  "TrendChart.astro": { opacity: 1 },
+  "TrendChart.css": { opacity: 1 },
   // The scroll reveal: each word and chip from 20% and blurred by 0.08em, the lead and cue from 20%, to sharp.
   "Sentence.astro": { opacity: 3, filter: 2 },
 };
@@ -783,7 +783,7 @@ const rel = (path: string) => relative(WEB, path);
 const APP = resolve(WEB, "../app");
 const CONSOLE = [
   ...["src/system", "src/site"].flatMap((dir) => readdirSync(join(APP, dir)).filter((f) => f.endsWith(".tsx")).map((f) => join(APP, dir, f))),
-  ...["index.html", "src/shell.tsx", "src/pages/agents.tsx"].map((f) => join(APP, f)),
+  ...["index.html", "src/shell.tsx", "src/pages/agents.tsx", "src/pages/agent.tsx"].map((f) => join(APP, f)),
 ];
 const SHEETS = readdirSync(SHARED).filter((f) => f.endsWith(".css")).map((f) => join(SHARED, f));
 const RECIPES = readdirSync(SHARED).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(SHARED, f));

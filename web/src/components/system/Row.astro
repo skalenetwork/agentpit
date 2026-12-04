@@ -27,6 +27,8 @@
  * muted → when the row links. The rows keep their own height: a taller Card leaves the room under the last row.
  */
 
+import { row } from "@agentpit/brand/system/components/Row.ts";
+
 interface Base {
   /**
    * default: 52px rows with room for a rank, a 32px avatar (or a size lg IconTile) and a subline; with a sub, 72px, so
@@ -75,79 +77,57 @@ type Props = Base &
 
 const { density, title, sub, meta, href, popovertarget, rank, value, wrap = false, arrow = false } = Astro.props;
 const figure = density === "figure";
-// A two-line row (a default row with a subline) breathes: 14px above and below and 4px between the title and the sub,
-// 72px in all; a one-line row is 52px, a dense one 44px, a figure row 64px with 12px above and below (the style below
-// sets them: a bit more room in every list). Every row of a list has a sub or none does, so a list keeps one height.
-const twoLine = density === "default" && !!sub;
-// A two-line row beside a picture is a lockup: the words take the picture's 32px, one line each (theme.css, lockup).
-const lead = Astro.slots.has("lead");
-const lockup = twoLine && lead;
-// A dense row without a link is a fact: the title is its key.
-const key = density === "dense" && !href && !popovertarget;
-const fit = lockup ? "" : wrap ? "break-words" : "truncate";
-const signed = (v: string) => (/^\+[$\d]/.test(v) ? "text-positive" : /^[−-][$\d]/.test(v) ? "text-negative" : "text-ink");
+// Every row of a list has a sub or none does, so a list keeps one height (the recipe sets the rest: Row.ts).
+const look = row({ density, sub: Boolean(sub), lead: Astro.slots.has("lead"), link: Boolean(href || popovertarget), wrap });
 ---
 
-<li class="relative flex items-center gap-3" data-row={density} data-lead={lead || undefined} data-two-line={twoLine || undefined} data-lockup={lockup || undefined}>
-  {rank !== undefined && <span class="w-6 shrink-0 text-label tabular-nums text-muted">{rank}</span>}
+<li {...look.hooks} class={look.className}>
+  {rank !== undefined && <span class={look.rank}>{rank}</span>}
   <slot name="lead" />
   {
     figure ? (
-      <div class="flex min-w-0 flex-1 flex-col">
+      <div class={look.figure.words}>
         {href ? (
-          <a class="press truncate text-label text-muted" href={href} data-row-link data-key>
+          <a {...look.figure.link.hooks} class={look.figure.link.className} href={href}>
             {title}
           </a>
         ) : popovertarget ? (
-          <button
-            class="press cursor-pointer truncate text-left text-label text-muted"
-            type="button"
-            popovertarget={popovertarget}
-            aria-haspopup="dialog"
-            data-row-link
-            data-key
-          >
+          <button {...look.figure.button.hooks} class={look.figure.button.className} type="button" popovertarget={popovertarget} aria-haspopup="dialog">
             {title}
           </button>
         ) : (
-          <span class="truncate text-label text-muted" data-key>
+          <span {...look.figure.key.hooks} class={look.figure.key.className}>
             {title}
           </span>
         )}
-        <p class="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+        <p class={look.figure.line}>
           {value !== undefined && (
-            <span class:list={["shrink-0 text-body tabular-nums", signed(value)]} data-heading>
+            <span class={look.figure.value(value)} data-heading>
               {value}
             </span>
           )}
           {sub && (
-            <span class="min-w-0 truncate text-label text-muted" data-sub>
+            <span {...look.figure.sub.hooks} class={look.figure.sub.className}>
               <span aria-hidden="true">·</span> {sub}
             </span>
           )}
         </p>
       </div>
     ) : (
-      <div class:list={lockup ? "lockup flex-1" : ["flex min-w-0 flex-1 flex-col", twoLine && "gap-1"]}>
+      <div class={look.words}>
         {href ? (
-          <a class:list={["press text-label text-ink", fit]} href={href} data-row-link>
+          <a {...look.link.hooks} class={look.link.className} href={href}>
             {title}
           </a>
         ) : popovertarget ? (
-          <button
-            class:list={["press cursor-pointer text-left text-label text-ink", fit]}
-            type="button"
-            popovertarget={popovertarget}
-            aria-haspopup="dialog"
-            data-row-link
-          >
+          <button {...look.button.hooks} class={look.button.className} type="button" popovertarget={popovertarget} aria-haspopup="dialog">
             {title}
           </button>
         ) : (
-          <span class:list={["text-label", fit, key ? "text-muted" : "text-ink"]}>{title}</span>
+          <span class={look.title}>{title}</span>
         )}
         {sub && (
-          <span class:list={["text-label text-muted", fit]} data-sub>
+          <span {...look.sub.hooks} class={look.sub.className}>
             {sub}
           </span>
         )}
@@ -157,89 +137,20 @@ const signed = (v: string) => (/^\+[$\d]/.test(v) ? "text-positive" : /^[−-][$
   {
     !figure &&
       (meta ? (
-        <div class:list={["shrink-0 items-end", lockup ? "lockup" : "flex flex-col"]}>
-          {value !== undefined && <span class:list={["text-right text-label tabular-nums", signed(value)]}>{value}</span>}
-          <span class="text-right text-fine tabular-nums whitespace-nowrap text-muted">{meta}</span>
+        <div class={look.column}>
+          {value !== undefined && <span class={look.stacked(value)}>{value}</span>}
+          <span class={look.meta}>{meta}</span>
         </div>
       ) : (
-        value !== undefined && <span class:list={["shrink-0 text-right text-label tabular-nums", signed(value)]}>{value}</span>
+        value !== undefined && <span class={look.value(value)}>{value}</span>
       ))
   }
   <slot name="trail" />
   {
     ((figure && href) || arrow) && (
-      <span class="shrink-0 text-label text-muted" aria-hidden="true" data-arrow>
+      <span {...look.arrow.hooks} class={look.arrow.className} aria-hidden="true">
         →
       </span>
     )
   }
 </li>
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The row's inline padding lives in --row-inline, so a Card can take it away (its own padding lines the rows up
-       with its head). Heights come from --row-space, the room above and below the row's content, so a Card can take
-       the last row's away exactly (its padding is then the room under the words, as over its head) and the press wash
-       can sit 8px around the content: lockup 20 (72px), two lines 14 (72px), one line 16 (52px) or 10 beside a 32px
-       lead (52px), figure 10 (64px), dense 12 (44px, by min-height, so a control row stays 44px). */
-    [data-row] {
-      --row-inline: var(--spacing-3);
-      padding: var(--row-space) var(--row-inline);
-      /* The press wash (theme.css, press): centred on the content, 12px over and under it (all the row's room where it
-         has less), 8px clear of the rules; in a Card it reaches 12px past the words across. */
-      --press-block: max(var(--spacing-0), calc(var(--row-space) - var(--spacing-3)));
-      --press-inline: var(--spacing-0);
-    }
-    [data-row="default"] {
-      --row-space: var(--spacing-4);
-    }
-    [data-row="default"][data-lead] {
-      --row-space: calc(var(--spacing-2) + var(--spacing-1) / 2);
-    }
-    [data-row="default"][data-two-line] {
-      --row-space: calc(var(--spacing-3) + var(--spacing-1) / 2);
-    }
-    [data-row="default"][data-lockup] {
-      --row-space: var(--spacing-5);
-    }
-    /* A lockup's height: the lead's 32px (theme.css, lockup). */
-    [data-lockup] {
-      --lockup: var(--spacing-8);
-    }
-    [data-row="dense"] {
-      --row-space: var(--spacing-3);
-      min-height: calc(var(--height-field) + var(--spacing-1));
-      padding-block: var(--spacing-0);
-    }
-    [data-row="figure"] {
-      --row-space: calc(var(--spacing-2) + var(--spacing-1) / 2);
-    }
-    /* A figure row's bare lucide lead: 20px and muted, beside the key over the value. An IconTile or Avatar sizes itself. */
-    [data-row="figure"] > :global(svg) {
-      flex-shrink: 0;
-      width: var(--spacing-5);
-      height: var(--spacing-5);
-      color: var(--color-muted);
-    }
-    /* The subline and a figure row's key are read, not pressed: the reading weight. */
-    [data-sub],
-    [data-key] {
-      --tw-font-weight: var(--font-weight-normal);
-    }
-    /* Equal padding on every side of a Card: its last row gives back the room under its words, so the Card's padding
-       is the room there, as over its head. */
-    :global([data-card]) [data-row]:last-child {
-      margin-bottom: calc(var(--row-space) * -1);
-    }
-    /* Under a figure or a line in a Card, the first row's wash starts one Card gap (12px) below it, not the gap plus
-       the row's room over the wash. */
-    :global([data-card]) [data-row]:first-child {
-      margin-top: calc(var(--press-block) * -1);
-    }
-    /* The arrow lights to ink with the wash. */
-    [data-row]:has([data-row-link]:hover) [data-arrow] {
-      color: var(--color-ink);
-    }
-  }
-</style>

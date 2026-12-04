@@ -10,7 +10,8 @@
   [data-button-fill] {
     background-color: var(--color-ink);
   }
-  /* The secondary's edge: line, shown only where the tint hands it back, in a dialog or menu (revert-layer). */
+  /* The secondary's and danger's edge: line, shown only where the tint hands it back, in a dialog or menu
+     (revert-layer). */
   [data-button-edge] {
     border-color: var(--color-line);
   }

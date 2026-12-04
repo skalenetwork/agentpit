@@ -32,6 +32,9 @@
  * phone it wraps under the title. Not with a lead (a lockup's words are the title and its line).
  *
  *   <PageHead title="Markets" metaAt="end"><Fragment slot="meta">…</Fragment><form role="search">…</form></PageHead>
+ *
+ * refreshing dims the head (data-refreshing, aria-busy; theme.css) while what it says, saved from an earlier visit, is
+ * fetched again: the console's agent page, whose head holds the agent's rank and status.
  */
 import { pageHead, type PageHeadCrumb, type PageHeadMetaAt } from "@agentpit/brand/system/components/PageHead.ts";
 
@@ -42,9 +45,11 @@ interface Props {
   trail?: readonly PageHeadCrumb[];
   /** under (the default): the meta line under the title. end: at the head's right end, in line with the title. */
   metaAt?: PageHeadMetaAt;
+  /** What it says is from an earlier visit and is being fetched again: dimmed (theme.css, data-refreshing) and busy. */
+  refreshing?: boolean;
 }
 
-const { title, trail, metaAt = "under" } = Astro.props;
+const { title, trail, metaAt = "under", refreshing = false } = Astro.props;
 const meta = Astro.slots.has("meta");
 const end = meta && metaAt === "end" && !Astro.slots.has("lead");
 const actions = Astro.slots.has("actions");
@@ -52,10 +57,10 @@ const rows = Astro.slots.has("default");
 // A lead beside the title and its meta line is a lockup: the words take the picture's height (theme.css, lockup).
 const lead = Astro.slots.has("lead");
 const lockup = lead && meta;
-const look = pageHead({ lockup });
+const look = pageHead({ lockup, refreshing });
 ---
 
-<header class={look.className}>
+<header {...look.hooks} class={look.className}>
   {
     trail?.length ? (
       <nav {...look.crumbs.hooks} aria-label="Breadcrumb">

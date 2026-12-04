@@ -5,6 +5,7 @@
  *
  *   <Button tone="primary" size="sm" href="/new">New agent</Button>
  *   <Button tone="ghost" size="sm" icon label="Close" popoverTarget="share" popoverTargetAction="hide">✕</Button>
+ *   <Button tone="danger" size="lg" onClick={remove}>Delete agent</Button>
  */
 import { type ButtonLook, button } from "@agentpit/brand/system/components/Button.ts";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";

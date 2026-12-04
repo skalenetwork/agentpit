@@ -224,7 +224,7 @@ export function pairs(theme: Theme, curtain: Rgb, night?: Rgb): Pair[] {
   push("light", "ink", "line over the curtain", line(curtain, "light"));
   push("light", "ink", "line over one wash over paper", line(wash(lightPaper, "light"), "light"));
   push("dark", "ink", "line over one wash over paper", line(wash(darkPaper, "dark"), "dark"));
-  // text-paper on the solid fills: the primary Button and its hover, accent, and negative for a later danger tone.
+  // text-paper on the solid fills: the primary Button and its hover, accent, and negative (the danger Button is tinted).
   for (const scheme of ["light", "dark"] as Scheme[]) {
     const fills: [string, string][] = [
       ["ink", "var(--color-ink)"],
@@ -289,19 +289,21 @@ export function pairs(theme: Theme, curtain: Rgb, night?: Rgb): Pair[] {
       push(scheme, "muted", `${tone}-tint over paper`, tint);
     }
   }
-  // The tint: what sits on paper (a Card, a podium step, a field, the copy field, a secondary Button). Every text
-  // colour and every hue reads on it as on paper; one wash over it is a field's or secondary Button's hover and, in
-  // light, a Tabs track inside a Card (dark puts that track on paper). A disabled label (a ghost Button in a Card) holds
-  // 3:1, and so do the focus outlines. An IconTile in a Card keeps its tint over the fill, so each tone's glyph is
-  // checked there at 3:1. Set-in things inside a Card take paper (a tone Badge its tint over paper), which the pairs
-  // above cover. Not listed: a disabled field in a Card (one wash over the tint) gets 2.84 in light, as a disabled fill
-  // set in a wash does; and muted on a tone tint over the tint (4.34 to 4.41 in light) is never on screen, since a tone
-  // Badge there sits on paper.
+  // The tint: what sits on paper (a Card, a podium step, a field, the copy field, a secondary or danger Button). Every
+  // text colour and every hue reads on it as on paper; one wash over it is a field's or a tinted Button's hover (ink, or
+  // negative on a danger one) and, in light, a Tabs track inside a Card (dark puts that track on paper). A danger Button
+  // inside a Card or a dialog sits on paper or the surface, which the pairs above cover. A disabled label (a ghost Button
+  // in a Card) holds 3:1, and so do the focus outlines. An IconTile in a Card keeps its tint over the fill, so each
+  // tone's glyph is checked there at 3:1. Set-in things inside a Card take paper (a tone Badge its tint over paper),
+  // which the pairs above cover. Not listed: a disabled field in a Card (one wash over the tint) gets 2.84 in light, as a
+  // disabled fill set in a wash does; and muted on a tone tint over the tint (4.34 to 4.41 in light) is never on screen,
+  // since a tone Badge there sits on paper.
   for (const scheme of ["light", "dark"] as Scheme[]) {
     const paper = solid("var(--color-paper)", scheme);
     const fill = over(c(tintFill(theme), scheme), paper);
     for (const text of [...TEXT, ...PALETTE]) push(scheme, text, "the tint", fill);
     for (const text of ["ink", "muted"]) push(scheme, text, "one wash over the tint", wash(fill, scheme));
+    push(scheme, "negative", "one wash over the tint (a danger Button's hover)", wash(fill, scheme));
     for (const text of ["ink", "muted"]) push(scheme, text, "two washes over the tint (a place Badge in a Card)", wash(wash(fill, scheme), scheme));
     push(scheme, "quiet", "the tint", fill, 3);
     push(scheme, "accent", "the tint (focus outline)", fill, 3);

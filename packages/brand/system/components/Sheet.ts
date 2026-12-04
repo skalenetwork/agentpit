@@ -40,10 +40,13 @@ export const sheet = (look: SheetLook) => {
   return { className: kinds[look.kind], hooks };
 };
 
+// A menu item: a 40px pill at the reading weight (Sheet.css), washed on hover and when current.
+const item = "flex h-field items-center rounded-full px-4 text-label whitespace-nowrap transition-colors hover:bg-wash current:bg-wash";
+
 /**
- * The parts. A dialog: its head (the heading block, then the close button, which Sheet.css lifts 4px), the title, the
- * muted sub (data-read, the reading weight), the body that scrolls and the actions. A menu: its list and each item, a
- * 40px pill at the reading weight.
+ * The parts. A dialog: its head (the heading block, then the close button, which Sheet.css lifts 4px; a locked dialog
+ * has none), the title, the muted sub (data-read, the reading weight), the body that scrolls and the actions. A menu:
+ * its list and each link item, a 40px pill at the reading weight (an item that acts is sheetAction).
  */
 export const sheetParts = {
   head: { className: "flex items-start justify-between gap-4", hooks: { "data-sheet-head": "" } },
@@ -53,11 +56,20 @@ export const sheetParts = {
   body: { className: "flex min-h-0 flex-col gap-4 text-body", hooks: { "data-sheet-body": "" } },
   actions: { className: "justify-end gap-2", hooks: { "data-sheet-actions": "" } },
   list: { className: "flex flex-col" },
-  item: {
-    className: "flex h-field items-center rounded-full px-4 text-label whitespace-nowrap transition-colors hover:bg-wash current:bg-wash",
-    hooks: { "data-sheet-item": "" },
-  },
+  item: { className: item, hooks: { "data-sheet-item": "" } },
 } as const;
+
+/** A menu item that acts: danger is a destructive one (Delete). */
+export type SheetActionTone = "danger";
+
+/**
+ * A menu item that acts instead of linking (it opens a dialog, or in the console calls back): a <button> drawn exactly
+ * as the link items are, spanning the menu as a link does (a button shrinks to its words otherwise); danger in negative.
+ */
+export const sheetAction = ({ tone }: { readonly tone?: SheetActionTone } = {}) => ({
+  className: `${item} w-full cursor-pointer${tone === "danger" ? " text-negative" : ""}`,
+  hooks: { "data-sheet-item": "" },
+});
 
 /** The dialog title's id, which the dialog's aria-labelledby points at. */
 export const sheetTitleId = (id: string) => `${id}-title`;

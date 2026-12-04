@@ -8,6 +8,7 @@
  *   <MarketTile icon={card.icon} title={card.title} category={card.category} size={8} />
  */
 import Avatar from "../system/Avatar.astro";
+import { marketTile, type MarketTileSize } from "@agentpit/brand/system/components/MarketTile.ts";
 import { marketIcon } from "../../lib/marketIcon";
 
 interface Props {
@@ -16,11 +17,12 @@ interface Props {
   /** The market's question or event title: picks the fallback icon. */
   title: string;
   category: string | null;
-  size: 8 | 12 | 16;
+  size: MarketTileSize;
 }
 
 const { icon, title, category, size } = Astro.props;
-const sizes = { 8: "size-8", 12: "size-12", 16: "size-16" } as const;
+const look = marketTile({ title, category, size });
+// The topic glyph as the site's lucide component: lib/marketIcon picks it with brand/marketIcon, as the recipe's icon.
 const Icon = marketIcon({ question: title, category });
 ---
 
@@ -28,8 +30,8 @@ const Icon = marketIcon({ question: title, category });
   icon ? (
     <Avatar kind="tile" src={icon} size={size} />
   ) : (
-    <span class:list={["grid shrink-0 place-items-center rounded-tile border border-line text-muted", sizes[size]]}>
-      <Icon class="size-4" aria-hidden="true" />
+    <span class={look.className}>
+      <Icon class={look.glyph} aria-hidden="true" />
     </span>
   )
 }

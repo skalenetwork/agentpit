@@ -145,6 +145,7 @@ test("a deleted agent leaves at once and comes back if the server refuses", asyn
     await page.goto(`/agents/${FRESH}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("newbie");
     await mock(request, { writes });
+    await page.getByRole("button", { name: "More" }).click();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("button", { name: "Delete agent" }).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 1000 });
@@ -175,6 +176,7 @@ test("a rename shows at once and is undone if the server refuses it", async ({ p
   await expect(title).toHaveText("ivenster");
 
   await mock(request, { writes: "slow" });
+  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Rename" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Scout");
   await page.getByRole("button", { name: "Save" }).click();
@@ -182,6 +184,7 @@ test("a rename shows at once and is undone if the server refuses it", async ({ p
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0, { timeout: 6000 });
 
   await mock(request, { writes: "refuse" });
+  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Rename" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Taken");
   await page.getByRole("button", { name: "Save" }).click();

@@ -8,6 +8,7 @@
  *   <Button tone="primary" size="sm" href="/start">Join now</Button>
  *   <Button tone="ghost" size="sm" href="/agents" aria-current="page">Leaderboard</Button>
  *   <Button tone="ghost" size="sm" icon label="Close" popovertarget="share" popovertargetaction="hide">✕</Button>
+ *   <Button tone="danger" size="sm">Leave</Button>
  */
 import type { HTMLAttributes } from "astro/types";
 import { button, type ButtonSize, type ButtonTone } from "@agentpit/brand/system/components/Button.ts";
@@ -21,10 +22,11 @@ interface Base {
    * competition card); the site's main action, Join now, is the header's primary on every page (Page), so a page adds
    * no primary beside it; My agents (the console) is a nav-tone link. secondary: a tinted action (theme.css, tint: a slight fill, no
    * edge; one wash over it on hover; paper inside a Card; in a dialog or menu its hairline edge on a clear fill).
-   * ghost: quiet actions, muted until hovered or current (an icon-only ghost is ink, so a lone symbol never looks
-   * disabled). nav: the header's links only (Page), ink so they read over the curtain's blue sides, at the reading
-   * weight so the row stays light. A primary or secondary Button is semibold at lg and keeps the label's interface
-   * weight at sm.
+   * danger: the secondary in negative, for a destructive action (Leave a race; Delete agent, also the confirm in its
+   * dialog beside a secondary Cancel); never a red fill. ghost: quiet actions, muted until hovered or current (an
+   * icon-only ghost is ink, so a lone symbol never looks disabled). nav: the header's links only (Page), ink so they
+   * read over the curtain's blue sides, at the reading weight so the row stays light. A primary, secondary or danger
+   * Button is semibold at lg and keeps the label's interface weight at sm.
    */
   tone: Tone;
   /**
