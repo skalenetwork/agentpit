@@ -1,6 +1,7 @@
 /*
- * The AgentPit design system's Tailwind entry, the site's only stylesheet, imported once by Page.astro. Never import
- * ../../packages/brand/theme.css (the console app's legacy theme) beside it.
+ * The AgentPit design system's Tailwind entry, the site's only stylesheet, imported once by Page.astro: the theme, then the
+ * shared component sheets (packages/brand/system/components.css; the console's entry imports the same two), then the
+ * sources. Nothing else: the console's entry (app/src/styles.css) loads the same two files.
  *
  * source(none) turns off automatic detection: Tailwind reads classes only from the paths below, and the theme
  * (packages/brand/system/theme.css) generates classes only for its own keys. A new system page or component gets an
@@ -10,6 +11,8 @@
  */
 @import "tailwindcss" source(none);
 @import "@agentpit/brand/system/theme.css";
+@import "@agentpit/brand/system/components.css";
+@source "../../../packages/brand/system/components/*.ts";
 
 @source "../components/system/*.astro";
 @source "../pages/kit/index.astro";

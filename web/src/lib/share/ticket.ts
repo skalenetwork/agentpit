@@ -9,7 +9,7 @@
  * and a barcode drawn from the bet itself.
  */
 import { compactDollars, signedDollars } from "@agentpit/brand/format";
-import skaleShort from "../../assets/skale-short.svg?raw";
+import skaleShort from "@agentpit/brand/system/skale-short.svg?raw";
 import { type Ticket, tradedAgo } from "../site/tickets";
 import { box, type Node, pic, svgUri } from "./h";
 import { schemes } from "./palette";

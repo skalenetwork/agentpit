@@ -30,6 +30,7 @@
  *     <div data-panel>…ChatGPT's steps…</div>
  *   </div>
  */
+import { tab, tabGlyph, tabId, tabInput, tabs } from "@agentpit/brand/system/components/Tabs.ts";
 import { ChevronDown } from "@lucide/astro";
 import Avatar from "./Avatar.astro";
 
@@ -70,83 +71,41 @@ type Props =
     };
 
 const props = Astro.props;
-// The track is concentric: a pill at p-1 around 28px pill items, 36px tall. shrink-0: beside a flexible sibling (a
-// search field) it keeps its own width; max-w-full still lets it scroll when it is wider than its column.
-const track = "inline-flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-full bg-wash p-1";
-// relative: a radio's sr-only input is absolutely placed, so its label must contain it; otherwise the input sits in
-// <body>'s coordinates, outside the track's scroll chain, and focusing it never scrolls an overflowing track. The item's
-// height is in the style below, not a class, so touch screens can raise it.
-const item = "relative flex shrink-0 items-center rounded-full px-3 text-label whitespace-nowrap text-muted hover:text-ink current:bg-surface current:text-ink";
+const track = tabs({ radios: props.name !== undefined });
+const link = tab("link");
+const menu = tab("menu");
+const radio = tab("radio");
 ---
 
 {
   props.name === undefined ? (
-    <nav class={track} aria-label={props.label}>
-      {(props.items as readonly Link[]).map((tab) =>
-        tab.menu ? (
-          <button class:list={[item, "cursor-pointer"]} type="button" popovertarget={tab.menu} aria-haspopup="menu" aria-current={tab.current ? "true" : undefined} data-tab>
-            {tab.icon && <tab.icon class="size-4 shrink-0" aria-hidden="true" />}
-            {tab.label}
-            <ChevronDown class="size-4 shrink-0" aria-hidden="true" />
+    <nav {...track.hooks} class={track.className} aria-label={props.label}>
+      {(props.items as readonly Link[]).map((item) =>
+        item.menu ? (
+          <button {...menu.hooks} class={menu.className} type="button" popovertarget={item.menu} aria-haspopup="menu" aria-current={item.current ? "true" : undefined}>
+            {item.icon && <item.icon class={tabGlyph} aria-hidden="true" />}
+            {item.label}
+            <ChevronDown class={tabGlyph} aria-hidden="true" />
           </button>
         ) : (
-          <a class={item} href={tab.href} aria-current={tab.current ? "page" : undefined} data-tab>
-            {tab.icon && <tab.icon class="size-4 shrink-0" aria-hidden="true" />}
-            {tab.image && <Avatar kind={tab.image.mark ? "mark" : "tile"} src={tab.image.src} size={4} />}
-            {tab.label}
+          <a {...link.hooks} class={link.className} href={item.href} aria-current={item.current ? "page" : undefined}>
+            {item.icon && <item.icon class={tabGlyph} aria-hidden="true" />}
+            {item.image && <Avatar kind={item.image.mark ? "mark" : "tile"} src={item.image.src} size={4} />}
+            {item.label}
           </a>
         ),
       )}
     </nav>
   ) : (
-    <div class={track} role="radiogroup" aria-label={props.label} data-tabs>
-      {(props.items as readonly Radio[]).map((tab) => (
-        <label class:list={[item, "cursor-pointer"]} data-tab>
-          <input class="sr-only" type="radio" name={props.name} value={tab.value} checked={tab.checked} id={`${props.name}-${tab.value}`} />
-          {tab.icon && <tab.icon class="size-4 shrink-0" aria-hidden="true" />}
-          {tab.image && <Avatar kind={tab.image.mark ? "mark" : "tile"} src={tab.image.src} size={4} />}
-          {tab.label}
+    <div {...track.hooks} class={track.className} role="radiogroup" aria-label={props.label}>
+      {(props.items as readonly Radio[]).map((item) => (
+        <label {...radio.hooks} class={radio.className}>
+          <input class={tabInput} type="radio" name={props.name} value={item.value} checked={item.checked} id={tabId(props.name, item.value)} />
+          {item.icon && <item.icon class={tabGlyph} aria-hidden="true" />}
+          {item.image && <Avatar kind={item.image.mark ? "mark" : "tile"} src={item.image.src} size={4} />}
+          {item.label}
         </label>
       ))}
     </div>
   )
 }
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The current item is the surface thumb alone, no edge; a glyph sits 6px before the words. */
-    [data-tab] {
-      height: var(--height-control);
-      column-gap: calc(var(--spacing-1) * 3 / 2);
-      /* Colour and fill ease; the focus outline does not (transition-colors would fade it in from the text colour). */
-      transition:
-        color var(--duration-fast) var(--ease-out),
-        background-color var(--duration-fast) var(--ease-out);
-    }
-    /* On a touch screen each item is the 40px touch target (the track 48px): the scrolling track clips anything drawn
-       outside it, so an invisible hit ring cannot work here. */
-    @media (pointer: coarse) {
-      [data-tab] {
-        height: var(--height-field);
-      }
-    }
-    /* A radio's input is visually hidden, so its label carries the focus ring. */
-    [data-tab]:has(:focus-visible) {
-      outline: 2px solid var(--color-accent);
-      outline-offset: 2px;
-    }
-    /* Radios and their panels: in a data-tab-panels wrapper the Nth data-panel goes with the Nth item, and every panel
-       but the checked item's is hidden. */
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(1) > :checked) [data-panel]:not(:nth-child(1 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(2) > :checked) [data-panel]:not(:nth-child(2 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(3) > :checked) [data-panel]:not(:nth-child(3 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(4) > :checked) [data-panel]:not(:nth-child(4 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(5) > :checked) [data-panel]:not(:nth-child(5 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(6) > :checked) [data-panel]:not(:nth-child(6 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(7) > :checked) [data-panel]:not(:nth-child(7 of [data-panel]))),
-    :global([data-tab-panels]:has([data-tabs] > :nth-child(8) > :checked) [data-panel]:not(:nth-child(8 of [data-panel]))) {
-      display: none;
-    }
-  }
-</style>

@@ -10,7 +10,7 @@ import { Agents } from "./pages/agents";
 import { SignIn } from "./pages/sign-in";
 import { createPersistence, MAX_AGE } from "./persist";
 import { quiet, reloadOnce } from "./reload";
-import { end, ended, identity, signedIn, subscribe } from "./session";
+import { end, ended, identity, signedIn, start, subscribe } from "./session";
 import { Shell } from "./shell";
 import { createWarmer } from "./warm";
 import "./styles.css";
@@ -91,6 +91,9 @@ const routes = root.addChildren([
   }),
   createRoute({ getParentRoute: () => root, path: "/auth/callback", component: lazyRouteComponent(() => import("./pages/auth-callback"), "AuthCallback") }),
 ]);
+
+// The demo (src/demo.ts) has no WorkOS, so it starts signed in; after Sign out, a reload signs back in.
+if (import.meta.env.MODE === "demo" && !signedIn()) start({ access_token: "demo", refresh_token: "demo" });
 
 const router = createRouter({
   routeTree: routes,

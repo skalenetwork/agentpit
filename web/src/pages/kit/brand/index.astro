@@ -3,9 +3,8 @@
  * /kit/brand: the logo, the mark and app tiles, the sticker sheet, the handwritten note and the sky. Development only
  * (404 in production) and noindex.
  */
-// The new mark, as Page draws it in the header and footer (an experiment under trial; the old one is
-// packages/brand/logo.svg).
-import Logo from "../../../assets/logo-new.svg";
+// The mark, as Page draws it in the header and footer (an experiment under trial).
+import Logo from "@agentpit/brand/system/logo.svg";
 import Avatar from "../../../components/system/Avatar.astro";
 import Chip from "../../../components/system/Chip.astro";
 import Sentence from "../../../components/system/Sentence.astro";
@@ -38,7 +37,7 @@ if (import.meta.env.PROD) return new Response(null, { status: 404 });
       </div>
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>
-      web/src/assets/logo-new.svg, the new mark plus the wordmark, under trial (the old one is packages/brand/logo.svg). In currentColor: always text-ink, so it follows the scheme. Half a control tall in the header, never smaller; never outlined, stretched
+      packages/brand/system/logo.svg, the new mark plus the wordmark, one file for the site and the console, under trial. In currentColor: always text-ink, so it follows the scheme. Half a control tall in the header, never smaller; never outlined, stretched
       or recoloured. The one exception is the footer watermark: full width, accent at 10%, fading down. It needs no clear-space rule: it appears only in the capsule, whose inset clears it, and as
       the watermark.
     </p>

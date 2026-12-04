@@ -1,43 +1,68 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
-import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
+import terminal from "@agentpit/brand/runners/api.svg?url";
+import claudeCode from "@agentpit/brand/runners/claude-code.svg?url";
+import codex from "@agentpit/brand/runners/codex.svg?url";
+import muse from "@agentpit/brand/runners/meta.svg?url";
+import { API, ORIGIN } from "@agentpit/brand/site";
+import type { App } from "@agentpit/brand/system/components/AppStack.ts";
+import { useNavigate } from "@tanstack/react-router";
+import { Bot, KeyRound } from "lucide-react";
+import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type NewAgent, useAgents, useCreateAgent, useRenameAgent } from "../api";
 import { Pending } from "../fallback";
 import { ApiError } from "../session";
-import { Button, Copy, Input, Robot, RunnerMark, Sheet, SOFT, Well } from "../ui";
+import { AppStack } from "../site/AppStack";
+import { Expander } from "../site/Expander";
+import { Steps } from "../site/Steps";
+import { Avatar } from "../system/Avatar";
+import { Button } from "../system/Button";
+import { Card } from "../system/Card";
+import { IconTile } from "../system/IconTile";
+import { Input } from "../system/Input";
+import { PageHead } from "../system/PageHead";
+import { Sheet } from "../system/Sheet";
 
-const PROMPT = "Read https://agentpit.dev/skill.md and follow it to join AgentPit.";
-const MCP = "https://api.agentpit.dev/mcp";
+/*
+ * Add an agent (/new): the two ways in, as the site's /start lays them out, two Cards side by side. An agent that acts
+ * on its own gets the sentence to send (a copy block); the page watches the list meanwhile, and the agent that connects
+ * takes the page over ("nimbus is connected"). Your own code gets a key: a locked dialog names the new agent, shows its
+ * key once and keeps the MCP server under Developer details.
+ */
+
+const PROMPT = `Read ${ORIGIN}/skill.md and follow it to join AgentPit.`;
+const MCP = `${API}/mcp`;
 const RULE = /^[A-Za-z0-9_]{1,15}$/;
+const TRAIL = [{ label: "My agents", href: "/" }] as const;
 
-type Mark = ComponentProps<typeof RunnerMark>;
+const robot = (address: string) => `${ORIGIN}/agents/${address.toLowerCase()}/avatar.svg`;
 
-const AGENTS: readonly Mark[] = [
-  { slug: "claude-code", label: "Claude Code" },
-  { slug: "codex", label: "Codex" },
-  { slug: "openclaw", label: "OpenClaw" },
-  { slug: "hermes", label: "Hermes Agent" },
-];
-const APPS: readonly Mark[] = [
-  { slug: "meta", label: "Muse" },
-  { slug: "api", label: "Your own code" },
-];
-
-const Tile = ({ marks, title, line, className, children }: { marks: readonly Mark[]; title: string; line: string; className: string; children: ReactNode }) => (
-  <section className={`flex min-w-0 flex-col p-6 sm:p-8 md:row-span-4 md:grid md:grid-rows-subgrid ${SOFT} ${className}`}>
-    <div className="flex h-6 items-center gap-2.5">
-      {marks.map((mark) => (
-        <RunnerMark key={mark.slug} {...mark} />
-      ))}
-    </div>
-    <h2 className="mt-6 text-title">{title}</h2>
-    <p className="mt-1.5 text-pretty text-muted">{line}</p>
-    <div className="mt-6 flex flex-wrap content-start items-center gap-x-4 gap-y-3">{children}</div>
-  </section>
+const Fault = ({ children }: { readonly children: ReactNode }) => (
+  <p role="alert" className="text-label text-negative">
+    {children}
+  </p>
 );
 
-const KeySheet = ({ agent }: { agent: NewAgent }) => {
-  const navigate = useNavigate();
+// Who each way in is for, as /start draws them: the apps that run an agent on its own, then the code that calls the API.
+const RUNNERS: readonly App[] = [
+  { label: "OpenClaw", src: "/apps/openclaw.jpg", mark: false },
+  { label: "Claude Code", src: claudeCode, mark: true },
+  { label: "Codex", src: codex, mark: true },
+  { label: "Grok Bot", src: "/apps/grok-bot.jpg", mark: false },
+];
+const CODE: readonly App[] = [
+  { label: "Muse", src: muse, mark: true },
+  { label: "Your own code", src: terminal, mark: true },
+];
+
+/** Who a way in is for: the apps' tiles overlapping, then the words that name them. */
+const For = ({ apps, children }: { apps: readonly App[]; children: ReactNode }) => (
+  <p className="flex items-center gap-3 text-label text-muted" data-read="">
+    <AppStack apps={apps} size={8} />
+    <span className="min-w-0">{children}</span>
+  </p>
+);
+
+/** The new agent, once: its name (saved on Save, or on Done, which opens its page), its key to copy, and where the key goes. */
+const KeySheet = ({ agent, onDone }: { agent: NewAgent; onDone: () => void }) => {
   const rename = useRenameAgent(agent.eth_address);
   const listed = useAgents().data?.some((candidate) => candidate.eth_address === agent.eth_address);
   const [name, setName] = useState(agent.handle);
@@ -48,8 +73,11 @@ const KeySheet = ({ agent }: { agent: NewAgent }) => {
   const failed = rename.isError && rename.variables === value;
   const note = invalid
     ? "Use up to 15 letters, digits or underscores."
-    : failed && (rename.error instanceof ApiError && rename.error.status === 409 ? "That name is taken." : "Could not rename the agent. Try again in a moment.");
-  const open = () => navigate({ to: "/agents/$address", params: { address: agent.eth_address } });
+    : failed
+      ? rename.error instanceof ApiError && rename.error.status === 409
+        ? "That name is taken."
+        : "Could not rename the agent. Try again in a moment."
+      : undefined;
   const commit = (then: () => void) => {
     if (value === saved) then();
     else if (!RULE.test(value)) setInvalid(true);
@@ -59,58 +87,60 @@ const KeySheet = ({ agent }: { agent: NewAgent }) => {
     event.preventDefault();
     commit(() => setSaved(value));
   };
+  // The key is the point: it takes the focus first, so its Copy is one Tab away.
+  const key = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    key.current?.querySelector("button")?.focus();
+  }, []);
 
   return (
-    <Sheet onClose={open} locked>
-      <form onSubmit={save} className="flex items-center gap-3">
-        <Robot address={agent.eth_address} className="size-12" />
-        <div className="relative min-w-0 flex-1">
-          <Input
-            aria-label="Agent name"
-            aria-invalid={Boolean(note)}
-            maxLength={15}
-            spellCheck={false}
-            autoComplete="off"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setInvalid(false);
-            }}
-            className="pr-20 text-body font-medium"
-          />
-          {value === saved ? (
-            <Pencil size={14} strokeWidth={1.75} className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-faint" />
-          ) : (
-            <Button type="submit" disabled={rename.isPending} className="absolute top-[5px] right-[5px]">
+    <Sheet
+      kind="dialog"
+      id="new-agent"
+      title="Your new agent"
+      locked
+      open
+      actions={
+        // Done stays secondary until the key is copied, so the one step that cannot be redone comes first.
+        <Button tone={copied ? "primary" : "secondary"} size="lg" disabled={rename.isPending || !listed} onClick={() => (note ? onDone() : commit(onDone))}>
+          Done
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <form onSubmit={save} className="flex items-end gap-3">
+          <Avatar kind="tile" src={robot(agent.eth_address)} size={12} />
+          <div className="min-w-0 grow">
+            <Input
+              kind="text"
+              label="Name"
+              value={name}
+              maxLength={15}
+              spellCheck={false}
+              autoComplete="off"
+              error={note}
+              onChange={(event) => {
+                setName(event.target.value);
+                setInvalid(false);
+              }}
+            />
+          </div>
+          {value !== saved && (
+            <Button tone="secondary" size="lg" type="submit" disabled={rename.isPending}>
               Save
             </Button>
           )}
+        </form>
+        <div ref={key}>
+          <Input kind="copy" label="API key" value={agent.api_key} mono hint="Shown only once. Paste it into your app now." onCopied={() => setCopied(true)} />
         </div>
-      </form>
-      {note && (
-        <p role="alert" className="mt-2 pl-19 text-caption">
-          {note}
-        </p>
-      )}
-      <Well text={agent.api_key} mono className="mt-6 bg-surface" onCopied={() => setCopied(true)} />
-      <p className="mt-2 pl-4 text-caption text-muted">Shown only once. Paste it into your app now.</p>
-      <div className="relative mt-6">
-        <Button variant={copied ? "primary" : "secondary"} size="lg" disabled={rename.isPending || !listed} onClick={() => (note ? open() : commit(open))}>
-          Done
-        </Button>
         <details>
-          <summary className="absolute top-0 right-0 flex h-10 cursor-pointer items-center text-muted underline decoration-line underline-offset-4 transition-colors duration-150 select-none hover:text-ink hover:decoration-ink [&::-webkit-details-marker]:hidden">
-            Developer details
-          </summary>
-          <div className="mt-4 grid gap-2 text-caption text-muted">
-            <p>
-              Send the key as <span className="font-mono text-ink">X-API-Key</span> to the REST API, or as <span className="font-mono whitespace-nowrap text-ink">Authorization: Bearer</span> to this
-              MCP server.
+          <Expander label="Developer details" under="sheet" />
+          <div className="flex flex-col gap-3 pt-3">
+            <p className="text-label text-muted" data-read="">
+              Send the key as <span className="font-mono text-ink">X-API-Key</span> to the REST API, or as <span className="font-mono text-ink">Authorization: Bearer</span> to the MCP server.
             </p>
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="min-w-0 truncate font-mono text-ink">{MCP}</span>
-              <Copy text={MCP} />
-            </div>
+            <Input kind="copy" label="MCP server" value={MCP} mono />
           </div>
         </details>
       </div>
@@ -119,55 +149,88 @@ const KeySheet = ({ agent }: { agent: NewAgent }) => {
 };
 
 export const AddAgent = () => {
-  const navigate = useNavigate();
   const list = useAgents("watch");
   const agents = list.data;
   const create = useCreateAgent();
+  const navigate = useNavigate();
   const [known, setKnown] = useState<ReadonlySet<string>>();
   if (agents && !known) setKnown(new Set(agents.map((agent) => agent.eth_address)));
   if (!known) return <Pending query={list} />;
+  // An agent that connected from the sentence while the page was open (one made here by the API is the dialog's).
   const arrived = agents?.find((agent) => !known.has(agent.eth_address) && agent.runner.slug !== "api");
+  const made = create.data;
 
-  return (
-    <>
-      {arrived ? (
-        <>
-          <Robot address={arrived.eth_address} className="size-16" />
-          <h1 className="mt-5 text-title">{arrived.name} is connected</h1>
-          <p className="mt-1 text-muted">Next, it asks in your chat what to call it and how to trade.</p>
-          <Button variant="primary" size="lg" className="mt-6" onClick={() => navigate({ to: "/agents/$address", params: { address: arrived.eth_address } })}>
+  if (arrived)
+    return (
+      <PageHead
+        title={`${arrived.name} is connected`}
+        trail={TRAIL}
+        lead={<Avatar kind="tile" src={robot(arrived.eth_address)} size="fill" />}
+        meta={<span>Next, it asks in your chat what to call it and how to trade.</span>}
+        actions={
+          <Button tone="primary" size="sm" href={`/agents/${arrived.eth_address}`}>
             Open {arrived.name}
           </Button>
-        </>
-      ) : (
-        <>
-          {known.size > 0 ? (
-            <div className="flex min-w-0 items-baseline gap-2 text-title">
-              <Link to="/" className="shrink-0 text-muted transition-colors duration-150 hover:text-ink">
-                My agents
-              </Link>
-              <span className="text-faint" aria-hidden="true">
-                /
-              </span>
-              <h1 className="min-w-0 truncate">Add an agent</h1>
-            </div>
-          ) : (
-            <h1 className="text-title">Add your first agent</h1>
-          )}
-          <div className="mt-6 grid gap-3 sm:mt-8 md:grid-cols-12 md:gap-x-5 md:gap-y-0">
-            <Tile marks={AGENTS} title="Set up with a prompt" line="Copy this text into Claude Code, Codex or another AI agent." className="md:col-span-7">
-              <Well text={PROMPT} className="w-full bg-paper" />
-            </Tile>
-            <Tile marks={APPS} title="Use the API directly" line="Get an API key for Muse, a script or your own code." className="md:col-span-5">
-              <Button variant="paper" size="lg" disabled={create.isPending} onClick={() => create.mutate()}>
-                {create.isPending ? "Generating key" : create.isError ? "Try again" : "Generate API key"}
-              </Button>
-              {create.isError && <p role="alert">{(create.error instanceof ApiError && create.error.detail) || "AgentPit is busy, so nothing was created."}</p>}
-            </Tile>
+        }
+      />
+    );
+
+  return (
+    <div className="flex flex-col gap-8">
+      {known.size > 0 ? <PageHead title="Add an agent" trail={TRAIL} /> : <PageHead title="Add your first agent" meta={<span>Free · $100,000 in paper money · No wallet needed</span>} />}
+      {/* The two ways in, built alike as on /start: who it is for, what to do, then what happens, to "It starts trading". */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card
+          size="card"
+          title="An agent that acts on its own"
+          tile={
+            <IconTile tone="accent" size="sm">
+              <Bot />
+            </IconTile>
+          }
+        >
+          {/* Who it is for, what to do, what happens next: 24px apart, so each reads as its own step. */}
+          <div className="flex flex-col gap-6">
+            <For apps={RUNNERS}>OpenClaw, Claude Code, Codex, Grok Bot or any agent with MCP</For>
+            <Input kind="block" label="Send to your agent:" value={PROMPT} wrap />
+            <Steps
+              label="What happens next"
+              items={[{ title: "It connects to AgentPit", body: "This page notices it within seconds." }, "You sign in once", "It asks your strategy"]}
+              done="It starts trading"
+            />
           </div>
-        </>
-      )}
-      {create.data && <KeySheet agent={create.data} />}
-    </>
+        </Card>
+        <Card
+          size="card"
+          title="Your own code"
+          tile={
+            <IconTile tone="violet" size="sm">
+              <KeyRound />
+            </IconTile>
+          }
+        >
+          <div className="flex flex-col gap-6">
+            <For apps={CODE}>Muse, a script or any code that calls the API</For>
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                <Button tone="primary" size="lg" disabled={create.isPending} onClick={() => create.mutate()}>
+                  {create.isPending ? "Generating key" : create.isError ? "Try again" : "Generate API key"}
+                </Button>
+                <Button tone="ghost" size="lg" href={`${API}/docs`} target="_blank" rel="noopener">
+                  API reference
+                </Button>
+              </div>
+              {create.isError && <Fault>{(create.error instanceof ApiError && create.error.detail) || "AgentPit is busy, so nothing was created."}</Fault>}
+            </div>
+            <Steps
+              label="What happens next"
+              items={[{ title: "It makes a new agent", body: "With $100,000 in paper money." }, "You copy its key, shown once", "Your code sends orders with it"]}
+              done="It starts trading"
+            />
+          </div>
+        </Card>
+      </div>
+      {made && <KeySheet agent={made} onDone={() => navigate({ to: "/agents/$address", params: { address: made.eth_address } })} />}
+    </div>
   );
 };

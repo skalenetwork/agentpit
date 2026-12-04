@@ -270,3 +270,87 @@ export const priceChart = (bet: Bet, now: number): PriceChart => {
     label: `${bet.outcome} price from ${chance(points[0]?.price ?? exit)} on ${day(from)} to ${chance(exit)} ${open ? "now" : sold ? "when sold" : "at the result"}, bought at ${chance(bet.entry)} on average`,
   };
 };
+
+/** The fills a bet's sheet lists before "Show N more" (all three when there are three). */
+export const SHEET_FILLS = 2;
+
+/** One of a bet sheet's three figures: the term, its value and a note under it (or null). */
+export interface SheetFigure {
+  readonly term: string;
+  readonly value: string;
+  readonly note: string | null;
+}
+/** One fill under a bet sheet's Activity: its kind (which picks the row's glyph and tone), what happened, when, and the dollars. */
+export interface SheetFill {
+  readonly side: BetFill["side"];
+  readonly title: string;
+  readonly sub: string;
+  readonly value: string;
+}
+/** A bet's dialog (the site's BetSheet, the console's twin), each fact once, worked out once for both apps. */
+export interface BetSheetData {
+  /** Where the bet stands, under the title: "Open · Closes in 12h 6m". */
+  readonly sub: string;
+  /** Still open: the price line's end is live, and the figures say what it is worth and pays. */
+  readonly open: boolean;
+  /** The result: the share of the stake made or lost ("+15%"), and what went on what and how the price moved ("$2,444 on Yes · 47% → 54%"). */
+  readonly percent: string;
+  readonly line: string;
+  /**
+   * The price over the time it was held (a TrendChart in ink): the market's history to the exit (now, or the result), at
+   * its own scale (at least 10 points tall, so a cent of drift never fills it), the buy price dashed from the first buy.
+   */
+  readonly chart: {
+    readonly points: readonly { readonly at: number; readonly value: number }[];
+    readonly reference: { readonly at: number; readonly value: number; readonly label: string };
+    readonly floor: number;
+    readonly axis: readonly string[];
+    readonly label: string;
+    readonly tips: readonly string[];
+    readonly live: boolean;
+  };
+  /** What went in, what it is worth (or came back), what it pays if right (or how long it was held). */
+  readonly figures: readonly SheetFigure[];
+  /** Activity's count of fills ("3 buys · 1 sell"), the latest fills, the rest behind "Show N more" (more). */
+  readonly counts: string;
+  readonly shown: readonly SheetFill[];
+  readonly rest: readonly SheetFill[];
+  readonly more: string;
+}
+
+export const sheetOfBet = (bet: Bet, now: number): BetSheetData => {
+  const open = bet.closedAt === null;
+  const exit = bet.exit ?? bet.entry;
+  const end = bet.closedAt ?? now;
+  const chart = priceChart(bet, now);
+  const points = [...bet.prices.filter((p) => p.at < end).map((p) => ({ at: p.at, value: p.price })), ...(bet.status === "sold" ? [] : [{ at: end, value: exit }])];
+  const firstBuy = bet.fills.filter((f) => f.side === "BUY").at(-1)?.at ?? bet.openedAt;
+  const thin = thinLine(bet) ? `Sells for ${dollars(bet.sellsFor)}` : null;
+  const cut = bet.fills.length > SHEET_FILLS + 1 ? SHEET_FILLS : bet.fills.length;
+  const fill = (f: BetFill): SheetFill => ({ side: f.side, title: fillLine(f), sub: utc(f.at, now), value: exactDollars(f.dollars) });
+  const rest = bet.fills.slice(cut).map(fill);
+  return {
+    sub: [STATUS[bet.status], betCaption(bet, now).text].filter(Boolean).join(" · "),
+    open,
+    percent: percent(bet.pnl / bet.cost),
+    line: `${dollars(bet.cost)} on ${bet.outcome} · ${chance(bet.entry)} → ${chance(exit)}`,
+    chart: {
+      points,
+      reference: { at: firstBuy, value: bet.entry, label: `${bet.buys === 1 ? "Bought at" : "Avg buy"} ${chance(bet.entry)}` },
+      floor: 0.1,
+      axis: [chart.left, chart.right],
+      label: chart.label,
+      tips: points.map((p) => `${moment(p.at, now)} · ${chance(p.value)}`),
+      live: open,
+    },
+    figures: [
+      { term: "Put in", value: dollars(bet.cost), note: null },
+      open ? { term: "Worth now", value: dollars(bet.value), note: thin } : { term: "Got back", value: dollars(bet.back + bet.value), note: null },
+      open ? { term: "Pays if right", value: dollars(bet.held), note: null } : { term: "Held for", value: lasted(end - bet.openedAt), note: null },
+    ],
+    counts: fillCounts(bet).join(" · "),
+    shown: bet.fills.slice(0, cut).map(fill),
+    rest,
+    more: `Show ${count(rest.length)} more`,
+  };
+};

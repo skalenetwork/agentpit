@@ -1,0 +1,28 @@
+/*
+ * The shared component sheets: the look of the system components the site (Astro) and the console (React) both render,
+ * one sheet per component in components/, each paired with its recipe (components/<Name>.ts) for the classes. Imported
+ * once by each app's Tailwind entry, after the theme: web/src/styles/system.css and app/src/styles.css. Children come
+ * before the parts that hold them, so a container's rule wins a tie. Every hook in a sheet is its component's own
+ * (data-<name>, data-<name>-<part>), since nothing scopes them.
+ */
+@import "./components/Avatar.css";
+@import "./components/Badge.css";
+@import "./components/IconTile.css";
+@import "./components/Button.css";
+@import "./components/Input.css";
+@import "./components/Meter.css";
+@import "./components/Tabs.css";
+@import "./components/Row.css";
+@import "./components/Card.css";
+@import "./components/Sheet.css";
+@import "./components/PageHead.css";
+@import "./components/Page.css";
+/* The site parts, after the components they hold. */
+@import "./components/AgentCell.css";
+@import "./components/TrendChart.css";
+@import "./components/Expander.css";
+@import "./components/Steps.css";
+@import "./components/AppStack.css";
+@import "./components/WalletRow.css";
+@import "./components/Ticket.css";
+@import "./components/BetSheet.css";

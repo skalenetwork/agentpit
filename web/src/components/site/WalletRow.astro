@@ -14,6 +14,7 @@
 import { Check, Copy, ExternalLink, Wallet } from "@lucide/astro";
 import { explorerAddress } from "@agentpit/brand/api";
 import { shortAddress } from "@agentpit/brand/format";
+import { walletRow as look } from "@agentpit/brand/system/components/WalletRow.ts";
 import Button from "../system/Button.astro";
 import Row from "../system/Row.astro";
 import copy from "../../scripts/copy.js?raw";
@@ -31,54 +32,18 @@ const { address, title, lead = false } = Astro.props;
 ---
 
 <Row density="dense" title={title}>
-  {lead && <Wallet slot="lead" class="size-4 shrink-0 text-muted" aria-hidden="true" />}
-  <div slot="trail" class="flex shrink-0 items-center gap-1">
-    <span class="text-label font-mono text-ink">{shortAddress(address)}</span>
+  {lead && <Wallet slot="lead" class={look.lead} aria-hidden="true" />}
+  <div slot="trail" {...look.trail.hooks} class={look.trail.className}>
+    <span class={look.address}>{shortAddress(address)}</span>
     <p hidden>{address}</p>
-    <label class="relative grid h-control aspect-square cursor-pointer place-items-center rounded-full text-ink transition-colors hover:bg-wash" hidden data-copy>
-      <Copy class="size-4" aria-hidden="true" data-glyph="copy" />
-      <Check class="size-4" aria-hidden="true" data-glyph="check" />
-      <button class="sr-only" type="button" aria-label="Copy the wallet address" aria-live="polite">Copy</button>
+    <label {...look.copy.hooks} class={look.copy.className} hidden>
+      <Copy {...look.copyGlyph} class={look.glyph} aria-hidden="true" />
+      <Check {...look.checkGlyph} class={look.glyph} aria-hidden="true" />
+      <button class={look.button} type="button" aria-label="Copy the wallet address" aria-live="polite">Copy</button>
     </label>
     <script is:inline set:html={copy} />
-    <Button tone="ghost" size="sm" icon label="View the wallet on the explorer" href={explorerAddress(address)}>
+    <Button tone="ghost" size="sm" icon label="View the wallet on the explorer" href={explorerAddress(address)} target="_blank" rel="noopener">
       <ExternalLink />
     </Button>
   </div>
 </Row>
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The copy glyph and the check share the label's one cell: while copy.js marks the row copied, the copy glyph gives
-       way to the check, popping in on the spring, then comes back. */
-    [data-glyph] {
-      grid-area: 1 / 1;
-      transition:
-        opacity var(--duration-fast) var(--ease-out),
-        scale var(--duration-base) var(--ease-spring);
-    }
-    [data-glyph="check"],
-    :global([data-copied]) [data-glyph="copy"] {
-      opacity: 0;
-      scale: 0.5;
-    }
-    :global([data-copied]) [data-glyph="check"] {
-      opacity: 1;
-      scale: 1;
-    }
-    /* The label rings when its visually hidden button has keyboard focus; on a touch screen an invisible 8px ring takes
-       its 28px to 44px. */
-    [data-copy]:has(:focus-visible) {
-      outline: 2px solid var(--color-accent);
-      outline-offset: 2px;
-    }
-    @media (pointer: coarse) {
-      [data-copy]::before {
-        content: "";
-        position: absolute;
-        inset: calc(var(--spacing-2) * -1);
-      }
-    }
-  }
-</style>

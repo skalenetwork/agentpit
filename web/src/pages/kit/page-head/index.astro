@@ -29,6 +29,11 @@ const parts: readonly { part: string; slot: string; rule: string }[] = [
   },
   { part: "Title", slot: "title", rule: "The page's one h1, text-title. A long name wraps; beside a lead it keeps one line and ends in an ellipsis." },
   {
+    part: "Refreshing",
+    slot: "refreshing",
+    rule: "What the head says was saved from an earlier visit and is being fetched again (the console's agent page): it dims to --dimmed (data-refreshing, with aria-busy) until the fresh figures land.",
+  },
+  {
     part: "Meta",
     slot: "meta",
     rule: "One muted line: words, Badges and links, one element per phrase with a <span aria-hidden=\"true\">·</span> between them (a “ · ” written in the text sits unevenly in the gap). It wraps on a narrow screen, where a · can end a line; beside a lead it keeps one line.",

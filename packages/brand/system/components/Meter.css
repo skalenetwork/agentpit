@@ -1,0 +1,129 @@
+/* Meter (web/src/components/system/Meter.astro, app/src/system/Meter.tsx): the look its recipe (Meter.ts) cannot say
+   in classes. Global, so every hook is Meter's own (data-meter-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* Hover (DESIGN.md, Charts): a part and its legend row answer together. Over a part or its row, the row washes,
+     rounded, reaching 8px past its words, the press wash, and every other part falls to half opacity, so the one
+     asked about stands out (no zoom). A row with a `for` is the label of its control (a Tabs radio), so a click opens
+     it. Up to eight parts. */
+  [data-meter-parts] li[data-meter-part]::before {
+    content: "";
+    position: absolute;
+    inset: 0 calc(var(--spacing-2) * -1);
+    border-radius: var(--radius-item);
+    pointer-events: none;
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  /* The gap: each part gives 1.5px to each neighbour (the bar's ends give nothing), in its own share of the width. */
+  [data-meter-seg] > rect {
+    x: calc(var(--spacing-1) * 3 / 8);
+    width: calc(100% - var(--spacing-1) * 3 / 4);
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  [data-meter-seg]:first-of-type > rect {
+    x: 0;
+    width: calc(100% - var(--spacing-1) * 3 / 8);
+  }
+  [data-meter-seg]:last-of-type > rect {
+    width: calc(100% - var(--spacing-1) * 3 / 8);
+  }
+  [data-meter-seg]:first-of-type:last-of-type > rect {
+    width: 100%;
+  }
+  /* Gold: the bright amber of the sun, for money at hand (cash); the token, as the sun's IconTile reads it. */
+  [data-meter-tone="gold"] {
+    fill: var(--color-gold);
+    background-color: var(--color-gold);
+  }
+  /* A partner's part: its own fill (theme.css, partners). */
+  [data-meter-tone="brand-claude"] {
+    fill: var(--brand-claude);
+    background-color: var(--brand-claude);
+  }
+  [data-meter-tone="brand-chatgpt"] {
+    fill: var(--brand-chatgpt);
+    background-color: var(--brand-chatgpt);
+  }
+  [data-meter-tone="brand-clawbits"] {
+    fill: var(--brand-clawbits);
+    background-color: var(--brand-clawbits);
+  }
+  [data-meter-tone="brand-codex"] {
+    fill: var(--brand-codex);
+    background-color: var(--brand-codex);
+  }
+  [data-meter-tone="brand-openclaw"] {
+    fill: var(--brand-openclaw);
+    background-color: var(--brand-openclaw);
+  }
+  [data-meter-tone="brand-poke"] {
+    fill: var(--brand-poke);
+    background-color: var(--brand-poke);
+  }
+  [data-meter-tone="brand-gemini"] {
+    fill: var(--brand-gemini);
+    background-color: var(--brand-gemini);
+  }
+  [data-meter-tone="brand-vscode"] {
+    fill: var(--brand-vscode);
+    background-color: var(--brand-vscode);
+  }
+  [data-meter-tone="brand-meta"] {
+    fill: var(--brand-meta);
+    background-color: var(--brand-meta);
+  }
+  [data-meter-tone="brand-hermes"] {
+    fill: var(--brand-hermes);
+    background-color: var(--brand-hermes);
+  }
+  @media (hover: hover) {
+    [data-meter-parts]:has([data-meter-part="0"]:hover) li[data-meter-part="0"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="1"]:hover) li[data-meter-part="1"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="2"]:hover) li[data-meter-part="2"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="3"]:hover) li[data-meter-part="3"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="4"]:hover) li[data-meter-part="4"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="5"]:hover) li[data-meter-part="5"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="6"]:hover) li[data-meter-part="6"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="7"]:hover) li[data-meter-part="7"]::before {
+      background-color: var(--color-wash);
+    }
+    [data-meter-parts]:has([data-meter-part="0"]:hover) rect[data-meter-part]:not([data-meter-part="0"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="1"]:hover) rect[data-meter-part]:not([data-meter-part="1"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="2"]:hover) rect[data-meter-part]:not([data-meter-part="2"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="3"]:hover) rect[data-meter-part]:not([data-meter-part="3"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="4"]:hover) rect[data-meter-part]:not([data-meter-part="4"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="5"]:hover) rect[data-meter-part]:not([data-meter-part="5"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="6"]:hover) rect[data-meter-part]:not([data-meter-part="6"]) {
+      opacity: var(--dimmed);
+    }
+    [data-meter-parts]:has([data-meter-part="7"]:hover) rect[data-meter-part]:not([data-meter-part="7"]) {
+      opacity: var(--dimmed);
+    }
+  }
+}

@@ -1,0 +1,25 @@
+/* PageHead (web/src/components/system/PageHead.astro, app/src/system/PageHead.tsx): the look its recipe (PageHead.ts)
+   cannot say in classes. Global, so every hook is PageHead's own (data-page-head-*); data-badge is Badge's public hook. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The lockup's height, set on the title block, whose font is the h1's (text-title), so 1cap is the h1's cap height:
+     that, 12px, then a meta line's Badge (20px, or 24px for a size lg one). One height whether the line holds a Badge
+     or only words (their baseline then lands on the foot), so every page's picture is the same size and every head
+     sits the same (an agent's with its rank Badge, an owner's without). Registered as a length (theme.css), it is
+     resolved here and inherited in pixels by the picture and the words. */
+  [data-page-head-lockup] {
+    --lockup: calc(1cap + var(--spacing-3) + var(--spacing-5));
+  }
+  [data-page-head-lockup]:has([data-badge="lg"]) {
+    --lockup: calc(1cap + var(--spacing-3) + var(--spacing-6));
+  }
+  /* The breadcrumb stands 8px further off the title block than the head's 16px gap (24px in all), so the crumbs read
+     as the way back, not as part of the title. */
+  [data-page-head-crumbs] {
+    margin-bottom: var(--spacing-2);
+  }
+  [data-page-head-lockup] > [data-page-head-lead] {
+    width: var(--lockup);
+    height: var(--lockup);
+  }
+}

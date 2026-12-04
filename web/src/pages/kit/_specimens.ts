@@ -90,6 +90,13 @@ export const buttonStates: readonly { tone: string; rest: Call<ButtonProps>; cur
   },
 ];
 
+/** danger: the secondary in negative, for a destructive action (Leave a race; Delete agent, the confirm in its dialog). */
+export const buttonDanger = [
+  { props: { tone: "danger", size: "sm" }, text: "Leave" },
+  { props: { tone: "danger", size: "lg" }, text: "Delete agent" },
+  { props: { tone: "danger", size: "sm", disabled: true }, text: "Leave" },
+] satisfies readonly Call<ButtonProps>[];
+
 export const buttonCode = {
   tones: code("Button", button.tones),
   sizes: lines(code("Button", button.sizes.sm), code("Button", button.sizes.lg)),
@@ -99,6 +106,7 @@ export const buttonCode = {
     "Button",
     buttonStates.flatMap((s) => [s.rest, ...(s.current ? [s.current] : []), s.disabled]),
   ),
+  danger: code("Button", buttonDanger),
 };
 
 // Badge ----------------------------------------------------------------------------------------------------------------
@@ -281,6 +289,39 @@ export const menu = {
   ],
 } satisfies { opener: Call<ButtonProps>; id: string; label: string; items: readonly { href: string; label: string; current?: boolean }[] };
 
+/** A locked dialog, a step that must be finished: no ✕ and no light dismiss; its own action closes it. */
+export const locked = {
+  // show, not the default toggle: the opener stays reachable by keyboard, and must never close the step.
+  opener: { props: { tone: "secondary", size: "lg", popovertarget: "kit-locked", popovertargetaction: "show" }, text: "Show a new key" },
+  id: "kit-locked",
+  title: "New API key",
+  field: { props: { kind: "copy", label: "API key", value: "ap_test_9f3c0d1e4b2a7e6c", mono: true, hint: "Shown only once. Paste it into your app now." } },
+  actions: [{ props: { tone: "primary", size: "lg", popovertarget: "kit-locked", popovertargetaction: "hide" }, text: "Done" }],
+} satisfies { opener: Call<ButtonProps>; id: string; title: string; field: Call<InputProps>; actions: readonly Call<ButtonProps>[] };
+
+/** A More menu whose items act: each opens a dialog (New key the locked one above), Delete in negative. */
+export const menuActions = {
+  opener: { props: { tone: "ghost", size: "lg", popovertarget: "kit-more" }, text: "More ⌄" },
+  id: "kit-more",
+  label: "More",
+  items: [
+    { href: "#actions", label: "Public page" },
+    { popovertarget: "kit-locked", label: "New key" },
+    { popovertarget: "kit-delete", label: "Delete", tone: "danger" },
+  ],
+} satisfies { opener: Call<ButtonProps>; id: string; label: string; items: readonly ({ href: string; label: string } | { popovertarget: string; label: string; tone?: "danger" })[] };
+
+/** The confirm a danger item opens: Cancel, then the danger Button. */
+export const confirmDelete = {
+  id: "kit-delete",
+  title: "Delete Nimbus?",
+  body: "Its wallet, positions and history are removed. This cannot be undone.",
+  actions: [
+    { props: { tone: "secondary", size: "lg", popovertarget: "kit-delete", popovertargetaction: "hide" }, text: "Cancel" },
+    { props: { tone: "danger", size: "lg", popovertarget: "kit-delete", popovertargetaction: "hide" }, text: "Delete agent" },
+  ],
+} satisfies { id: string; title: string; body: string; actions: readonly Call<ButtonProps>[] };
+
 export const tooltip = { id: "kit-tip", anchor: "the rules", text: "Read before you enter" };
 
 /** Icon Buttons at a row's two ends, each tooltip hung inward (align) so it never reaches past the edge. */
@@ -310,6 +351,19 @@ export const sheetCode = {
   tooltip: `<a class="link transition-colors hover:text-accent" href="/rules" aria-describedby="${tooltip.id}">${tooltip.anchor}<Sheet kind="tooltip" id="${tooltip.id}">${tooltip.text}</Sheet></a>`,
   edges: lines(
     ...tooltipEdges.map((t) => `<Button tone="ghost" size="sm" icon label="${t.label}">…<Sheet kind="tooltip" align="${t.align}">${t.label}</Sheet></Button>`),
+  ),
+  locked: lines(
+    tag("Button", locked.opener.props, locked.opener.text),
+    tag("Sheet", { kind: "dialog", id: locked.id, title: locked.title, locked: true }, lines(tag("Input", locked.field.props), tag("Fragment", { slot: "actions" }, code("Button", locked.actions)))),
+  ),
+  actions: lines(
+    tag("Button", menuActions.opener.props, menuActions.opener.text),
+    tag("Sheet", { kind: "menu", id: menuActions.id, label: menuActions.label, items: menuActions.items }),
+    tag(
+      "Sheet",
+      { kind: "dialog", id: confirmDelete.id, title: confirmDelete.title },
+      lines(tag("p", {}, confirmDelete.body), tag("Fragment", { slot: "actions" }, code("Button", confirmDelete.actions))),
+    ),
   ),
 };
 

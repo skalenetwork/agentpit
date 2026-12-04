@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Bet, BetStatus, Profile } from "@agentpit/brand/api";
 import { today } from "@agentpit/brand/bets";
-import { activity, age, dailyPnl, earnedCloses, glance, midnightClose, moneySplit } from "./figures";
+import { activity, age, dailyPnl, earnedCloses, earnedTrend, glance, midnightClose, moneySplit } from "./figures";
 
 const DAY = 86_400;
 // Nov 16 2026, 00:00 UTC, and the first trade that evening.
@@ -112,6 +112,26 @@ describe("earnedCloses and midnightClose", () => {
       { at: NOV16 + 3 * DAY + 3_600, value: 0 },
       { at: NOW, value: 40 },
     ]);
+  });
+});
+
+describe("earnedTrend", () => {
+  test("the Earned chart's props: the closes, the last close as a labelled reference, the days, the tips and the words", () => {
+    const p = profile({});
+    expect(earnedTrend(p)).toEqual({
+      shown: true,
+      points: earnedCloses(p),
+      reference: { at: NOV16 + 3 * DAY, label: "00:00 UTC · +$21,521" },
+      axis: ["Nov 16", "Nov 18", "Now"],
+      tips: ["Nov 16 · $0", "Nov 17 · −$1,101", "Nov 18 · +$11,063", "Nov 19 · +$21,521", "Now · +$23,175"],
+      label: "Earned at each 00:00 UTC close from $0 on Nov 16 to +$23,175 now",
+    });
+  });
+
+  test("no reference when today has not moved a dollar, and no chart under three points", () => {
+    expect(earnedTrend(profile({ money: { earned: 21_521.4 } })).reference).toBeUndefined();
+    const young = earnedTrend(profile({ firstTradeAt: NOV16 + 3 * DAY + 3_600, money: { trendStart: "2026-11-19", trend: [40], earned: 40 } }));
+    expect([young.shown, young.axis]).toEqual([false, ["Nov 19", "Now"]]);
   });
 });
 

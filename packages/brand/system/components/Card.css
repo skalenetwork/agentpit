@@ -1,0 +1,48 @@
+/* Card (web/src/components/system/Card.astro, app/src/system/Card.tsx): the look its recipe (Card.ts) cannot say in
+   classes. Global, so every hook is Card's own (data-card, data-card-*); data-card is public, and the Rows and tables
+   it reaches are their own components'. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The sub is running text: the reading weight, one step under the head's interface weight. */
+  [data-card-sub] {
+    --tw-font-weight: var(--font-weight-normal);
+  }
+  /* A whole-card link is the card's press (theme.css, press): its wash and focus ring take the card's own corners. The
+     hook's value is the card's size. */
+  [data-card-link] {
+    --press-radius: var(--radius-card);
+    --press-inline: var(--spacing-0);
+  }
+  [data-card-link="panel"] {
+    --press-radius: var(--radius-panel);
+  }
+  /* The control's 24px box centres the taller track on the head's line, overflowing it evenly, so the head keeps its
+     24px (below sm the Tabs have a line of their own and take their height). On a touch screen the track is 48px and
+     would reach the body, so the box takes its height there too. The height lives here, not in an h-6 class, because
+     a utility would outrank the touch rule. */
+  [data-card-control] {
+    height: var(--spacing-6);
+  }
+  @media (pointer: coarse) {
+    [data-card-control] {
+      height: auto;
+    }
+  }
+  /* Rows in a Card line up with its head: the Card's padding is their inset, so their own goes (their press wash
+     then reaches 8px into that padding). */
+  [data-card] [data-row] {
+    --row-inline: var(--spacing-0);
+    --press-inline: calc(var(--spacing-3) * -1);
+  }
+  /* Equal padding on every side: the Card's padding is the room around its content, so a table's last row gives back
+     its cell padding (and Row gives back the room under its last row's words; Row). */
+  /* A table in a Card ends where the Card's tint does, so its last row drops the base layer's closing hairline. */
+  [data-card] tbody tr:last-child > * {
+    border-bottom: 0;
+    padding-bottom: var(--spacing-0);
+  }
+  /* Its wash reaches 12px under the words, as it does over them, 8px inside the Card's edge. */
+  [data-card] tbody tr:last-child {
+    --press-block-end: calc(var(--spacing-3) * -1);
+  }
+}

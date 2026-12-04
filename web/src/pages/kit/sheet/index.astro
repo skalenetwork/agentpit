@@ -1,12 +1,13 @@
 ---
 /**
  * /kit/sheet: a live dialog (a short one, and one with a sub line whose body scrolls), menu and tooltip (centred, and
- * hung inward at a row's two ends), each with its code. Development only (404 in production) and noindex. The
- * specimens and their code come from _specimens.ts.
+ * hung inward at a row's two ends), then a locked dialog and a menu whose items act, each with its code. Development
+ * only (404 in production) and noindex. The specimens and their code come from _specimens.ts.
  */
 import design from "@agentpit/brand/system/DESIGN.md?raw";
 import { Link, Send } from "@lucide/astro";
 import Button from "../../../components/system/Button.astro";
+import Input from "../../../components/system/Input.astro";
 import Row from "../../../components/system/Row.astro";
 import Sheet from "../../../components/system/Sheet.astro";
 import { usage } from "../_design";
@@ -14,7 +15,7 @@ import Md from "../_Md.astro";
 import Code from "../_parts/Code.astro";
 import Frame from "../_parts/Frame.astro";
 import Shell from "../_parts/Shell.astro";
-import { dialog, dialogLong, menu, sheetCode, tooltip, tooltipEdges } from "../_specimens";
+import { confirmDelete, dialog, dialogLong, locked, menu, menuActions, sheetCode, tooltip, tooltipEdges } from "../_specimens";
 
 export const prerender = false;
 if (import.meta.env.PROD) return new Response(null, { status: 404 });
@@ -97,6 +98,45 @@ const doc = usage(design, "Sheet");
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>
       Centred on its anchor by default. Near an edge it hangs inward instead (align start or end), so it never reaches past the screen: a chart's outer quarters, a button at a card's trailing edge.
+    </p>
+  </section>
+
+  <section id="locked" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Locked dialog</h2>
+    <Frame code={sheetCode.locked}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button {...locked.opener.props}>{locked.opener.text}</Button>
+      </div>
+      <Sheet kind="dialog" id={locked.id} title={locked.title} locked>
+        <Input {...locked.field.props} />
+        <Fragment slot="actions">
+          {locked.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A step that must be finished, such as a key shown once: no ✕, and neither Escape nor a click outside closes it. Its own action does. It takes the focus itself as it opens, so its title is read
+      first.
+    </p>
+  </section>
+
+  <section id="actions" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Menu actions</h2>
+    <Frame code={sheetCode.actions}>
+      <div class="flex flex-wrap items-start justify-end gap-3" data-menu-stage>
+        <Button {...menuActions.opener.props}>{menuActions.opener.text}</Button>
+        <Sheet kind="menu" id={menuActions.id} label={menuActions.label} items={menuActions.items} />
+      </div>
+      <Sheet kind="dialog" id={confirmDelete.id} title={confirmDelete.title}>
+        <p>{confirmDelete.body}</p>
+        <Fragment slot="actions">
+          {confirmDelete.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      An item with popovertarget instead of href is a button drawn as the links are, opening its dialog: a More menu's Rename, New key, Delete. A destructive one is danger, in negative; its dialog
+      confirms it with a danger Button beside Cancel.
     </p>
   </section>
 

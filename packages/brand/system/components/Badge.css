@@ -1,0 +1,51 @@
+/* Badge (web/src/components/system/Badge.astro, app/src/system/Badge.tsx): the look its recipe (Badge.ts) cannot say
+   in classes. Global, so every private hook is Badge's own (data-badge-*); data-badge and data-coin are public (theme.css
+   lockup, PageHead and Podium read them). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* A coin, a podium's place: the numeral in Allo Display at the chip's rounding, round. xl (a podium step) is 40px
+     with a 20px numeral, lg (a mini podium) 28px with a 14px one. A medal is lit from above (--medal-sheen) and struck
+     (--medal-edge: a bright lip at its top, a shade at its foot), so it reads as metal, not a flat label. */
+  [data-coin] {
+    font-family: var(--font-display);
+    line-height: 1;
+    font-weight: var(--font-weight-semibold);
+    font-variation-settings: "ROND" var(--rond-rest);
+  }
+  [data-coin][data-badge="xl"] {
+    width: var(--height-field);
+    height: var(--height-field);
+    font-size: var(--spacing-5);
+  }
+  [data-coin][data-badge="lg"] {
+    width: var(--height-control);
+    height: var(--height-control);
+    font-size: calc(var(--spacing-4) * 0.875);
+  }
+  [data-coin][data-badge-medal] {
+    background-image: var(--medal-sheen);
+    box-shadow: var(--medal-edge);
+  }
+  /* Past the medals (a pill or a coin): two washes over whatever it sits on, paper, the curtain or a Card's tint
+     alike, as images, so the tint never turns it paper; ink and muted keep 4.5:1 on it (contrast.ts). */
+  [data-badge-place] {
+    background-image: linear-gradient(var(--color-wash), var(--color-wash)), linear-gradient(var(--color-wash), var(--color-wash));
+  }
+  /* The live dot rests for three quarters of a cycle (six --duration-slow), then dips once and comes back, in opacity
+     only. Quiet beside text; still under reduced motion. The one counted opacity: the dip, to 35%. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-badge-pulse] {
+      animation: badge-pulse calc(var(--duration-slow) * 6) var(--ease-in-out) infinite;
+    }
+  }
+  @keyframes badge-pulse {
+    0%,
+    75%,
+    100% {
+      opacity: 1;
+    }
+    87.5% {
+      opacity: 0.35;
+    }
+  }
+}

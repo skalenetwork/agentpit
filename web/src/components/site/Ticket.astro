@@ -23,12 +23,12 @@
  *   <Ticket ticket={t} copy />
  *   <Ticket ticket={ticketOfBet(bet, agent)} opens="bet-3" />   a button that opens that bet's dialog (the agent's page)
  */
-import { compactDollars, signedDollars, tone as signOf } from "@agentpit/brand/format";
-import SkaleShort from "../../assets/skale-short.svg";
+import { ticket as look, ticketSides } from "@agentpit/brand/system/components/Ticket.ts";
+import SkaleShort from "@agentpit/brand/system/skale-short.svg";
 import Avatar from "../system/Avatar.astro";
 import Badge from "../system/Badge.astro";
 import { agentHref, robot } from "../../lib/site/links";
-import { type Ticket, tradedAgo } from "../../lib/site/tickets";
+import { type Ticket, ticketFace } from "../../lib/site/tickets";
 import tilt from "../../scripts/tilt.js?raw";
 import MarketTile from "./MarketTile.astro";
 
@@ -47,26 +47,10 @@ interface Props {
 const { ticket: t, tone = "light", copy = false, now = Date.now() / 1000, opens } = Astro.props;
 // A link to the agent, or (with opens) a button that opens a dialog on the page.
 const Root = opens ? "button" : "a";
-// Big money reads at a glance: "+$454", "−$1.2K".
-const money = (n: number) => (Math.abs(n) < 1000 ? signedDollars(n) : `${n > 0 ? "+" : n < 0 ? "−" : ""}${compactDollars(Math.abs(n))}`);
-const signs = { up: "text-positive", down: "text-negative", flat: "text-muted" } as const;
-// A long word in the headline steps the size down, so it never breaks mid-word.
-const longest = Math.max(...t.head.split(/\s+/).map((w) => w.length));
-const fit = longest > 11 ? "smaller" : longest > 8 ? "small" : undefined;
-// When it was last traded, in the corner where a ticket's serial would be.
-const when = tradedAgo(t.at, now);
-// The barcode, drawn from the bet: each character of the agent and the market a bar 1 to 3 units wide, with a gap of 1
-// or 2, until the strip is full (a 100-unit strip, stretched to the body's width).
-const bars: { x: number; w: number }[] = [];
-const seed = `${t.agent.slice(2)}${t.slug}`;
-for (let x = 0, i = 0; x < 100 && i < seed.length * 4; i++) {
-  const code = seed.charCodeAt(i % seed.length) + i;
-  const w = (code % 3) + 1;
-  if (x + w > 100) break;
-  bars.push({ x, w });
-  x += w + ((code >> 2) % 2) + 1;
-}
-const category = t.category ?? "Polymarket";
+// Its words, the headline's fit (a long word steps the size down, so it never breaks mid-word), when it was last
+// traded (in the corner where a ticket's serial would be) and the barcode drawn from the bet: lib/site/tickets.
+const face = ticketFace(t, now);
+const part = look({ tone, fit: face.fit, pnl: t.pnl });
 // tilt.js listens for the whole page, so one copy serves every ticket and PrizeBadge on it: the first to render
 // carries it.
 const scripts = Astro.locals as { tiltScript?: boolean };
@@ -74,284 +58,68 @@ const carry = !scripts.tiltScript;
 scripts.tiltScript = true;
 ---
 
-<Root class="relative block text-body text-ink" href={opens ? undefined : agentHref(t.agent)} type={opens ? "button" : undefined} popovertarget={opens} aria-label={`${t.name}: ${t.side ? `${t.side} on ` : ""}${t.head}, ${t.market}, ${money(t.pnl)}`} data-ticket data-tone={tone} aria-hidden={copy ? "true" : undefined} tabindex={copy ? -1 : undefined}>
-  <span class="grid h-full" data-face aria-hidden="true">
-    <span class="flex flex-col items-center gap-3" data-stub>
-      <span class="absolute inset-0" data-foil></span>
-      <span class="relative flex">
+<Root
+  {...part.hooks}
+  class={part.className}
+  href={opens ? undefined : agentHref(t.agent)}
+  type={opens ? "button" : undefined}
+  popovertarget={opens}
+  aria-label={face.label}
+  aria-hidden={copy ? "true" : undefined}
+  tabindex={copy ? -1 : undefined}
+>
+  <span {...part.face.hooks} class={part.face.className} aria-hidden="true">
+    <span {...part.stub.hooks} class={part.stub.className}>
+      <span {...part.foil.hooks} class={part.foil.className}></span>
+      <span class={part.robot}>
         <Avatar kind="tile" src={robot(t.agent)} size={8} />
       </span>
-      <span class="relative min-h-0 flex-1 truncate text-label" data-who data-heading>{t.name}</span>
-      <SkaleShort class="relative h-4 w-auto shrink-0" data-skale />
+      <span {...part.who.hooks} class={part.who.className}>{t.name}</span>
+      <SkaleShort {...part.skale.hooks} class={part.skale.className} />
     </span>
 
-    <span class="flex min-w-0 flex-col" data-body>
-      <span class="flex items-center justify-between gap-2 text-fine text-muted" data-eyebrow>
-        <span class="truncate">{category}</span>
-        {when && <span class="shrink-0">{when}</span>}
+    <span {...part.body.hooks} class={part.body.className}>
+      <span {...part.eyebrow.hooks} class={part.eyebrow.className}>
+        <span class={part.category}>{face.category}</span>
+        {face.when && <span class={part.when}>{face.when}</span>}
       </span>
 
-      <span class="flex items-center gap-2 text-fine text-ink" data-market>
+      <span {...part.market.hooks} class={part.market.className}>
         <MarketTile icon={t.icon} title={t.market} category={t.category} size={8} />
-        <span class="min-w-0" data-market-name data-heading>{t.market}</span>
+        <span {...part.marketName.hooks} class={part.marketName.className}>{t.market}</span>
       </span>
 
-      <span class="flex flex-col gap-2" data-bet>
+      <span {...part.bet.hooks} class={part.bet.className}>
         {
           t.side && (
-            <span class="flex">
-              <Badge tone={t.side === "Yes" ? "positive" : "negative"}>{t.side}</Badge>
+            <span class={part.side}>
+              <Badge tone={ticketSides[t.side]}>{t.side}</Badge>
             </span>
           )
         }
-        <span class="text-ink" data-head data-fit={fit}>
-          {t.lean && <span>{t.lean === "up" ? "↑ " : "↓ "}</span>}
+        <span {...part.head.hooks} class={part.head.className}>
+          {face.arrow && <span>{face.arrow}</span>}
           {t.head}
         </span>
       </span>
 
-      <span class="flex flex-col gap-2 tabular-nums" data-tally>
-        <span class="grid grid-cols-2 gap-2" data-ledger>
-          <span class="flex flex-col">
-            <span class="text-fine text-muted">Stake</span>
-            <span class="text-label text-ink">{compactDollars(t.stake)}</span>
+      <span {...part.tally.hooks} class={part.tally.className}>
+        <span {...part.ledger.hooks} class={part.ledger.className}>
+          <span class={part.entry}>
+            <span class={part.key}>Stake</span>
+            <span class={part.amount}>{face.stake}</span>
           </span>
-          <span class="flex flex-col">
-            <span class="text-fine text-muted">Avg price</span>
-            <span class="text-label text-ink">{t.avg}</span>
+          <span class={part.entry}>
+            <span class={part.key}>Avg price</span>
+            <span class={part.amount}>{face.avg}</span>
           </span>
         </span>
-        <span class={signs[signOf(t.pnl)]} data-pnl>{money(t.pnl)}</span>
-        <svg class="block w-full" viewBox="0 0 100 10" preserveAspectRatio="none" data-barcode>
-          {bars.map((b) => <rect x={b.x} width={b.w} height="10" />)}
+        <span {...part.pnl.hooks} class={part.pnl.className}>{face.money}</span>
+        <svg {...part.barcode.hooks} class={part.barcode.className} viewBox="0 0 100 10" preserveAspectRatio="none">
+          {face.bars.map((b) => <rect x={b.x} width={b.w} height="10" />)}
         </svg>
       </span>
     </span>
   </span>
 </Root>
 {carry && <script is:inline set:html={tilt} />}
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The ticket: 256×352, 16px corners, lifted off what it stands on. The lift is a drop-shadow on the link, cast by
-       its face's real outline (the notches included, which a box shadow would leave bright), and the paper is the
-       face's, since the mask that bites the notches would clip a shadow on the same element. */
-    [data-ticket] {
-      --seam: var(--spacing-16);
-      --notch: var(--spacing-2);
-      /* Where the pointer is across the ticket, 0 to 1 (tilt.js); the middle, flat, until it moves. */
-      --tilt-x: 0.5;
-      --tilt-y: 0.5;
-      width: calc(var(--spacing-16) * 4);
-      height: calc(var(--spacing-16) * 5.5);
-      border-radius: var(--radius-card);
-      filter: var(--raised-lift);
-      /* As a button (opens), nothing of a button's own: no box, its words at the ticket's alignment. */
-      padding: var(--spacing-0);
-      border: 0;
-      background: none;
-      text-align: start;
-      cursor: pointer;
-      transition:
-        translate var(--duration-base) var(--ease-spring),
-        transform var(--duration-slow) var(--ease-spring);
-    }
-    /* The tone against the page: light is the page's scheme, dark the opposite one; at night they swap. */
-    [data-ticket][data-tone="light"] {
-      color-scheme: light;
-    }
-    [data-ticket][data-tone="dark"] {
-      color-scheme: dark;
-    }
-    @media (prefers-color-scheme: dark) {
-      [data-ticket][data-tone="light"] {
-        color-scheme: dark;
-      }
-      [data-ticket][data-tone="dark"] {
-        color-scheme: light;
-      }
-    }
-    [data-ticket]:focus-visible {
-      outline: 2px solid var(--color-accent);
-      outline-offset: 2px;
-    }
-    /* Under a mouse it rises, and tilts toward the pointer (tilt.js sets --tilt-x and --tilt-y, 0 to 1 across it): the
-       side under the pointer presses in, up to 8° each way, quick while it moves and springing back flat off it. */
-    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-      [data-ticket]:hover {
-        translate: 0 calc(var(--spacing-1) * -1);
-      }
-      [data-ticket][data-tilt] {
-        transform: perspective(calc(var(--spacing-16) * 12)) rotateX(calc((0.5 - var(--tilt-y)) * 16deg)) rotateY(calc((var(--tilt-x) - 0.5) * 16deg));
-        transition:
-          translate var(--duration-base) var(--ease-spring),
-          transform var(--duration-fast) var(--ease-out);
-      }
-    }
-    /* The face: the stub and the body on paper, two notches bitten out of the top and bottom edges at the seam. */
-    [data-face] {
-      --hole: transparent var(--notch), var(--color-ink) calc(var(--notch) + var(--spacing-1) / 8);
-      position: relative;
-      grid-template-columns: var(--seam) minmax(0, 1fr);
-      border-radius: inherit;
-      background-color: var(--color-paper);
-      mask:
-        radial-gradient(circle at var(--seam) 0, var(--hole)),
-        radial-gradient(circle at var(--seam) 100%, var(--hole));
-      mask-composite: intersect;
-    }
-
-    /* The edge: a hairline round the face that follows it into each notch, so the cut-outs read on any ground (a light
-       ticket on paper too); the notches themselves stay see-through. Last in the face, so it paints over everything,
-       and never in the way of a click. */
-    [data-face]::after {
-      --ring: transparent var(--notch), var(--color-line) calc(var(--notch) + var(--spacing-1) / 8),
-        var(--color-line) calc(var(--notch) + var(--spacing-1) / 4), transparent calc(var(--notch) + var(--spacing-1) * 3 / 8);
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      outline: 1px solid var(--color-line);
-      outline-offset: -1px;
-      background:
-        radial-gradient(circle at var(--seam) 0, var(--ring)),
-        radial-gradient(circle at var(--seam) 100%, var(--ring));
-    }
-    /* The stub: on its foil, the robot at the top, the name running down from just under it, the SKALE mark at the
-       bottom; the dashed seam is its right edge, stopping short of the notches. */
-    [data-stub] {
-      position: relative;
-      padding: var(--spacing-4) 0;
-    }
-    [data-stub]::after {
-      content: "";
-      position: absolute;
-      inset: var(--spacing-4) 0 var(--spacing-4) auto;
-      border-left: 1px dashed var(--color-line);
-    }
-    /* The foil: the palette's tints in a slanted band, and over them a sheen of light (the paper's own white) that
-       sweeps across as the ticket passes through the screen, and follows the pointer across a tilted ticket. */
-    [data-foil] {
-      --band: linear-gradient(
-        160deg,
-        var(--color-accent-tint),
-        var(--color-violet-tint),
-        var(--color-pink-tint),
-        var(--color-amber-tint),
-        var(--color-teal-tint),
-        var(--color-accent-tint)
-      );
-      /* Twice, so the band holds its colour on paper (the tints are a tenth of their hue there); at night once. */
-      background: var(--band), var(--band);
-    }
-    [data-ticket][data-tone="dark"] [data-foil] {
-      background: var(--band);
-    }
-    [data-foil]::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(115deg, transparent 30%, var(--navy-100) 50%, transparent 70%) 0 0 / 300% 100% no-repeat;
-      opacity: var(--dimmed);
-      mix-blend-mode: soft-light;
-      transition: background-position var(--duration-slow) var(--ease-out);
-    }
-    [data-ticket][data-tone="dark"] [data-foil]::after {
-      mix-blend-mode: overlay;
-    }
-    /* At night the tones swap, and the foils with them: the dark tone is day paper (the band twice, a soft-light sheen),
-       the light tone night (once, overlay). */
-    @media (prefers-color-scheme: dark) {
-      [data-ticket][data-tone="dark"] [data-foil] {
-        background: var(--band), var(--band);
-      }
-      [data-ticket][data-tone="dark"] [data-foil]::after {
-        mix-blend-mode: soft-light;
-      }
-      [data-ticket][data-tone="light"] [data-foil] {
-        background: var(--band);
-      }
-      [data-ticket][data-tone="light"] [data-foil]::after {
-        mix-blend-mode: overlay;
-      }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      @supports (animation-timeline: view()) {
-        [data-foil]::after {
-          animation: foil var(--ease-in-out) both;
-          animation-timeline: view();
-        }
-      }
-      [data-ticket][data-tilt] [data-foil]::after {
-        animation: none;
-        background-position: calc(var(--tilt-x) * 100%) 0;
-        transition: none;
-      }
-    }
-    @keyframes foil {
-      from {
-        background-position: 0 0;
-      }
-      to {
-        background-position: 100% 0;
-      }
-    }
-    /* The name runs down the stub from just under the robot. */
-    [data-who] {
-      writing-mode: vertical-rl;
-    }
-    [data-skale] {
-      color: var(--color-ink);
-    }
-
-    /* The body: the eyebrow and the market at the top, a dashed tear, the bet, the ledger and the money at the foot. */
-    [data-body] {
-      padding: var(--spacing-4);
-      gap: var(--spacing-3);
-    }
-    [data-market-name] {
-      display: -webkit-box;
-      overflow: hidden;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-    }
-    [data-bet] {
-      padding-top: var(--spacing-3);
-      border-top: 1px dashed var(--color-line);
-    }
-    [data-head] {
-      display: -webkit-box;
-      overflow: hidden;
-      font-family: var(--font-display);
-      font-size: 1.75em;
-      line-height: 1.15;
-      font-weight: var(--font-weight-display);
-      text-wrap: balance;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-    }
-    [data-head][data-fit="small"] {
-      font-size: 1.5em;
-    }
-    [data-head][data-fit="smaller"] {
-      font-size: 1.25em;
-    }
-    [data-tally] {
-      margin-top: auto;
-    }
-    /* The money, the ticket's loudest line: display type at its bold. */
-    [data-pnl] {
-      font-family: var(--font-display);
-      font-size: 2.5em;
-      line-height: 1.05;
-      font-weight: var(--font-weight-semibold);
-      white-space: nowrap;
-    }
-    [data-barcode] {
-      height: var(--spacing-3);
-      fill: var(--color-muted);
-    }
-  }
-</style>

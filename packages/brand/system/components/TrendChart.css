@@ -1,0 +1,58 @@
+/* TrendChart (web/src/components/site/TrendChart.astro, app/src/site/TrendChart.tsx): the look its recipe
+   (TrendChart.ts) cannot say in classes. Global, so every hook is TrendChart's own (data-trend-chart,
+   data-trend-chart-*) and so is its keyframes' name (trend-chart-halo). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* 144px on a phone, 176px from sm: a minimum, so the chart fills a Card that a taller neighbour stretches. */
+  [data-trend-chart] {
+    min-height: calc(var(--spacing-12) * 3);
+  }
+  @media (width >= 40rem) {
+    [data-trend-chart] {
+      min-height: calc(var(--spacing-16) * 2.75);
+    }
+  }
+  /* The ring that parts a dot, or the reference's label, from the line: paper; in a dialog the chart stands on the
+     overlay's surface, so the surface, or the rings would show as darker holes in dark. A hook, not stroke-paper: a
+     utility would outrank this layer. */
+  [data-trend-chart-ring] {
+    stroke: var(--color-paper);
+  }
+  [role="dialog"] [data-trend-chart-ring] {
+    stroke: var(--color-surface);
+  }
+  /* Hover (DESIGN.md, Charts): the column nearest the pointer marks its point, a guide down the plot and the dot on
+     its halo, and shows its tooltip over the chart. Nothing else dims. */
+  [data-trend-chart-hit] {
+    flex: 1 1 0;
+  }
+  [data-trend-chart-hit][data-trend-chart-edge] {
+    flex-grow: 0.5;
+  }
+  [data-trend-chart-mark] {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-trend-chart-hit]:hover [data-trend-chart-mark] {
+      opacity: 1;
+    }
+  }
+  /* While live, the end dot's halo rests, dips once and comes back on Badge's live rhythm, in opacity only. Its own
+     keyframes: Badge's are badge-pulse, in Badge.css. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-trend-chart-halo="live"] {
+      animation: trend-chart-halo calc(var(--duration-slow) * 6) var(--ease-in-out) infinite;
+    }
+  }
+  @keyframes trend-chart-halo {
+    0%,
+    75%,
+    100% {
+      opacity: 1;
+    }
+    87.5% {
+      opacity: 0.35;
+    }
+  }
+}

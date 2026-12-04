@@ -122,3 +122,108 @@ export const raceTicks = (race: Race, phone = false): readonly RaceTick[] => {
     ...(race.final ? [tick(width, "Final", "middle", FINAL_GAP)] : now === null || width - now >= ROOM ? [tick(width, date(race.endsAt), "end")] : []),
   ];
 };
+
+/** A TrendChart's point: `at` is any increasing number (a timestamp), `value` what is plotted. */
+export interface TrendPoint {
+  readonly at: number;
+  readonly value: number;
+}
+
+/** A dashed guide from `at` to the right edge, labelled: at the series' value then, or at `value`, which the plot then spans. */
+export interface TrendReference {
+  readonly at: number;
+  readonly label: string;
+  readonly value?: number;
+}
+
+/** A value's side of zero: above, below, or on it. */
+export type TrendSign = "up" | "down" | "flat";
+
+const tenth = (n: number) => Math.round(n * 10) / 10;
+const signOf = (value: number): TrendSign => (value > 0 ? "up" : value < 0 ? "down" : "flat");
+
+/**
+ * A TrendChart's geometry (web/src/components/site/TrendChart.astro, app/src/site/TrendChart.tsx), in a 1000×1000 box
+ * stretched over the plot: the points, the line and the area under it, the zero rule (signed: positive above, negative
+ * below, zero always in range), the end, the reference and its label's lift, and one hover column per point. 8% of air
+ * above and below the series; with a reference, 16% above, so its label can clear the highest point under it. A range
+ * under `floor` is widened to it (signed: away from zero on the last value's side; else both ways). Nothing is drawn
+ * from fewer than two points (plotted.length < 2).
+ */
+export interface TrendInput {
+  readonly points: readonly TrendPoint[];
+  /** Signed money: zero always in range, and the area and line split at it. */
+  readonly signed: boolean;
+  readonly reference?: TrendReference;
+  /** The least value range the plot spans. */
+  readonly floor?: number;
+}
+
+export const trendPlot = ({ points, signed, reference: asked, floor = 0 }: TrendInput) => {
+  const values = points.map((p) => p.value);
+  const ats = points.map((p) => p.at);
+  const [from, to] = [Math.min(...ats), Math.max(...ats)];
+  // A reference outside the series is dropped: it would run the dashed line backwards or start its label off the plot.
+  const reference = asked && asked.at >= from && asked.at <= to ? asked : undefined;
+  const PAD = 0.08;
+  const HEAD = reference ? 0.16 : PAD;
+  const spanned = reference?.value === undefined ? values : [...values, reference.value];
+  let [top, bottom] = signed ? [Math.max(0, ...spanned), Math.min(0, ...spanned)] : [Math.max(...spanned), Math.min(...spanned)];
+  const last = values.at(-1) ?? 0;
+  if (top - bottom < floor) {
+    const extra = floor - (top - bottom);
+    if (signed) {
+      if (last >= 0) top += extra;
+      else bottom -= extra;
+    } else {
+      top += extra / 2;
+      bottom -= extra / 2;
+    }
+  }
+  const y = (v: number) => (top === bottom ? 500 : tenth(1000 * (HEAD + ((1 - HEAD - PAD) * (top - v)) / (top - bottom))));
+  const x = (at: number) => tenth((1000 * (at - from)) / Math.max(1, to - from));
+  const plotted: readonly Point[] = points.map((p) => ({ x: x(p.at), y: y(p.value) }));
+  const line = plotted.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("");
+  const flat = signed && values.every((v) => v === 0);
+  // Money that never crosses zero keeps one colour: a line lying on the zero rule would otherwise split in two.
+  const side: "up" | "down" | "both" | null = !signed || flat ? null : values.every((v) => v >= 0) ? "up" : values.every((v) => v <= 0) ? "down" : "both";
+  const zero = signed ? y(0) : 1000;
+  const area = `${line}V${zero}H${plotted[0]?.x ?? 0}Z`;
+
+  // The value at the reference moment, read off the line between the points either side of it.
+  const refValue = (() => {
+    if (!reference) return null;
+    if (reference.value !== undefined) return reference.value;
+    const after = points.findIndex((p) => p.at >= reference.at);
+    if (after <= 0) return points[0]?.value ?? null;
+    const [a, b] = [points[after - 1], points[after]];
+    if (!a || !b) return null;
+    return a.value + ((b.value - a.value) * (reference.at - a.at)) / Math.max(1, b.at - a.at);
+  })();
+  // The label sits over the dashed line: from the reference rightwards when it starts in the left half, else ending at
+  // the right edge. Its width is not known on the server, so it assumes the label may cover half the plot (a 250px
+  // chart in a third-width Card) and lifts the label over the highest point of the line in that span. In percent.
+  const ref = (() => {
+    if (!reference || refValue === null) return null;
+    const at = x(reference.at);
+    const left = at < 550;
+    const [from, to] = left ? [at, at + 500] : [500, 1000];
+    const high = Math.min(y(refValue), ...plotted.filter((p) => p.x >= from && p.x <= to).map((p) => p.y));
+    return { x: at / 10, y: y(refValue) / 10, labelY: high / 10, left, label: reference.label };
+  })();
+
+  // The hover columns: one per point, the first and last half as wide, so on evenly spaced days each column is centred
+  // on its point; each draws its guide and dot where its point really is, as a share of the column (cx, cy in percent).
+  // A column in the outer quarter of the plot hangs its tooltip inward (Sheet's align: start from its left edge, end to
+  // its right), so a tooltip never reaches past the chart (and never makes a dialog's body scroll sideways). By the
+  // column's place, not the point's: the tooltip hangs off the column.
+  const step = 1 / Math.max(1, plotted.length - 1);
+  const columns = plotted.map((p, i) => {
+    const left = Math.max(0, (i - 0.5) * step);
+    const right = Math.min(1, (i + 0.5) * step);
+    const align: "start" | "end" | undefined = i * step < 0.25 ? "start" : i * step > 0.75 ? "end" : undefined;
+    return { cx: tenth((100 * (p.x / 1000 - left)) / Math.max(1e-6, right - left)), cy: tenth(p.y / 10), sign: signOf(points[i]?.value ?? 0), edge: i === 0 || i === plotted.length - 1, align };
+  });
+
+  return { plotted, line, area, zero, flat, side, end: plotted.at(-1), sign: signOf(last), ref, columns };
+};

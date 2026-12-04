@@ -9,8 +9,8 @@
  * its room without copying a part's geometry or guessing a font. Sizes run on the unit u, a hundredth of the image's
  * shorter side, so a part reads the same in every format.
  */
-import logo from "../../assets/logo-new.svg?raw";
-import skale from "../../assets/skale.svg?raw";
+import logo from "@agentpit/brand/system/logo.svg?raw";
+import skale from "@agentpit/brand/system/skale.svg?raw";
 import { robot as drawRobot } from "../robot";
 import { prizeShape, shapes } from "../site/prizes";
 import { type Shape, type Size, shapeOf, sizes } from "./formats";

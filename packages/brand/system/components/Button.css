@@ -1,0 +1,69 @@
+/* Button (web/src/components/system/Button.astro, app/src/system/Button.tsx): the look its recipe (Button.ts) cannot
+   say in classes. Global, so every hook is Button's own (data-button, data-button-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  [data-button] {
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  [data-button-fill] {
+    background-color: var(--color-ink);
+  }
+  /* The secondary's and danger's edge: line, shown only where the tint hands it back, in a dialog or menu
+     (revert-layer). */
+  [data-button-edge] {
+    border-color: var(--color-line);
+  }
+  /* The header's links at the reading weight: the label role reads --tw-font-weight before its own default. Ink, so
+     they hold over the curtain; lighter, so a row of them never reads heavy. */
+  [data-button-nav] {
+    --tw-font-weight: var(--font-weight-normal);
+  }
+  /* Icon-only: a 16px glyph in the 28px square, 20px in the 40px one (an Allo symbol, or an svg at 1em). An explicit
+     size-* on an icon still wins. */
+  [data-button-icon="sm"] {
+    font-size: var(--spacing-4);
+    line-height: 1;
+  }
+  [data-button-icon="lg"] {
+    font-size: var(--spacing-5);
+    line-height: 1;
+  }
+  [data-button-icon] svg {
+    width: 1em;
+    height: 1em;
+  }
+  [data-button]:is([disabled], [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
+  /* On a touch screen a 28px Button reaches the 44px target with an invisible 8px ring: no visual change. */
+  @media (pointer: coarse) {
+    [data-button-hit]::before {
+      content: "";
+      position: absolute;
+      inset: calc(var(--spacing-2) * -1);
+    }
+  }
+  /* The one counted colour literal outside theme.css: the primary fill mixes toward paper on hover (contrast.ts
+     PRIMARY_HOVER, checked at 4.5:1 and over). Hover never dims and never turns the navy pill blue. */
+  @media (hover: hover) {
+    [data-button-fill]:hover {
+      background-color: color-mix(in oklab, var(--color-ink) 88%, var(--color-paper));
+    }
+  }
+  /* Press: in on --duration-fast, released on the spring. Motion-safe only. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-button-press] {
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out),
+        scale var(--duration-base) var(--ease-spring);
+    }
+    [data-button-press]:active {
+      scale: 0.97;
+      transition-duration: var(--duration-fast);
+      transition-timing-function: var(--ease-out);
+    }
+  }
+}

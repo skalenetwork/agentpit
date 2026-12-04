@@ -14,9 +14,9 @@
  *
  *   {p.bets.map((bet, i) => <BetSheet bet={bet} i={i} now={now} />)}
  */
-import { betCaption, fillCounts, fillLine, lasted, percent, priceChart, STATUS, thinLine, utc } from "@agentpit/brand/bets";
-import { chance, count, dollars, exactDollars, moment } from "@agentpit/brand/format";
+import { sheetOfBet } from "@agentpit/brand/bets";
 import Polymarket from "@agentpit/brand/polymarket.svg";
+import { betSheet as part, betSheetId, fillTones } from "@agentpit/brand/system/components/BetSheet.ts";
 import { CircleDollarSign, CircleMinus, CirclePlus } from "@lucide/astro";
 import Button from "../system/Button.astro";
 import IconTile from "../system/IconTile.astro";
@@ -36,81 +36,53 @@ interface Props {
   now: number;
 }
 
-const ACTIVITY_SHOWN = 2;
 const { bet, i, now } = Astro.props;
-const id = `bet-${i}`;
-const open = bet.closedAt === null;
-const sold = bet.status === "sold";
-const caption = betCaption(bet, now);
-const sub = [STATUS[bet.status], caption.text].filter(Boolean).join(" · ");
-const exit = bet.exit ?? bet.entry;
-
-// The price line: the market's history while the bet was held, to its exit (now, or the result), at its own scale (at
-// least 10 points tall, so a cent of drift never fills it).
-const chart = priceChart(bet, now);
-const end = bet.closedAt ?? now;
-const series = [...bet.prices.filter((p) => p.at < end).map((p) => ({ at: p.at, value: p.price })), ...(sold ? [] : [{ at: end, value: exit }])];
-const firstBuy = bet.fills.filter((f) => f.side === "BUY").at(-1)?.at ?? bet.openedAt;
-const tips = series.map((p) => `${moment(p.at, now)} · ${chance(p.value)}`);
-
-// Three figures, each said once (the stake and prices are in the line under the result, the timing in the title row).
-const thin = thinLine(bet) ? `Sells for ${dollars(bet.sellsFor)}` : null;
-const figures: readonly { term: string; value: string; note?: string | null }[] = [
-  { term: "Put in", value: dollars(bet.cost) },
-  open ? { term: "Worth now", value: dollars(bet.value), note: thin } : { term: "Got back", value: dollars(bet.back + bet.value) },
-  open ? { term: "Pays if right", value: dollars(bet.held) } : { term: "Held for", value: lasted(end - bet.openedAt) },
-];
-
-// Activity shows the latest two fills (all three when there are three); the rest wait behind "Show N more".
-const cut = bet.fills.length > ACTIVITY_SHOWN + 1 ? ACTIVITY_SHOWN : bet.fills.length;
+const id = betSheetId(i);
+// Each fact once (@agentpit/brand/bets, sheetOfBet): the title row's status, the result, the price line, the three
+// figures and the fills, the latest two (all three when there are three) before "Show N more".
+const s = sheetOfBet(bet, now);
 // Each fill leads with the activity card's toned tile and glyph: CirclePlus bought, CircleMinus sold, CircleDollarSign paid.
-const KINDS = {
-  BUY: { tone: "teal", Icon: CirclePlus },
-  SELL: { tone: "teal", Icon: CircleMinus },
-  REDEEM: { tone: "positive", Icon: CircleDollarSign },
-} as const;
-const fill = (f: Bet["fills"][number]) => ({ title: fillLine(f), sub: utc(f.at, now), value: exactDollars(f.dollars), ...KINDS[f.side] });
-const shown = bet.fills.slice(0, cut).map(fill);
-const rest = bet.fills.slice(cut).map(fill);
+const GLYPHS = { BUY: CirclePlus, SELL: CircleMinus, REDEEM: CircleDollarSign } as const;
+const fill = (f: (typeof s.shown)[number]) => ({ ...f, tone: fillTones[f.side], Icon: GLYPHS[f.side] });
+const shown = s.shown.map(fill);
+const rest = s.rest.map(fill);
 ---
 
-<Sheet kind="dialog" id={id} title={bet.title} sub={sub}>
-  <div class="flex items-center gap-3">
+<Sheet kind="dialog" id={id} title={bet.title} sub={s.sub}>
+  <div class={part.result}>
     <MarketTile icon={bet.icon} title={bet.title} category={bet.category} size={12} />
-    <div class="lockup flex-1" data-result>
-      <p class="flex items-baseline gap-2">
-        <span class="text-title"><Signed value={bet.pnl} format="dollars" /></span>
-        <span class="text-label text-muted tabular-nums">{percent(bet.pnl / bet.cost)}</span>
+    <div {...part.words.hooks} class={part.words.className}>
+      <p class={part.pnl}>
+        <span class={part.amount}><Signed value={bet.pnl} format="dollars" /></span>
+        <span class={part.percent}>{s.percent}</span>
       </p>
-      <p class="text-label text-muted tabular-nums" data-read>
-        {dollars(bet.cost)} on {bet.outcome} · {chance(bet.entry)} → {chance(exit)}
-      </p>
+      <p {...part.line.hooks} class={part.line.className}>{s.line}</p>
     </div>
   </div>
 
   <TrendChart
     id={`${id}-price`}
     tone="ink"
-    points={series}
-    reference={{ at: firstBuy, value: bet.entry, label: `${bet.buys === 1 ? "Bought at" : "Avg buy"} ${chance(bet.entry)}` }}
-    floor={0.1}
-    axis={[chart.left, chart.right]}
-    label={chart.label}
-    tips={tips}
-    live={open}
+    points={s.chart.points}
+    reference={s.chart.reference}
+    floor={s.chart.floor}
+    axis={s.chart.axis}
+    label={s.chart.label}
+    tips={s.chart.tips}
+    live={s.chart.live}
   />
 
   {/* Over a divider, so the three read as one strip apart from the chart's days above them. */}
-  <dl class="grid grid-cols-3 gap-4 border-t border-line pt-4">
+  <dl class={part.figures}>
     {
-      figures.map((f) => (
-        <div class="flex min-w-0 flex-col gap-1">
-          <dt class="text-label text-muted" data-read>
+      s.figures.map((f) => (
+        <div class={part.figure}>
+          <dt {...part.term.hooks} class={part.term.className}>
             {f.term}
           </dt>
-          <dd class="text-body tabular-nums text-ink">{f.value}</dd>
+          <dd class={part.value}>{f.value}</dd>
           {f.note && (
-            <dd class="text-fine text-muted tabular-nums" data-read>
+            <dd {...part.note.hooks} class={part.note.className}>
               {f.note}
             </dd>
           )}
@@ -119,12 +91,12 @@ const rest = bet.fills.slice(cut).map(fill);
     }
   </dl>
 
-  <section class="flex flex-col gap-1" aria-labelledby={`${id}-activity`}>
-    <div class="flex items-baseline justify-between gap-4">
-      <h3 id={`${id}-activity`} class="text-label text-muted" data-heading>Activity</h3>
-      <p class="text-label text-muted tabular-nums" data-read>{fillCounts(bet).join(" · ")}</p>
+  <section class={part.activity} aria-labelledby={`${id}-activity`}>
+    <div class={part.head}>
+      <h3 {...part.title.hooks} id={`${id}-activity`} class={part.title.className}>Activity</h3>
+      <p {...part.counts.hooks} class={part.counts.className}>{s.counts}</p>
     </div>
-    <ul class="divide-y divide-line">
+    <ul class={part.list}>
       {shown.map((f) => (
         <Row density="default" title={f.title} sub={f.sub} value={f.value}>
           <IconTile slot="lead" tone={f.tone} size="lg">
@@ -136,8 +108,8 @@ const rest = bet.fills.slice(cut).map(fill);
     {
       rest.length > 0 && (
         <details>
-          <Expander label={`Show ${count(rest.length)} more`} under="sheet" />
-          <ul class="divide-y divide-line border-t border-line">
+          <Expander label={s.more} under="sheet" />
+          <ul class={part.rest}>
             {rest.map((f) => (
               <Row density="default" title={f.title} sub={f.sub} value={f.value}>
                 <IconTile slot="lead" tone={f.tone} size="lg">
@@ -160,13 +132,3 @@ const rest = bet.fills.slice(cut).map(fill);
     )
   }
 </Sheet>
-
-<style>
-  @layer properties, theme, base, components, utilities;
-  @layer components {
-    /* The result's words take the picture's height (DESIGN.md, rule 7): from the P&L's cap to the line under it. */
-    [data-result] {
-      --lockup: var(--spacing-12);
-    }
-  }
-</style>

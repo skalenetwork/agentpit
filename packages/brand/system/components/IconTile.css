@@ -1,0 +1,20 @@
+/* IconTile (web/src/components/system/IconTile.astro, app/src/system/IconTile.tsx): the glyph its recipe (IconTile.ts)
+   cannot size in classes. Global, so every hook is IconTile's own (data-icon-tile, data-icon-tile-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The glyph: two thirds of the tile (16 in 24, 20 in 32), at lucide's stroke of 2, in the tone's solid. */
+  [data-icon-tile] > svg {
+    flex-shrink: 0;
+    width: var(--spacing-4);
+    height: var(--spacing-4);
+    stroke-width: 2;
+  }
+  [data-icon-tile="lg"] > svg {
+    width: var(--spacing-5);
+    height: var(--spacing-5);
+  }
+  /* The sun's disc in gold inside its amber outline (the rays are lines, so only the disc fills). */
+  [data-icon-tile-sun] > svg {
+    fill: var(--color-gold);
+  }
+}

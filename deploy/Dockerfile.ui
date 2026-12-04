@@ -7,6 +7,8 @@ COPY package.json bun.lock ./
 COPY web/package.json web/
 COPY packages packages
 COPY app app
+# The fonts, app icons and favicons the console shares with the site (app/vite.config.ts publicDir).
+COPY web/public web/public
 RUN bun install --frozen-lockfile --filter agentpit-app
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL

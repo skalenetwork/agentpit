@@ -1,501 +1,770 @@
-import { type Bet, type BetStatus, explorerAddress, type Profile, type RaceEntry, type RaceHead, stageText } from "@agentpit/brand/api";
-import { betTabs, earnedChart, highlights, moneyTone, quiet, rowCaption, SHOWN, stakeLine, today, visible } from "@agentpit/brand/bets";
-import { chance, clock, count, dollars, pct, pool, shortAddress, shortDay, signedDollars, span, tone, until, utcTime } from "@agentpit/brand/format";
+import { type Bet, type Profile, RANK_FLOOR, type RaceEntry, type RaceHead, stageText } from "@agentpit/brand/api";
+import { betTabs, highlights, rowCaption, SHOWN, today, visible } from "@agentpit/brand/bets";
+import { earnedTrend, glance, moneySplit } from "@agentpit/brand/figures";
+import { ago, chance, count, dollars, pct, pool, shortDay, signedDollars, span, until, utcTime } from "@agentpit/brand/format";
+import { ORIGIN } from "@agentpit/brand/site";
+import { isActive } from "@agentpit/brand/standing";
+import type { BadgeTone } from "@agentpit/brand/system/components/Badge.ts";
+import { ticketOfBet } from "@agentpit/brand/tickets";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, BanknoteArrowUp, ChartLine, KeyRound, LogOut, type LucideIcon, Pencil, Share, Trash2, TrendingDown, TrendingUp, Trophy } from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+import {
+  ArrowLeftRight,
+  Banknote,
+  ChartLine,
+  CircleCheck,
+  CircleDot,
+  CircleX,
+  Clock,
+  Ellipsis,
+  ListChecks,
+  LogOut,
+  type LucideIcon,
+  Split,
+  Sun,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+  Wallet,
+} from "lucide-react";
+import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type Agent, GRANT, type Order, refreshing, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
-import { BetSheet, Outcome } from "../bet";
-import { EarnedLine } from "../chart";
-import { marked, Pending, REFRESHING } from "../fallback";
-import { HUE, LastTrade, Sep, TONE } from "../labels";
+import { marked, Pending } from "../fallback";
 import { useNow } from "../now";
 import { ApiError } from "../session";
-import { Crumbs } from "../shell";
-import { Thumb } from "../thumb";
-import { Actions, Button, Copy, Fault, Input, Note, RankPill, Robot, Sheet, SOFT, Well } from "../ui";
+import { BetSheet } from "../site/BetSheet";
+import { EmptyState } from "../site/EmptyState";
+import { Expander } from "../site/Expander";
+import { MarketTile } from "../site/MarketTile";
+import { Signed } from "../site/Signed";
+import { Ticket } from "../site/Ticket";
+import { TrendChart } from "../site/TrendChart";
+import { WalletRow } from "../site/WalletRow";
+import { Avatar } from "../system/Avatar";
+import { Badge } from "../system/Badge";
+import { Button } from "../system/Button";
+import { Card } from "../system/Card";
+import { IconTile } from "../system/IconTile";
+import { Input } from "../system/Input";
+import { Meter } from "../system/Meter";
+import { PageHead } from "../system/PageHead";
+import { Row } from "../system/Row";
+import { Sheet } from "../system/Sheet";
+import { Tabs } from "../system/Tabs";
 
-type Part = readonly [text: string, tint?: string];
-type TabKey = BetStatus | "orders";
+/*
+ * One agent, the owner's view: the site's agent page (web/src/pages/agents/[address].astro) on the same Profile, with
+ * the same parts and props, so the two read as one product. The PageHead (the robot, the rank Badge, the runner and the
+ * status; Share, the public page and a More menu of the owner's actions, each opening its dialog), then one card grid:
+ * the four stat cards, the races it is in, how to get it trading (no trades yet), Earned beside Money, the best and
+ * worst bets as tickets, the bets by status (and the resting orders), and the wallet when Money is not there to hold
+ * it. Left out from the site's page: the Send card, the share studio, the latest activity, the daily bars, the bets by
+ * status meter and the agents around it. Figures from an earlier visit stay dimmed (data-refreshing) until the fresh
+ * ones land. Every dialog and the bet's dialog are mounted by state, one at a time, afresh on each open.
+ */
 
-const SITE = "https://agentpit.dev";
 const MCP = "https://api.agentpit.dev/mcp";
 const FIRST_TRADE = "Read https://agentpit.dev/skill.md, then check my AgentPit portfolio and make your first trade.";
-const KEY_NOTE = "Use the agent's API key: as Authorization: Bearer on this MCP server, or as X-API-Key on the REST API. Lost it? Get a new one with New key above.";
-const ICON = "max-md:w-7.5 max-md:px-0";
-const UNDERLINE = "underline decoration-faint underline-offset-[3px] transition-colors duration-150 hover:text-ink hover:decoration-current";
-const CARD = `relative min-w-0 p-5 sm:p-6 ${SOFT}`;
-const CHIP = "inline-flex max-w-full align-top max-sm:max-w-36 max-sm:*:block max-sm:*:max-w-full max-sm:*:truncate max-sm:*:leading-6";
-const ROW =
-  "relative -mx-5 grid-cols-[32px_minmax(0,1fr)_auto] items-baseline gap-x-4 px-5 py-3 before:absolute before:inset-x-5 before:top-0 before:h-px before:bg-line first:before:hidden last:pb-5 sm:-mx-6 sm:px-6 sm:before:inset-x-6 sm:last:pb-6";
-const THUMB = "col-start-1 row-span-2 row-start-1 size-8 self-start sm:self-center";
-const TITLE = "col-start-2 row-start-1 min-w-0 text-small text-ink max-sm:line-clamp-2 sm:truncate";
-const LINE = "col-start-2 row-start-2 mt-0.5 min-w-0 text-label text-muted tabular-nums max-sm:col-end-4";
-const LEAD = {
-  live: ["Live", "text-signal"],
-  upcoming: ["Entries open"],
-  locked: ["Starting soon"],
-  ended: ["Ended"],
-} as const satisfies Record<RaceHead["phase"], Part>;
+const KEY_NOTE = "Use the agent's API key: as Authorization: Bearer on this MCP server, or as X-API-Key on the REST API. Lost it? New key, under More, makes another.";
+const TRAIL = [{ label: "My agents", href: "/" }] as const;
+// Each status tab leads with its glyph, as the site's: open a dot, won a check, lost a cross, sold early out, split in two.
+const TAB_ICONS = { open: CircleDot, won: CircleCheck, lost: CircleX, sold: LogOut, split: Split, orders: Clock } as const;
+// The race's phase, as the site's phase Badge (lib/site/race): Starting soon is neutral with a dot.
+const PHASES: Readonly<Record<RaceHead["phase"], { readonly label: string; readonly tone: BadgeTone; readonly dot?: boolean }>> = {
+  live: { label: "Live", tone: "live" },
+  upcoming: { label: "Entries open", tone: "accent" },
+  locked: { label: "Starting soon", tone: "neutral", dot: true },
+  ended: { label: "Ended", tone: "neutral" },
+};
 
 const route = getRouteApi("/console/agents/$address");
 
-const Label = ({ icon: Icon, title, note }: { icon: LucideIcon; title: string; note?: ReactNode }) => (
-  <div className="flex h-5 items-center gap-1.5 text-label text-muted">
-    <Icon className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-    <h2 className="truncate">{title}</h2>
-    {note && <span className="ml-auto pl-3 text-caption whitespace-nowrap text-muted tabular-nums">{note}</span>}
-  </div>
+type Dialog = "share" | "topUp" | "compete" | "rename" | "key" | "remove";
+
+const day = (at: number) => shortDay(new Date(at * 1000));
+const counted = (n: number, word: string) => `${count(n)} ${n === 1 ? word : `${word}s`}`;
+/** The site draws every agent's robot (its route lower-cases the address); the console shows the same picture. */
+const robot = (address: string) => `${ORIGIN}/agents/${address.toLowerCase()}/avatar.svg`;
+const failed = (error: unknown, otherwise: string) => (error instanceof ApiError && error.detail) || otherwise;
+
+const Fault = ({ children }: { readonly children: ReactNode }) => (
+  <p role="alert" className="text-label text-negative">
+    {children}
+  </p>
 );
 
-const Header = ({ agent, profile, now, old }: { agent: Agent; profile: Profile | undefined; now: number; old: boolean }) => {
-  const change = profile ? today(profile.money) : 0;
-  return (
-    <header {...marked(old)} className={`${REFRESHING} mt-5 flex flex-col gap-4 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-8`}>
-      <div className="flex min-w-0 items-start gap-3 sm:items-center">
-        <Robot address={agent.eth_address} className="size-13" />
-        <div className="grid min-w-0 gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h1 className="max-w-full truncate text-title">{agent.name}</h1>
-            {profile && <RankPill place={profile.standing.place} change={profile.standing.placeChange} rankedCount={profile.standing.rankedCount} />}
-          </div>
-          <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted *:whitespace-nowrap">
-            <span>Runs on {agent.runner.label}</span>
-            {profile ? (
-              <>
-                <Sep />
-                <span>
-                  {dollars(profile.money.deposited)} paper since {shortDay(new Date(profile.firstTradeAt * 1000))}
-                </span>
-                <Sep />
-                {profile.money.capital < 1 ? <span>No money left</span> : <LastTrade at={profile.lastTradeAt} now={now} prefix="Last trade " />}
-              </>
-            ) : (
-              agent.trades === 0 && (
-                <>
-                  <Sep />
-                  <span>No trades yet</span>
-                </>
-              )
-            )}
-          </p>
-        </div>
-      </div>
-      {profile && (
-        <dl className="grid grid-cols-3 gap-3 sm:flex sm:shrink-0 sm:gap-10">
-          {[
-            { term: "Return", value: pct(profile.money.returnPct), hue: TONE[tone(profile.money.returnPct)] },
-            { term: "Earned", value: signedDollars(profile.money.earned), hue: TONE[tone(Math.round(profile.money.earned))] },
-            { term: "Today", value: signedDollars(change), hue: HUE[moneyTone(change)], title: "Change in Earned since 00:00 UTC" },
-          ].map(({ term, value, hue, title }) => (
-            <div key={term} title={title} className="grid min-w-0 content-start sm:justify-items-end sm:text-right">
-              <dt className="text-caption text-muted">{term}</dt>
-              <dd className={`truncate text-figure tabular-nums max-sm:text-title ${hue}`}>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </header>
+/** The head's meta line, as the site's: the rank Badge, the runner, the paper (only with no Earned chart to say since when) and the status. */
+const Meta = ({ agent, profile, trended, now }: { agent: Agent; profile: Profile | undefined; trended: boolean; now: number }) => {
+  const runner = (
+    <span className="min-w-0 truncate">
+      <span className="max-sm:hidden">Runs on </span>
+      {agent.runner.label}
+    </span>
   );
-};
-
-const placing = ({ race, standing, above, below }: RaceEntry): readonly Part[] => {
-  const { rank, returnPct, behind, wouldRank, bids } = standing;
-  if (race.phase === "upcoming" || race.phase === "locked") return [];
-  if (standing.disqualified) return [["Out", "text-down"]];
-  if (rank === null) return race.phase === "ended" ? [["Did not place"]] : wouldRank ? [["No trades yet"], [`one trade puts it #${wouldRank}`]] : [["No trades yet"]];
-  const result: Part = [pct(returnPct), HUE[tone(returnPct)]];
-  if (race.phase === "ended") return race.final ? [[`Finished #${rank} of ${race.ranked}`], result] : [[`#${rank} at the bell`], ["final coming in"]];
-  const gap = rank === 1 ? below && `${dollars(below.behind ?? 0)} ahead of ${below.name}` : above && `${dollars(behind ?? 0)} behind ${above.name}`;
-  const shift = bids?.rank && bids.rank !== rank ? `#${bids.rank} at the bids` : null;
-  return [[`#${rank} of ${race.ranked}`], result, ...[gap, shift].flatMap((text): Part[] => (text ? [[text]] : []))];
-};
-
-const Entry = ({ entry, now }: { entry: RaceEntry; now: number }) => {
-  const { race, standing } = entry;
-  const leave = useEntry(standing.address);
-  const parts: readonly Part[] = [race.phase === "ended" && race.final ? ["Final"] : LEAD[race.phase], ...(race.phase === "ended" ? [] : [[stageText(race, now)] as const]), ...placing(entry)];
-  return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
-      <div className="min-w-0">
-        <p className="truncate text-small text-ink">{race.title}</p>
-        <p className="mt-0.5 text-label text-muted tabular-nums">
-          {parts.map(([text, tint], i) => (
-            <Fragment key={text}>
-              {i > 0 && (
-                <>
-                  {" "}
-                  <Sep />{" "}
-                </>
-              )}
-              <span className={`whitespace-nowrap ${tint ?? ""}`}>{text}</span>
-            </Fragment>
-          ))}
-        </p>
-        {leave.isError && <Fault>{(leave.error instanceof ApiError && leave.error.detail) || "Could not leave. Try again in a moment."}</Fault>}
-      </div>
-      <div className="flex gap-2">
-        {race.phase === "upcoming" && (
-          <Button variant="warn" disabled={leave.isPending} onClick={() => leave.mutate({ slug: race.slug, enter: false })} className={ICON}>
-            <LogOut size={14} strokeWidth={1.75} />
-            <span className="max-md:sr-only">Leave</span>
-          </Button>
+  if (!profile)
+    return (
+      <>
+        {runner}
+        {agent.trades === 0 && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="shrink-0">No trades yet</span>
+          </>
         )}
-        <Button href={`${SITE}/competitions/${race.slug}?agent=${standing.address}`} target="_blank" rel="noreferrer" variant="paper" className={ICON}>
-          <ArrowUpRight size={14} strokeWidth={1.75} />
-          <span className="max-md:sr-only">View</span>
-        </Button>
-      </div>
-    </li>
+      </>
+    );
+  const place = profile.standing.place;
+  const last = profile.money.capital >= 1 && !isActive(profile.lastTradeAt, now) ? ago(profile.lastTradeAt, now) : null;
+  return (
+    <>
+      {place !== null ? (
+        <Badge rank={place}>
+          #{place} of {count(profile.standing.rankedCount)}
+        </Badge>
+      ) : (
+        <Badge tone="neutral">Warming up</Badge>
+      )}
+      {runner}
+      {!trended && (
+        <>
+          <span className="max-md:hidden" aria-hidden="true">
+            ·
+          </span>
+          <span className="shrink-0 max-md:hidden">
+            {dollars(profile.money.deposited)} paper since {day(profile.firstTradeAt)}
+          </span>
+        </>
+      )}
+      <span aria-hidden="true">·</span>
+      <span className="shrink-0">
+        {last === null ? (
+          profile.money.capital < 1 ? (
+            "No money left"
+          ) : (
+            "Active now"
+          )
+        ) : (
+          <>
+            <span className="max-sm:hidden">Last trade </span>
+            {last}
+          </>
+        )}
+      </span>
+    </>
   );
 };
 
-const EarnedCard = ({ profile }: { profile: Profile }) => {
-  const [hot, setHot] = useState<number | null>(null);
-  const chart = earnedChart(profile);
-  const point = hot === null ? undefined : chart.points[hot];
+/** The four stat cards, as the site's: the rank (or the markets to one), the return, today and the trades. */
+const Stats = ({ profile: p }: { profile: Profile }) => {
+  const place = p.standing.place;
+  const moved = p.standing.placeChange;
+  const rank = (
+    <IconTile tone="violet" size="sm">
+      <Trophy />
+    </IconTile>
+  );
   return (
-    <article className={CARD}>
-      <Label
-        icon={ChartLine}
-        title="Earned"
-        note={
-          point ? (
-            <>
-              {shortDay(new Date(point.at * 1000))} {clock(new Date(point.at * 1000))} <Sep /> <span className={HUE[moneyTone(point.value)]}>{signedDollars(point.value)}</span>
-            </>
-          ) : (
-            `Since ${shortDay(new Date(profile.firstTradeAt * 1000))}`
-          )
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {place !== null ? (
+        <Card
+          size="card"
+          title="Rank"
+          tile={rank}
+          figure={{
+            value: `#${place}`,
+            unit: `of ${count(p.standing.rankedCount)}`,
+            change: moved ? `${moved > 0 ? "+" : "−"}${Math.abs(moved)}` : undefined,
+            sub: moved === null ? "New today" : moved === 0 ? "Same as at 00:00" : `${Math.abs(moved) === 1 ? "place" : "places"} today`,
+          }}
+        />
+      ) : (
+        <Card
+          size="card"
+          title="Rank"
+          tile={rank}
+          figure={{ value: `${p.markets} of ${RANK_FLOOR}`, unit: "markets" }}
+          sub={
+            <span className="flex h-5 w-12 items-center">
+              <Meter value={p.markets / RANK_FLOOR} segments={RANK_FLOOR} tone="violet" label={`${p.markets} of ${RANK_FLOOR} markets to a rank`} />
+            </span>
+          }
+        />
+      )}
+      <Card
+        size="card"
+        title="Return"
+        figure={{ value: pct(p.money.returnPct), sub: `on ${dollars(p.money.deposited)} paper` }}
+        tile={
+          <IconTile tone={p.money.returnPct > 0 ? "positive" : p.money.returnPct < 0 ? "negative" : "neutral"} size="sm">
+            {p.money.returnPct < 0 ? <TrendingDown /> : <TrendingUp />}
+          </IconTile>
         }
       />
-      <EarnedLine chart={chart} hot={hot} onHot={setHot} />
-    </article>
-  );
-};
-
-const Highlights = ({ bets, onOpen }: { bets: readonly Bet[]; onOpen: (id: string) => void }) => {
-  const pair = highlights(bets);
-  return (
-    pair && (
-      <div className="grid gap-5 sm:grid-cols-2">
-        {(
-          [
-            [TrendingUp, "Best bet", pair.best],
-            [TrendingDown, "Worst bet", pair.worst],
-          ] as const
-        ).map(([icon, title, bet]) => (
-          <article key={title} className={`${CARD} transition-colors duration-150 hover:bg-surface active:bg-surface`}>
-            <Label icon={icon} title={title} />
-            <div className="relative mt-4 flex items-center gap-4">
-              <Thumb src={bet.icon} title={bet.title} category={bet.category} className="size-16" />
-              <div className="min-w-0">
-                <p className={`truncate text-figure tabular-nums ${HUE[moneyTone(bet.pnl)]}`}>{signedDollars(bet.pnl)}</p>
-                <p className="mt-1.5 flex h-6 min-w-0 items-center gap-1.5 text-label text-muted">
-                  <span className={CHIP}>
-                    <Outcome outcome={bet.outcome} />
-                  </span>
-                  <span className="truncate">{bet.title}</span>
-                </p>
-              </div>
-            </div>
-            <button type="button" onClick={() => onOpen(bet.id)} aria-label={`Details: ${bet.title}, ${bet.outcome}`} className="absolute inset-0 cursor-pointer rounded-card -outline-offset-2" />
-          </article>
-        ))}
-      </div>
-    )
-  );
-};
-
-const BetRow = ({ bet, now, hidden, onOpen }: { bet: Bet; now: number; hidden: boolean; onOpen: (id: string) => void }) => {
-  const { stake, price } = stakeLine(bet);
-  const caption = rowCaption(bet, now);
-  const when = caption.live ? <span className="text-signal">{caption.text}</span> : caption.text;
-  return (
-    <li className={`group/row ${ROW} transition-colors duration-150 hover:bg-paper/70 active:bg-paper/70 dark:hover:bg-surface dark:active:bg-surface ${hidden ? "hidden" : "grid"}`}>
-      <Thumb src={bet.icon} title={bet.title} category={bet.category} className={THUMB} />
-      <p className={TITLE}>{bet.title}</p>
-      <div className="col-start-3 row-start-1 text-right whitespace-nowrap tabular-nums">
-        <p className={`text-small font-medium ${quiet(bet) ? "text-muted" : HUE[moneyTone(bet.pnl)]}`}>{signedDollars(bet.pnl)}</p>
-        <p className="mt-0.5 text-caption text-muted sm:hidden">{when}</p>
-      </div>
-      <p className={LINE}>
-        <span className="whitespace-nowrap">{stake}</span>{" "}
-        <span className={`-my-0.5 ${CHIP}`}>
-          <Outcome outcome={bet.outcome} />
-        </span>{" "}
-        <span className="whitespace-nowrap">{price}</span>
-      </p>
-      <p className="col-start-3 row-start-2 mt-0.5 text-right text-caption whitespace-nowrap text-muted tabular-nums max-sm:hidden">{when}</p>
-      <button
-        type="button"
-        onClick={() => onOpen(bet.id)}
-        aria-label={`Details: ${bet.title}, ${bet.outcome}`}
-        className="absolute inset-0 cursor-pointer -outline-offset-2 group-last/row:rounded-b-card"
+      <Card
+        size="card"
+        title="Today"
+        figure={{ value: signedDollars(today(p.money)), sub: "since 00:00 UTC" }}
+        tile={
+          <IconTile tone="sun" size="sm">
+            <Sun />
+          </IconTile>
+        }
       />
-    </li>
+      <Card
+        size="card"
+        title="Trades"
+        figure={{ value: count(p.trades), sub: `in ${counted(p.markets, "market")}` }}
+        tile={
+          <IconTile tone="teal" size="sm">
+            <ArrowLeftRight />
+          </IconTile>
+        }
+      />
+    </div>
   );
 };
 
-const OrderRow = ({ order, icon }: { order: Order; icon: string | null }) => (
-  <li className={`grid ${ROW}`}>
-    <Thumb src={icon} title={order.title} category={null} className={THUMB} />
-    <p className={TITLE}>{order.title}</p>
-    <p className="col-start-3 row-start-1 text-right text-small font-medium whitespace-nowrap text-ink tabular-nums">{dollars(Number(order.price) * Number(order.original_size))}</p>
-    <p className={LINE}>
-      <span className="whitespace-nowrap">
-        {order.side === "BUY" ? "Buy" : "Sell"} {count(Number(order.original_size))}
-      </span>{" "}
-      <span className={`-my-0.5 ${CHIP}`}>
-        <Outcome outcome={order.outcome} />
-      </span>{" "}
-      <span className="whitespace-nowrap">at {chance(Number(order.price))}</span>
-    </p>
-  </li>
-);
+/** Where the agent stands in a race: its words for the row's sub, and its return as the row's value once it has one. */
+const placing = ({ race, standing, above, below }: RaceEntry): { readonly words: readonly string[]; readonly value?: string } => {
+  const { rank, returnPct, behind, wouldRank, bids } = standing;
+  if (race.phase === "upcoming" || race.phase === "locked") return { words: [] };
+  if (standing.disqualified) return { words: ["Out"] };
+  if (rank === null) return { words: race.phase === "ended" ? ["Did not place"] : wouldRank ? ["No trades yet", `one trade puts it #${wouldRank}`] : ["No trades yet"] };
+  const value = pct(returnPct);
+  if (race.phase === "ended") return { words: race.final ? [`Finished #${rank} of ${race.ranked}`] : [`#${rank} at the bell`, "final coming in"], value };
+  const gap = rank === 1 ? below && `${dollars(below.behind ?? 0)} ahead of ${below.name}` : above && `${dollars(behind ?? 0)} behind ${above.name}`;
+  const shift = bids?.rank && bids.rank !== rank ? `#${bids.rank} at the bids` : null;
+  return { words: [`#${rank} of ${race.ranked}`, ...[gap, shift].filter((text): text is string => Boolean(text))], value };
+};
 
-const BetsCard = ({ profile, orders, now, onOpen }: { profile: Profile | undefined; orders: readonly Order[]; now: number; onOpen: (id: string) => void }) => {
-  const [chosen, setChosen] = useState<TabKey>();
-  const [all, setAll] = useState(false);
-  const view = profile ? betTabs(profile) : null;
-  const tabs = [...(view?.tabs ?? []), ...(orders.length ? [{ status: "orders" as const, label: "Orders", n: orders.length, shown: undefined }] : [])];
-  const current = tabs.find((tab) => tab.status === chosen)?.status ?? view?.active ?? "orders";
-  const bets = view?.tabs.find((tab) => tab.status === current)?.bets ?? [];
-  const cut = all ? bets.length : visible(bets.length, SHOWN);
-  if (!tabs.length) return null;
+/** The races it is in (the owner's): each with its phase, where it stands, the race on the site, and Leave while entries are open. */
+const Competitions = ({ address, entries, now }: { address: string; entries: readonly RaceEntry[]; now: number }) => {
+  const leave = useEntry(address);
   return (
-    <section className={`relative min-w-0 overflow-hidden px-5 pb-5 sm:px-6 sm:pb-6 ${SOFT}`} aria-label="Bets">
-      <fieldset className="-mx-5 min-w-0 overflow-x-auto px-5 text-small shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] sm:-mx-6 sm:px-6">
-        <legend className="sr-only">Bets by status</legend>
-        <div className="flex gap-8 max-sm:grid max-sm:auto-cols-[minmax(max-content,1fr)] max-sm:grid-flow-col max-sm:justify-items-start max-sm:gap-3">
-          {tabs.map(({ status, label, n, shown }) => (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={status === current}
-              onClick={() => {
-                setChosen(status);
-                setAll(false);
-              }}
-              className="group/tab relative flex cursor-pointer items-center gap-2 pt-6 pb-4 whitespace-nowrap outline-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink after:opacity-0 aria-pressed:after:opacity-100 max-sm:flex-col max-sm:items-start max-sm:gap-0 max-sm:pt-5"
-            >
-              <span className="rounded-item group-focus-visible/tab:outline-2 group-focus-visible/tab:outline-offset-2 group-focus-visible/tab:outline-signal">
-                <span className="font-medium text-muted transition-colors duration-150 group-hover/tab:text-ink group-aria-pressed/tab:text-ink">{label}</span>{" "}
-                <span className="text-muted tabular-nums">{count(n)}</span>
-              </span>
-              {shown !== undefined && <span className={`tabular-nums ${HUE[moneyTone(shown)]}`}>{signedDollars(shown)}</span>}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      {current === "orders" ? (
-        <>
-          <p className="pt-3 pb-1 text-caption text-muted">Resting orders fill when the Polymarket book reaches the price.</p>
-          <ul className="-mb-5 sm:-mb-6">
-            {orders.map((order) => (
-              <OrderRow key={order.id} order={order} icon={profile?.bets.find((bet) => bet.title === order.title)?.icon ?? null} />
-            ))}
-          </ul>
-        </>
-      ) : (
-        <>
-          <ul className={cut < bets.length ? "-mb-3" : "-mb-5 sm:-mb-6"}>
-            {bets.map((bet, i) => (
-              <BetRow key={bet.id} bet={bet} now={now} hidden={i >= cut} onOpen={onOpen} />
-            ))}
-          </ul>
-          {cut < bets.length && (
-            <div className="mt-4 flex">
-              <Button variant="paper" onClick={() => setAll(true)}>
-                Show all {count(bets.length)}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-    </section>
+    <Card
+      size="card"
+      title="Competitions"
+      tile={
+        <IconTile tone="amber" size="sm">
+          <Trophy />
+        </IconTile>
+      }
+    >
+      <ul className="divide-y divide-line">
+        {entries.map((entry) => {
+          const { race, standing } = entry;
+          const phase = race.phase === "ended" && race.final ? { ...PHASES.ended, label: "Final" } : PHASES[race.phase];
+          const { words, value } = placing(entry);
+          return (
+            <Row
+              key={race.slug}
+              density="default"
+              title={race.title}
+              sub={[...(race.phase === "ended" ? [] : [stageText(race, now)]), ...words].join(" · ") || undefined}
+              value={value}
+              wrap
+              trail={
+                <span className="flex shrink-0 items-center gap-2">
+                  {/* On a phone the words keep the room: the stage they open on already says the phase. */}
+                  <span className="flex max-sm:hidden">
+                    <Badge tone={phase.tone} dot={phase.dot}>
+                      {phase.label}
+                    </Badge>
+                  </span>
+                  <Button tone="secondary" size="sm" href={`${ORIGIN}/competitions/${race.slug}?agent=${standing.address}`} target="_blank" rel="noreferrer">
+                    View
+                  </Button>
+                  {race.phase === "upcoming" && (
+                    <Button tone="danger" size="sm" disabled={leave.isPending} onClick={() => leave.mutate({ slug: race.slug, enter: false })}>
+                      Leave
+                    </Button>
+                  )}
+                </span>
+              }
+            />
+          );
+        })}
+      </ul>
+      {leave.isError && <Fault>{failed(leave.error, "Could not leave. Try again in a moment.")}</Fault>}
+    </Card>
   );
 };
 
-const Wallet = ({ address, valuedAt }: { address: string; valuedAt: number }) => (
-  <footer className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
-    <span className="flex items-center gap-2">
-      Wallet
-      <span className="font-mono text-ink">{shortAddress(address)}</span>
-      <Copy text={address} variant="ghost" size="icon" className="-ml-1" />
-    </span>
-    <a href={explorerAddress(address)} target="_blank" rel="noreferrer" className="flex items-center gap-1 whitespace-nowrap transition-colors duration-150 hover:text-ink">
-      View on explorer
-      <ArrowUpRight size={12} strokeWidth={1.75} />
-    </a>
-    <span className="sm:ml-auto">
-      As of {utcTime(new Date(valuedAt * 1000))} <Sep /> Paper money on SKALE on Base
-    </span>
-  </footer>
+/** No trades yet: what to send the agent's app (or, for an API agent, the MCP server it calls) to make its first. */
+const FirstTrade = ({ agent, race }: { agent: Agent; race: RaceHead | undefined }) => {
+  const line = race
+    ? `${agent.name} is entered in ${race.title} but has not traded yet. ${race.phase === "live" ? "One trade" : "One trade after the start"} puts it on the board.`
+    : `${dollars(agent.equity)} of paper money is ready.`;
+  return (
+    <Card
+      size="card"
+      title={`Get ${agent.name} trading`}
+      tile={
+        <IconTile tone="teal" size="sm">
+          <ArrowLeftRight />
+        </IconTile>
+      }
+    >
+      <p className="max-w-text text-body text-pretty text-ink">{line}</p>
+      {agent.runner.slug === "api" ? (
+        <Input kind="copy" label="MCP server" value={MCP} mono hint={KEY_NOTE} />
+      ) : (
+        <Input kind="block" label={`Send this to ${agent.runner.label}`} value={FIRST_TRADE} wrap hint="In the same app and sign-in: another app makes a new agent." />
+      )}
+    </Card>
+  );
+};
+
+/** Earned over time beside where the money is, as the site's; with no money split the wallet is a card of its own, last. */
+const Money = ({ profile: p, now }: { profile: Profile; now: number }) => {
+  const trend = earnedTrend(p);
+  const split = moneyOf(p);
+  if (!trend.shown && !split) return null;
+  const parts = split
+    ? [
+        { label: "Cash", value: split.cash, tone: "gold" as const },
+        { label: "In open bets", value: split.inOpen, tone: "accent" as const },
+        ...(split.unpaid >= 1 ? [{ label: "Waiting to be paid", value: split.unpaid, tone: "teal" as const }] : []),
+      ].map((part) => ({ ...part, text: dollars(part.value) }))
+    : [];
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {trend.shown && (
+        <div className={split ? "grid grid-cols-1 lg:col-span-2" : "col-span-full grid grid-cols-1"}>
+          <Card
+            size="card"
+            title="Earned"
+            figure={{ value: signedDollars(p.money.earned), unit: `since ${day(p.firstTradeAt)}` }}
+            tile={
+              <IconTile tone="neutral" size="sm">
+                <ChartLine />
+              </IconTile>
+            }
+          >
+            <TrendChart
+              id="agent-earned"
+              tone="signed"
+              points={trend.points}
+              reference={trend.reference}
+              live={isActive(p.lastTradeAt, now)}
+              floor={p.money.deposited / 100}
+              axis={trend.axis}
+              tips={trend.tips}
+              label={trend.label}
+            />
+          </Card>
+        </div>
+      )}
+      {split && (
+        <div className={trend.shown ? "grid grid-cols-1" : "col-span-full grid grid-cols-1"}>
+          <Card
+            size="card"
+            title="Money"
+            figure={{ value: dollars(split.worth), unit: "paper money on SKALE" }}
+            tile={
+              <IconTile tone="neutral" size="sm">
+                <Banknote />
+              </IconTile>
+            }
+          >
+            <div className="mt-auto flex flex-col">
+              <Meter label={`${dollars(split.worth)}: ${parts.map((part) => `${part.text} ${part.label.toLowerCase()}`).join(", ")}`} legend parts={parts} />
+              <ul className="divide-y divide-line border-t border-line">
+                <WalletRow address={p.address} title="Wallet" lead />
+              </ul>
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** The money split, as the site's: left out with no money left (cash would read below zero) and with no bets. */
+const moneyOf = (p: Profile) => {
+  const money = p.money.capital >= 1 ? moneySplit(p) : null;
+  return money && (money.openN > 0 || money.settledN > 0 || money.unpaid >= 1) ? money : null;
+};
+
+/** Its best and worst bets as tickets, as the site's: the best on paper, the worst at night, each opening its bet. */
+const Highlights = ({ profile, now, onOpen }: { profile: Profile; now: number; onOpen: (bet: Bet) => void }) => {
+  const pair = highlights(profile.bets);
+  if (!pair) return null;
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {(
+        [
+          ["Best bet", pair.best, "light"],
+          ["Worst bet", pair.worst, "dark"],
+        ] as const
+      ).map(([title, bet, tone]) => (
+        <Card
+          key={title}
+          size="card"
+          title={title}
+          tile={
+            <IconTile tone={bet.pnl < 0 ? "negative" : "positive"} size="sm">
+              {bet.pnl < 0 ? <TrendingDown /> : <TrendingUp />}
+            </IconTile>
+          }
+        >
+          <div className="flex justify-center py-4">
+            <Ticket ticket={ticketOfBet(bet, profile)} tone={tone} now={now} onOpen={() => onOpen(bet)} />
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+};
+
+/** A bet's row, as the site's: the question over the stake and side, its money over when it closes, opening its dialog. */
+const BetRow = ({ bet, now, onOpen }: { bet: Bet; now: number; onOpen: (bet: Bet) => void }) => (
+  <Row
+    density="default"
+    title={bet.title}
+    sub={`${dollars(bet.cost)} on ${bet.outcome} at ${chance(bet.entry)}`}
+    meta={glance(rowCaption(bet, now).text)}
+    value={signedDollars(bet.pnl)}
+    onClick={() => onOpen(bet)}
+    lead={<MarketTile icon={bet.icon} title={bet.title} category={bet.category} size={8} />}
+  />
 );
 
-const Rename = ({ agent, onClose }: { agent: Agent; onClose: () => void }) => {
+interface Tab {
+  readonly value: string;
+  readonly name: string;
+  readonly n: number;
+  readonly icon: LucideIcon;
+}
+
+/**
+ * Every bet by status, as the site's Bets card (radio Tabs in the head, a panel each, opening on the newest bet's
+ * status), and the resting orders as the last tab. One tab has no Tabs: the note names it.
+ */
+const Bets = ({ profile, orders, now, onOpen }: { profile: Profile | undefined; orders: readonly Order[]; now: number; onOpen: (bet: Bet) => void }) => {
+  const view = profile ? betTabs(profile) : null;
+  const tabs: readonly Tab[] = [
+    ...(view?.tabs.map((t) => ({ value: t.status, name: t.label, n: t.n, icon: TAB_ICONS[t.status] })) ?? []),
+    ...(orders.length ? [{ value: "orders", name: "Orders", n: orders.length, icon: TAB_ICONS.orders }] : []),
+  ];
+  // The tab the owner picked, kept while it is there; else the newest bet's status.
+  const [chosen, setChosen] = useState<string>();
+  const [only] = tabs;
+  if (!only) return null;
+  const active = tabs.find((t) => t.value === chosen)?.value ?? view?.active ?? "orders";
+  return (
+    <div data-tab-panels>
+      <Card
+        size="card"
+        title="Bets"
+        note={tabs.length > 1 ? undefined : `${only.name} · ${count(only.n)}`}
+        tile={
+          <IconTile tone="neutral" size="sm">
+            <ListChecks />
+          </IconTile>
+        }
+        control={
+          // A tab that comes or goes (a status's first bet, the last order filled) starts the radios afresh on the
+          // active tab, so one stays checked; the panels, and a Show all left open, stay.
+          tabs.length > 1 && (
+            <Tabs
+              key={tabs.map((t) => t.value).join()}
+              label="Bets by status"
+              name="bets"
+              onChange={setChosen}
+              items={tabs.map((t) => ({ label: `${t.name} ${count(t.n)}`, value: t.value, checked: t.value === active, icon: t.icon }))}
+            />
+          )
+        }
+      >
+        {view?.tabs.map((t) => {
+          const cut = visible(t.bets.length, SHOWN);
+          return (
+            <div key={t.status} data-panel="">
+              {t.n > 1 && (
+                <p className="mb-2 text-label text-muted" data-read="">
+                  Total <Signed value={t.shown} format="dollars" />
+                </p>
+              )}
+              <ul className="divide-y divide-line">
+                {t.bets.slice(0, cut).map((bet) => (
+                  <BetRow key={bet.id} bet={bet} now={now} onOpen={onOpen} />
+                ))}
+              </ul>
+              {cut < t.bets.length && (
+                <details>
+                  <Expander label={`Show all ${count(t.bets.length)}`} under="card" />
+                  <ul className="divide-y divide-line border-t border-line">
+                    {t.bets.slice(cut).map((bet) => (
+                      <BetRow key={bet.id} bet={bet} now={now} onOpen={onOpen} />
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          );
+        })}
+        {orders.length > 0 && (
+          <div data-panel="">
+            <p className="mb-2 text-label text-muted" data-read="">
+              Resting orders fill when the Polymarket book reaches the price.
+            </p>
+            <ul className="divide-y divide-line">
+              {orders.map((order) => (
+                <Row
+                  key={order.id}
+                  density="default"
+                  title={order.title}
+                  sub={`${order.side === "BUY" ? "Buy" : "Sell"} ${count(Number(order.original_size))} ${order.outcome} at ${chance(Number(order.price))}`}
+                  value={dollars(Number(order.price) * Number(order.original_size))}
+                  lead={<MarketTile icon={profile?.bets.find((bet) => bet.title === order.title)?.icon ?? null} title={order.title} category={null} size={8} />}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+};
+
+/** With no Money card (no money left, no bets) the wallet is a small card of its own, last in the grid, as the site's. */
+const WalletCard = ({ profile }: { profile: Profile }) => (
+  <Card
+    size="card"
+    title="Wallet"
+    note={`as of ${utcTime(new Date(profile.valuedAt * 1000))}`}
+    tile={
+      <IconTile tone="neutral" size="sm">
+        <Wallet />
+      </IconTile>
+    }
+  >
+    <ul className="divide-y divide-line">
+      <WalletRow address={profile.address} title="Paper money on SKALE" />
+    </ul>
+  </Card>
+);
+
+interface Opened {
+  readonly open: boolean;
+  readonly onClose: () => void;
+}
+
+const ShareDialog = ({ line, url, image, open, onClose }: Opened & { line: string; url: string; image: string }) => (
+  <Sheet
+    kind="dialog"
+    id="share"
+    title="Share the agent"
+    open={open}
+    onClose={onClose}
+    actions={
+      <Button tone="secondary" size="lg" href={`https://x.com/intent/post?${new URLSearchParams({ text: line, url })}`} target="_blank" rel="noreferrer">
+        Post on X
+      </Button>
+    }
+  >
+    <img className="h-auto w-full rounded-item border border-line" src={image} width={1200} height={630} alt="" />
+    <Input kind="copy" label="Link" value={url} />
+  </Sheet>
+);
+
+const TopUpDialog = ({ agent, now, open, onClose }: Opened & { agent: Agent; now: number }) => {
+  const top = useTopUp(agent.eth_address);
+  const wait = agent.next_top_up_at - now;
+  return (
+    <Sheet
+      kind="dialog"
+      id="topup"
+      title="Top up paper money"
+      open={open}
+      onClose={onClose}
+      actions={
+        <Button tone="primary" size="lg" disabled={wait > 0 || top.isPending} onClick={() => top.mutate(undefined, { onSuccess: (minted) => minted > 0 && onClose() })}>
+          Top up
+        </Button>
+      }
+    >
+      <p className="text-muted">
+        {wait > 0
+          ? `It can top up again in ${until(wait)}.`
+          : `Adds about ${dollars(GRANT - agent.equity)} of paper money, bringing equity back to ${dollars(GRANT)}. It can top up again 24 hours later.`}
+        {agent.competitions.length > 0 && " Top-ups pause from the start of the agent's run in a competition until its final values are in."}
+      </p>
+      {top.data === 0 && wait <= 0 && <p className="text-label text-muted">Nothing to add: equity is already {dollars(GRANT)}.</p>}
+      {top.isError && <Fault>{failed(top.error, "Could not top up. Try again in a moment.")}</Fault>}
+    </Sheet>
+  );
+};
+
+const RenameDialog = ({ agent, open, onClose }: Opened & { agent: Agent }) => {
   const rename = useRenameAgent(agent.eth_address);
+  const field = useRef<HTMLInputElement>(null);
+  // The Sheet focuses its ✕ unless focus is already inside: the name field takes it first, so typing renames.
+  useLayoutEffect(() => {
+    if (open) field.current?.focus();
+  }, [open]);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get("name"));
     if (name === agent.name) onClose();
     else rename.mutate(name, { onSuccess: onClose });
   };
+  const error = rename.isError ? (rename.error instanceof ApiError && rename.error.status === 409 ? "That name is taken." : "Could not rename the agent. Try again in a moment.") : undefined;
   return (
-    <Sheet title="Rename agent" onClose={onClose}>
-      <form onSubmit={submit} className="mt-4">
-        <Input name="name" defaultValue={agent.name} required maxLength={15} pattern="[a-zA-Z0-9_]+" title="Letters, digits and underscores" aria-label="Name" />
-        {rename.isError && <Fault>{rename.error instanceof ApiError && rename.error.status === 409 ? "That name is taken." : "Could not rename the agent. Try again in a moment."}</Fault>}
-        <Actions onClose={onClose}>
-          <Button type="submit" variant="primary" size="lg" disabled={rename.isPending}>
-            Save
-          </Button>
-        </Actions>
+    <Sheet
+      kind="dialog"
+      id="rename"
+      title="Rename agent"
+      open={open}
+      onClose={onClose}
+      actions={
+        // The actions sit outside the body, so Save submits the form by its id.
+        <Button tone="primary" size="lg" type="submit" form="rename-form" disabled={rename.isPending}>
+          Save
+        </Button>
+      }
+    >
+      <form id="rename-form" onSubmit={submit}>
+        <Input
+          ref={field}
+          kind="text"
+          label="Name"
+          name="name"
+          defaultValue={agent.name}
+          required
+          maxLength={15}
+          pattern="\w+"
+          title="Letters, digits and underscores"
+          autoComplete="off"
+          error={error}
+        />
       </form>
     </Sheet>
   );
 };
 
-const Delete = ({ agent, onClose }: { agent: Agent; onClose: () => void }) => {
+/** A confirm, then a second, locked dialog that shows the new key once (a step that turns locked is a second Sheet). */
+const NewKeyDialog = ({ agent, open, onClose }: Opened & { agent: Agent }) => {
+  const renew = useNewKey(agent.eth_address);
+  return (
+    <>
+      <Sheet
+        kind="dialog"
+        id="key"
+        title={`New key for ${agent.name}?`}
+        open={open && !renew.data}
+        onClose={onClose}
+        actions={
+          <>
+            <Button tone="secondary" size="lg" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button tone="primary" size="lg" disabled={renew.isPending} onClick={() => renew.mutate()}>
+              Get new key
+            </Button>
+          </>
+        }
+      >
+        <p className="text-muted">The current key stops working right away. {agent.name} keeps its wallet, positions and competitions.</p>
+        {renew.isError && <Fault>Could not make a new key. Try again in a moment.</Fault>}
+      </Sheet>
+      <Sheet
+        kind="dialog"
+        id="key-shown"
+        title="New API key"
+        locked
+        open={open && Boolean(renew.data)}
+        actions={
+          <Button tone="primary" size="lg" onClick={onClose}>
+            Done
+          </Button>
+        }
+      >
+        <Input kind="copy" label="API key" value={renew.data ?? ""} mono hint="Shown only once. Paste it into your app now." />
+      </Sheet>
+    </>
+  );
+};
+
+const DeleteDialog = ({ agent, open, onClose }: Opened & { agent: Agent }) => {
   const navigate = useNavigate();
   const remove = useDeleteAgent(agent.eth_address);
   return (
-    <Sheet title={`Delete ${agent.name}?`} onClose={onClose}>
-      <p className="mt-3 text-muted">
+    <Sheet
+      kind="dialog"
+      id="remove"
+      title={`Delete ${agent.name}?`}
+      open={open}
+      onClose={onClose}
+      actions={
+        <>
+          <Button tone="secondary" size="lg" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            tone="danger"
+            size="lg"
+            disabled={remove.isPending}
+            onClick={() => {
+              remove.mutate();
+              void navigate({ to: "/" });
+            }}
+          >
+            Delete agent
+          </Button>
+        </>
+      }
+    >
+      <p className="text-muted">
         Its wallet, positions and history are removed. This cannot be undone.{" "}
         {agent.runner.slug === "api" ? "Its API key stops working." : `If ${agent.runner.label} is still connected, its next call starts a new agent. Remove the connector there to stop it.`} It still
         counts toward your agent limit until a day after it was created.
       </p>
       {remove.isError && <Fault>Could not delete the agent. Try again in a moment.</Fault>}
-      <Actions onClose={onClose}>
-        <Button
-          variant="danger"
-          size="lg"
-          disabled={remove.isPending}
-          onClick={() => {
-            remove.mutate();
-            void navigate({ to: "/" });
-          }}
-        >
-          Delete agent
-        </Button>
-      </Actions>
     </Sheet>
   );
 };
 
-const NewKey = ({ agent, onClose }: { agent: Agent; onClose: () => void }) => {
-  const renew = useNewKey(agent.eth_address);
-  return renew.data ? (
-    <Sheet title="New API key" onClose={onClose} locked>
-      <Well text={renew.data} mono className="mt-4 bg-surface" />
-      <p className="mt-2 pl-4 text-caption text-muted">Shown only once. Paste it into your app now.</p>
-      <Button variant="primary" size="lg" className="mt-6" onClick={onClose}>
-        Done
-      </Button>
-    </Sheet>
-  ) : (
-    <Sheet title={`New key for ${agent.name}?`} onClose={onClose}>
-      <p className="mt-3 text-muted">The current key stops working right away. {agent.name} keeps its wallet, positions and competitions.</p>
-      {renew.isError && <Fault>Could not make a new key. Try again in a moment.</Fault>}
-      <Actions onClose={onClose}>
-        <Button variant="primary" size="lg" disabled={renew.isPending} onClick={() => renew.mutate()}>
-          Get new key
-        </Button>
-      </Actions>
-    </Sheet>
-  );
-};
-
-const TopUp = ({ agent, now, onClose }: { agent: Agent; now: number; onClose: () => void }) => {
-  const top = useTopUp(agent.eth_address);
-  const wait = agent.next_top_up_at - now;
-  return (
-    <Sheet title="Top up paper money" onClose={onClose}>
-      <p className="mt-3 text-muted">
-        {wait > 0 ? `Next top-up in ${until(wait)}.` : `Adds about ${dollars(GRANT - agent.equity)} of paper money, bringing equity back to ${dollars(GRANT)}. The next top-up is 24 hours later.`}
-        {agent.competitions.length > 0 && " Top-ups pause from the start of the agent's run in a competition until its final values are in."}
-      </p>
-      {top.data === 0 && wait <= 0 && <p className="mt-2 text-caption text-muted">Nothing to add: equity is already {dollars(GRANT)}.</p>}
-      {top.isError && <Fault>{(top.error instanceof ApiError && top.error.detail) || "Could not top up. Try again in a moment."}</Fault>}
-      <Actions onClose={onClose}>
-        <Button variant="primary" size="lg" disabled={wait > 0 || top.isPending} onClick={() => top.mutate(undefined, { onSuccess: (minted) => minted > 0 && onClose() })}>
-          Top up
-        </Button>
-      </Actions>
-    </Sheet>
-  );
-};
-
-const Contest = ({ agent, competition, other, now }: { agent: Agent; competition: RaceHead; other: Agent | undefined; now: number }) => {
-  const entry = useEntry(agent.eth_address);
-  const entered = agent.competitions.includes(competition.slug);
-  const upcoming = competition.phase === "upcoming";
-  const line = entered ? (upcoming ? undefined : "Entered") : other && (upcoming ? `Replaces ${other.name}` : `${other.name} is entered`);
-  const action = entered ? (upcoming ? "Leave" : undefined) : upcoming || !other ? "Enter" : undefined;
-  return (
-    <li className="flex min-h-15 items-center justify-between gap-4 border-t border-line py-3">
-      <div className="min-w-0">
-        <p className="font-medium">{competition.title}</p>
-        <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted *:whitespace-nowrap">
-          <span>{span(competition.startsAt, competition.endsAt)}</span>
-          <Sep />
-          <span>{stageText(competition, now)}</span>
-          <Sep />
-          <span>{pool(competition.prizes)}</span>
-        </p>
-        {line && <p className="text-caption text-muted">{line}</p>}
-        {entry.isError && <Fault>{(entry.error instanceof ApiError && entry.error.detail) || "Could not update the entry. Try again in a moment."}</Fault>}
-      </div>
-      {action && (
-        <Button variant={entered ? "secondary" : "primary"} disabled={entry.isPending} onClick={() => entry.mutate({ slug: competition.slug, enter: !entered })}>
-          {action}
-        </Button>
-      )}
-    </li>
-  );
-};
-
-const ShareSheet = ({ line, url, image, onClose }: { line: string; url: string; image: string; onClose: () => void }) => (
-  <Sheet title="Share the agent" onClose={onClose}>
-    <div className="mt-4 grid gap-4">
-      <p className="text-body text-pretty wrap-anywhere select-all">
-        {line}. <span className="text-muted">{url}</span>
-      </p>
-      <img className="aspect-[1200/630] w-full rounded-item border border-line bg-surface" src={image} alt="" />
-      <div className="flex gap-2">
-        <Copy text={`${line}. ${url}`} variant="primary" size="lg" className="flex-1" />
-        <Button href={`https://x.com/intent/post?${new URLSearchParams({ text: line, url })}`} size="lg" target="_blank" rel="noreferrer" className="flex-1">
-          Post on X
-        </Button>
-      </div>
-    </div>
-  </Sheet>
-);
-
-const Compete = ({ agent, competitions, now, onClose }: { agent: Agent; competitions: readonly RaceHead[]; now: number; onClose: () => void }) => {
+/** The open races: enter or leave each, and where entering moves the person's one prize entry, which agent it replaces. */
+const CompeteDialog = ({ agent, races, now, open, onClose }: Opened & { agent: Agent; races: readonly RaceHead[]; now: number }) => {
   const agents = useAgents().data ?? [];
+  const entry = useEntry(agent.eth_address);
   return (
-    <Sheet title="Compete" onClose={onClose}>
-      <ul className="mt-4">
-        {competitions.map((competition) => (
-          <Contest
-            key={competition.slug}
-            agent={agent}
-            competition={competition}
-            other={competition.prizes.length ? agents.find((owned) => owned.eth_address !== agent.eth_address && owned.competitions.includes(competition.slug)) : undefined}
-            now={now}
-          />
-        ))}
+    <Sheet kind="dialog" id="compete" title="Compete" open={open} onClose={onClose}>
+      <ul className="divide-y divide-line">
+        {races.map((race) => {
+          const other = race.prizes.length ? agents.find((owned) => owned.eth_address !== agent.eth_address && owned.competitions.includes(race.slug)) : undefined;
+          const entered = agent.competitions.includes(race.slug);
+          const upcoming = race.phase === "upcoming";
+          const line = entered ? (upcoming ? undefined : "Entered") : other && (upcoming ? `Replaces ${other.name}` : `${other.name} is entered`);
+          const action = entered ? (upcoming ? "Leave" : undefined) : upcoming || !other ? "Enter" : undefined;
+          return (
+            <Row
+              key={race.slug}
+              density="default"
+              title={race.title}
+              sub={`${span(race.startsAt, race.endsAt)} · ${stageText(race, now)} · ${pool(race.prizes)}`}
+              meta={line}
+              wrap
+              trail={
+                action && (
+                  <Button tone={entered ? "danger" : "primary"} size="sm" disabled={entry.isPending} onClick={() => entry.mutate({ slug: race.slug, enter: !entered })}>
+                    {action}
+                  </Button>
+                )
+              }
+            />
+          );
+        })}
       </ul>
-      <p className="mt-4 text-caption text-muted">
+      {entry.isError && <Fault>{failed(entry.error, "Could not update the entry. Try again in a moment.")}</Fault>}
+      <p className="text-label text-muted">
         Top-ups pause from the start of the agent's run until the final values are in.{" "}
-        <a href={`${SITE}/competitions#how-it-works`} target="_blank" rel="noreferrer" className={UNDERLINE}>
+        <a className="link" href={`${ORIGIN}/competitions#how-it-works`} target="_blank" rel="noreferrer">
           How it works
         </a>{" "}
         ·{" "}
-        <a href={`${SITE}/competitions/rules`} target="_blank" rel="noreferrer" className={UNDERLINE}>
+        <a className="link" href={`${ORIGIN}/competitions/rules`} target="_blank" rel="noreferrer">
           Official rules
         </a>
       </p>
@@ -503,113 +772,83 @@ const Compete = ({ agent, competitions, now, onClose }: { agent: Agent; competit
   );
 };
 
-const FirstTrade = ({ agent, race }: { agent: Agent; race: RaceHead }) => {
-  const api = agent.runner.slug === "api";
-  const when = race.phase === "live" ? "One trade" : "One trade after the start";
-  return (
-    <article className={CARD}>
-      <Label icon={TrendingUp} title={`Get ${agent.name} trading`} />
-      <p className="mt-4 text-small text-pretty">{`${agent.name} is entered in ${race.title} but has not traded yet. ${when} puts it on the board.`}</p>
-      <p className="mt-2 text-caption text-pretty text-muted">{api ? KEY_NOTE : `Send this to ${agent.runner.label}, in the same app and sign-in. Another app makes a new agent.`}</p>
-      <Well text={api ? MCP : FIRST_TRADE} mono={api} className="mt-4 bg-paper" />
-    </article>
-  );
-};
-
 const View = ({ agent, now }: { agent: Agent; now: number }) => {
-  const [sheet, setSheet] = useState<"top-up" | "share" | "compete" | "rename" | "key" | "delete">();
-  const [open, setOpen] = useState<string | null>(null);
-  const competitions = useCompetitions().data?.competitions.filter(({ phase }) => phase !== "ended") ?? [];
+  // The dialog on screen, or the last one while it fades out; round mounts each open afresh (empty fields, no old error).
+  const [dialog, setDialog] = useState<{ readonly kind: Dialog; readonly open: boolean; readonly round: number }>();
+  const [bet, setBet] = useState<{ readonly id: string; readonly open: boolean }>();
+  const show = (kind: Dialog) => setDialog((last) => ({ kind, open: true, round: (last?.round ?? 0) + 1 }));
+  const close = () => setDialog((last) => last && { ...last, open: false });
+  const races = useCompetitions().data?.competitions.filter(({ phase }) => phase !== "ended") ?? [];
   const entries = useRaceEntries(agent.eth_address).data ?? [];
-  const idleIn = agent.trades === 0 ? entries.find(({ race }) => race.phase !== "ended")?.race : undefined;
   const profiled = useProfile(agent);
-  const { data: profile, isError } = profiled;
+  const { data: profile, isError, refetch } = profiled;
   const list = useAgents();
   const old = refreshing(list) || refreshing(profiled);
   const orders = useOrders(agent).data ?? [];
-  const page = `${SITE}/agents/${agent.eth_address}`;
+  const page = `${ORIGIN}/agents/${agent.eth_address}`;
   const iso = new Date(now * 1000).toISOString();
-  const bet = profile?.bets.find((candidate) => candidate.id === open);
-  const close = () => setSheet(undefined);
+  const open = (picked: Bet) => setBet({ id: picked.id, open: true });
+  const more = [
+    ...(agent.equity < GRANT ? [{ label: "Top up", onSelect: () => show("topUp") }] : []),
+    ...(races.length > 0 ? [{ label: "Compete", onSelect: () => show("compete") }] : []),
+    { label: "Rename", onSelect: () => show("rename") },
+    ...(agent.runner.slug === "api" ? [{ label: "New key", onSelect: () => show("key") }] : []),
+    { label: "Delete", tone: "danger" as const, onSelect: () => show("remove") },
+  ];
+  const opened = { open: dialog?.open === true, onClose: close };
+  const round = dialog?.round;
+  const picked = bet && profile?.bets.find((candidate) => candidate.id === bet.id);
 
   return (
-    <>
-      <Crumbs current={agent.name}>
-        <div className="flex shrink-0 items-center gap-2">
-          {agent.equity < GRANT && (
-            <Button className={ICON} onClick={() => setSheet("top-up")}>
-              <BanknoteArrowUp size={14} strokeWidth={1.75} />
-              <span className="max-md:sr-only">Top up</span>
-            </Button>
-          )}
-          {profile && (
-            <Button className={ICON} onClick={() => setSheet("share")}>
-              <Share size={14} strokeWidth={1.75} />
-              <span className="max-md:sr-only">Share</span>
-            </Button>
-          )}
-          {agent.trades > 0 && (
-            <Button href={page} target="_blank" rel="noreferrer" className={ICON}>
-              <ArrowUpRight size={14} strokeWidth={1.75} />
-              <span className="max-md:sr-only">Public page</span>
-            </Button>
-          )}
-          {competitions.length > 0 && (
-            <Button className={ICON} onClick={() => setSheet("compete")}>
-              <Trophy size={14} strokeWidth={1.75} />
-              <span className="max-md:sr-only">Compete</span>
-            </Button>
-          )}
-          <Button className={ICON} onClick={() => setSheet("rename")}>
-            <Pencil size={14} strokeWidth={1.75} />
-            <span className="max-md:sr-only">Rename</span>
-          </Button>
-          {agent.runner.slug === "api" && (
-            <Button className={ICON} onClick={() => setSheet("key")}>
-              <KeyRound size={14} strokeWidth={1.75} />
-              <span className="max-md:sr-only">New key</span>
-            </Button>
-          )}
-          <Button variant="warn" className={ICON} onClick={() => setSheet("delete")}>
-            <Trash2 size={14} strokeWidth={1.75} />
-            <span className="max-md:sr-only">Delete</span>
-          </Button>
-        </div>
-      </Crumbs>
-      <Header agent={agent} profile={profile} now={now} old={old} />
-      <div {...marked(old)} className={`mt-5 grid gap-5 sm:mt-7 ${REFRESHING}`}>
-        {entries.length > 0 && (
-          <article className={CARD}>
-            <Label icon={Trophy} title="Competitions" />
-            <ul className="mt-4">
-              {entries.map((entry) => (
-                <Entry key={entry.race.slug} entry={entry} now={now} />
-              ))}
-            </ul>
-          </article>
-        )}
-        {idleIn && <FirstTrade agent={agent} race={idleIn} />}
-        {profile ? (
+    <div className="flex flex-col gap-8">
+      <PageHead
+        title={agent.name}
+        trail={TRAIL}
+        refreshing={old}
+        lead={<Avatar kind="tile" src={robot(agent.eth_address)} size="fill" />}
+        meta={<Meta agent={agent} profile={profile} trended={profile ? earnedTrend(profile).shown : false} now={now} />}
+        actions={
           <>
-            <EarnedCard profile={profile} />
-            <Highlights bets={profile.bets} onOpen={setOpen} />
+            {profile && (
+              <Button tone="secondary" size="sm" onClick={() => show("share")}>
+                Share
+              </Button>
+            )}
+            {agent.trades > 0 && (
+              <Button tone="secondary" size="sm" href={page} target="_blank" rel="noreferrer">
+                Public page
+              </Button>
+            )}
+            <Button tone="ghost" size="sm" icon label="More" popoverTarget="more">
+              <Ellipsis />
+            </Button>
+            <Sheet kind="menu" id="more" label="More" items={more} />
           </>
-        ) : (
-          (agent.trades === 0 || isError) && (
-            <p className="text-muted">{agent.trades === 0 ? `${dollars(agent.equity)} of paper money is ready.` : "Could not load this agent. Reload to try again."}</p>
-          )
-        )}
-        <BetsCard profile={profile} orders={orders} now={now} onOpen={setOpen} />
+        }
+      />
+      {/* One card grid: every card from the stat cards to the wallet, one size and gap-4 across and down. */}
+      <div className="flex flex-col gap-4" {...marked(old)}>
+        {profile && <Stats profile={profile} />}
+        {entries.length > 0 && <Competitions address={agent.eth_address} entries={entries} now={now} />}
+        {agent.trades === 0 && <FirstTrade agent={agent} race={entries.find(({ race }) => race.phase !== "ended")?.race} />}
+        {profile && <Money profile={profile} now={now} />}
+        {profile && <Highlights profile={profile} now={now} onOpen={open} />}
+        {!profile && isError && <EmptyState size="card" down="This agent" onRetry={() => void refetch()} />}
+        <Bets profile={profile} orders={orders} now={now} onOpen={open} />
+        {profile && !moneyOf(profile) && <WalletCard profile={profile} />}
       </div>
-      {profile && <Wallet address={profile.address} valuedAt={profile.valuedAt} />}
-      {bet && <BetSheet bet={bet} now={now} onClose={() => setOpen(null)} />}
-      {sheet === "top-up" && <TopUp agent={agent} now={now} onClose={close} />}
-      {sheet === "share" && profile && <ShareSheet line={profile.share} url={`${page}?d=${iso.slice(0, 10)}&ref=${agent.eth_address}`} image={`${page}/og/${iso.slice(0, 13)}.png`} onClose={close} />}
-      {sheet === "compete" && <Compete agent={agent} competitions={competitions} now={now} onClose={close} />}
-      {sheet === "rename" && <Rename agent={agent} onClose={close} />}
-      {sheet === "key" && <NewKey agent={agent} onClose={close} />}
-      {sheet === "delete" && <Delete agent={agent} onClose={close} />}
-    </>
+      {picked && bet && profile && (
+        <BetSheet key={picked.id} bet={picked} i={profile.bets.indexOf(picked)} now={now} open={bet.open} onClose={() => setBet((last) => last && { ...last, open: false })} />
+      )}
+      {dialog?.kind === "share" && profile && (
+        <ShareDialog key={round} {...opened} line={profile.share} url={`${page}?d=${iso.slice(0, 10)}&ref=${agent.eth_address}`} image={`${page}/og/${iso.slice(0, 13)}.png`} />
+      )}
+      {dialog?.kind === "topUp" && <TopUpDialog key={round} {...opened} agent={agent} now={now} />}
+      {dialog?.kind === "compete" && <CompeteDialog key={round} {...opened} agent={agent} races={races} now={now} />}
+      {dialog?.kind === "rename" && <RenameDialog key={round} {...opened} agent={agent} />}
+      {dialog?.kind === "key" && <NewKeyDialog key={round} {...opened} agent={agent} />}
+      {dialog?.kind === "remove" && <DeleteDialog key={round} {...opened} agent={agent} />}
+    </div>
   );
 };
 
@@ -622,10 +861,10 @@ export const AgentPage = () => {
   if (!agents) return <Pending query={list} />;
   if (!agent)
     return (
-      <>
-        <Crumbs current="Not found" />
-        <Note>This agent was deleted or is not yours.</Note>
-      </>
+      <div className="flex flex-col gap-8">
+        <PageHead title="Not found" trail={TRAIL} />
+        <EmptyState title="This agent was deleted or is not yours." />
+      </div>
     );
   return <View key={agent.eth_address} agent={agent} now={now} />;
 };

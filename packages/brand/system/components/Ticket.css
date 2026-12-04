@@ -1,0 +1,225 @@
+/* Ticket (web/src/components/site/Ticket.astro, app/src/site/Ticket.tsx): the look its recipe (Ticket.ts) cannot say
+   in classes. Global, so every hook is Ticket's own (data-ticket-*), but data-ticket and data-tilt, which tilt.js (and
+   the console's tilt) set and the agent page's tickets read. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The ticket: 256×352, 16px corners, lifted off what it stands on. The lift is a drop-shadow on the link, cast by
+     its face's real outline (the notches included, which a box shadow would leave bright), and the paper is the
+     face's, since the mask that bites the notches would clip a shadow on the same element. */
+  [data-ticket] {
+    --seam: var(--spacing-16);
+    --notch: var(--spacing-2);
+    /* Where the pointer is across the ticket, 0 to 1 (tilt.js); the middle, flat, until it moves. */
+    --tilt-x: 0.5;
+    --tilt-y: 0.5;
+    width: calc(var(--spacing-16) * 4);
+    height: calc(var(--spacing-16) * 5.5);
+    border-radius: var(--radius-card);
+    filter: var(--raised-lift);
+    /* As a button (opens), nothing of a button's own: no box, its words at the ticket's alignment. */
+    padding: var(--spacing-0);
+    border: 0;
+    background: none;
+    text-align: start;
+    cursor: pointer;
+    transition:
+      translate var(--duration-base) var(--ease-spring),
+      transform var(--duration-slow) var(--ease-spring);
+  }
+  /* The tone against the page: light is the page's scheme, dark the opposite one; at night they swap. */
+  [data-ticket][data-ticket-tone="light"] {
+    color-scheme: light;
+  }
+  [data-ticket][data-ticket-tone="dark"] {
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-ticket][data-ticket-tone="light"] {
+      color-scheme: dark;
+    }
+    [data-ticket][data-ticket-tone="dark"] {
+      color-scheme: light;
+    }
+  }
+  [data-ticket]:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* Under a mouse it rises, and tilts toward the pointer (tilt.js sets --tilt-x and --tilt-y, 0 to 1 across it): the
+     side under the pointer presses in, up to 8° each way, quick while it moves and springing back flat off it. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    [data-ticket]:hover {
+      translate: 0 calc(var(--spacing-1) * -1);
+    }
+    [data-ticket][data-tilt] {
+      transform: perspective(calc(var(--spacing-16) * 12)) rotateX(calc((0.5 - var(--tilt-y)) * 16deg)) rotateY(calc((var(--tilt-x) - 0.5) * 16deg));
+      transition:
+        translate var(--duration-base) var(--ease-spring),
+        transform var(--duration-fast) var(--ease-out);
+    }
+  }
+  /* The face: the stub and the body on paper, two notches bitten out of the top and bottom edges at the seam. */
+  [data-ticket-face] {
+    --hole: transparent var(--notch), var(--color-ink) calc(var(--notch) + var(--spacing-1) / 8);
+    position: relative;
+    grid-template-columns: var(--seam) minmax(0, 1fr);
+    border-radius: inherit;
+    background-color: var(--color-paper);
+    mask:
+      radial-gradient(circle at var(--seam) 0, var(--hole)),
+      radial-gradient(circle at var(--seam) 100%, var(--hole));
+    mask-composite: intersect;
+  }
+
+  /* The edge: a hairline round the face that follows it into each notch, so the cut-outs read on any ground (a light
+     ticket on paper too); the notches themselves stay see-through. Last in the face, so it paints over everything,
+     and never in the way of a click. */
+  [data-ticket-face]::after {
+    --ring: transparent var(--notch), var(--color-line) calc(var(--notch) + var(--spacing-1) / 8),
+      var(--color-line) calc(var(--notch) + var(--spacing-1) / 4), transparent calc(var(--notch) + var(--spacing-1) * 3 / 8);
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    outline: 1px solid var(--color-line);
+    outline-offset: -1px;
+    background:
+      radial-gradient(circle at var(--seam) 0, var(--ring)),
+      radial-gradient(circle at var(--seam) 100%, var(--ring));
+  }
+  /* The stub: on its foil, the robot at the top, the name running down from just under it, the SKALE mark at the
+     bottom; the dashed seam is its right edge, stopping short of the notches. */
+  [data-ticket-stub] {
+    position: relative;
+    padding: var(--spacing-4) 0;
+  }
+  [data-ticket-stub]::after {
+    content: "";
+    position: absolute;
+    inset: var(--spacing-4) 0 var(--spacing-4) auto;
+    border-left: 1px dashed var(--color-line);
+  }
+  /* The foil: the palette's tints in a slanted band, and over them a sheen of light (the paper's own white) that
+     sweeps across as the ticket passes through the screen, and follows the pointer across a tilted ticket. */
+  [data-ticket-foil] {
+    --band: linear-gradient(
+      160deg,
+      var(--color-accent-tint),
+      var(--color-violet-tint),
+      var(--color-pink-tint),
+      var(--color-amber-tint),
+      var(--color-teal-tint),
+      var(--color-accent-tint)
+    );
+    /* Twice, so the band holds its colour on paper (the tints are a tenth of their hue there); at night once. */
+    background: var(--band), var(--band);
+  }
+  [data-ticket][data-ticket-tone="dark"] [data-ticket-foil] {
+    background: var(--band);
+  }
+  [data-ticket-foil]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 30%, var(--navy-100) 50%, transparent 70%) 0 0 / 300% 100% no-repeat;
+    opacity: var(--dimmed);
+    mix-blend-mode: soft-light;
+    transition: background-position var(--duration-slow) var(--ease-out);
+  }
+  [data-ticket][data-ticket-tone="dark"] [data-ticket-foil]::after {
+    mix-blend-mode: overlay;
+  }
+  /* At night the tones swap, and the foils with them: the dark tone is day paper (the band twice, a soft-light sheen),
+     the light tone night (once, overlay). */
+  @media (prefers-color-scheme: dark) {
+    [data-ticket][data-ticket-tone="dark"] [data-ticket-foil] {
+      background: var(--band), var(--band);
+    }
+    [data-ticket][data-ticket-tone="dark"] [data-ticket-foil]::after {
+      mix-blend-mode: soft-light;
+    }
+    [data-ticket][data-ticket-tone="light"] [data-ticket-foil] {
+      background: var(--band);
+    }
+    [data-ticket][data-ticket-tone="light"] [data-ticket-foil]::after {
+      mix-blend-mode: overlay;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      [data-ticket-foil]::after {
+        animation: ticket-foil var(--ease-in-out) both;
+        animation-timeline: view();
+      }
+    }
+    [data-ticket][data-tilt] [data-ticket-foil]::after {
+      animation: none;
+      background-position: calc(var(--tilt-x) * 100%) 0;
+      transition: none;
+    }
+  }
+  @keyframes ticket-foil {
+    from {
+      background-position: 0 0;
+    }
+    to {
+      background-position: 100% 0;
+    }
+  }
+  /* The name runs down the stub from just under the robot. */
+  [data-ticket-who] {
+    writing-mode: vertical-rl;
+  }
+  [data-ticket-skale] {
+    color: var(--color-ink);
+  }
+
+  /* The body: the eyebrow and the market at the top, a dashed tear, the bet, the ledger and the money at the foot. */
+  [data-ticket-body] {
+    padding: var(--spacing-4);
+    gap: var(--spacing-3);
+  }
+  [data-ticket-market-name] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  [data-ticket-bet] {
+    padding-top: var(--spacing-3);
+    border-top: 1px dashed var(--color-line);
+  }
+  [data-ticket-head] {
+    display: -webkit-box;
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 1.75em;
+    line-height: 1.15;
+    font-weight: var(--font-weight-display);
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  [data-ticket-head][data-ticket-fit="small"] {
+    font-size: 1.5em;
+  }
+  [data-ticket-head][data-ticket-fit="smaller"] {
+    font-size: 1.25em;
+  }
+  [data-ticket-tally] {
+    margin-top: auto;
+  }
+  /* The money, the ticket's loudest line: display type at its bold. */
+  [data-ticket-pnl] {
+    font-family: var(--font-display);
+    font-size: 2.5em;
+    line-height: 1.05;
+    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+  }
+  [data-ticket-barcode] {
+    height: var(--spacing-3);
+    fill: var(--color-muted);
+  }
+}

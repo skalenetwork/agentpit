@@ -6,7 +6,7 @@ import { restored } from "./persist";
 import * as schemas from "./schemas";
 import { ApiError, end, type Me, open, request } from "./session";
 
-interface WireAgent {
+export interface WireAgent {
   readonly handle: string | null;
   readonly eth_address: string;
   readonly runner: Runner;
@@ -45,7 +45,7 @@ export interface Order {
   readonly original_size: string;
 }
 
-const agent = ({ handle, equity, earned, trend, ...rest }: WireAgent): Agent => ({
+export const agent = ({ handle, equity, earned, trend, ...rest }: WireAgent): Agent => ({
   ...rest,
   name: handle ?? rest.runner.label,
   equity: usd(equity),

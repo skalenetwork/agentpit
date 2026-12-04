@@ -30,6 +30,7 @@ import Tabs from "../components/system/Tabs.astro";
 import { paperBalance } from "../content/measurements";
 import { app, site } from "../content/site";
 import { agents, autonomy, chats, console as yours, developers, differences, sentence, steps } from "../content/start";
+import AppStack from "../components/site/AppStack.astro";
 import Steps from "../components/site/Steps.astro";
 
 
@@ -78,15 +79,9 @@ const slug = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, "-");
           <IconTile slot="tile" tone="accent" size="sm">
             <Bot />
           </IconTile>
-          {/* Who it is for: the apps' tiles overlapping, then the words. */}
+          {/* Who it is for: the apps' tiles overlapping (AppStack), then the words. */}
           <p class="flex items-center gap-3 text-label text-muted" data-read>
-            <span class="flex shrink-0" data-apps>
-              {runners.map((r) => (
-                <span class="flex rounded-tile" data-app>
-                  <Avatar kind={r.mark ? "mark" : "tile"} src={r.src} size={6} alt={r.label} />
-                </span>
-              ))}
-            </span>
+            <AppStack apps={runners} size={6} />
             <span class="min-w-0">OpenClaw, Claude Code, Codex, Grok Bot or any agent with MCP</span>
           </p>
           <Input kind="block" label="Send to your agent:" value={sentence} wrap />
@@ -270,13 +265,6 @@ const slug = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     }
     [data-step-body] {
       padding-left: calc(var(--spacing-6) + var(--spacing-3));
-    }
-    /* The agents' apps overlap a third of a tile, each ringed in the Card's fill so the overlap reads as a cut. */
-    [data-app] + [data-app] {
-      margin-inline-start: calc(var(--spacing-2) * -1);
-    }
-    [data-app] {
-      outline: 2px solid var(--color-paper);
     }
   }
 </style>

@@ -1,0 +1,150 @@
+/* Page (web/src/components/system/Page.astro, app/src/system/Page.tsx): the look of the document shell its recipe
+   (Page.ts) cannot say in classes. Global, so every private hook is Page's own (data-page-*); the sky's hooks (data-sky,
+   data-sky-fade, data-grain, data-ready) are field.js's and data-sticky is the pages', so they keep their names. Only
+   Page anchors rules on html. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* Over the curtain, muted is --muted-sky: darker than paper's, so every muted line on a sky page (the status line,
+     the lead, the header, a menu, the footer) keeps 4.5:1 on the blue. Set on the root, so it reaches the fixed header
+     and the top layer too. contrast.ts promises the curtain pairs with this value (SKY_MUTED). */
+  html:has([data-sky]) {
+    --color-muted: var(--muted-sky);
+  }
+  /* The sky fades in once field.js has drawn its first frame; the grain sits over it (and over a Send card's) at 16%. */
+  [data-sky] {
+    opacity: 0;
+    transition: opacity var(--duration-slow) var(--ease-in-out);
+  }
+  [data-sky][data-ready] {
+    opacity: 1;
+  }
+  /* The curtain hangs behind the whole screen as tall as it ever gets (the large viewport, browser bars hidden): iOS
+     Safari draws the page under its floating bar, below the small viewport where a fixed inset-0 layer stops. */
+  [data-sky=""] {
+    height: 100lvh;
+  }
+  [data-grain] {
+    background-size: 100px 100px;
+    opacity: 0.16;
+    image-rendering: pixelated;
+  }
+  /* The lit top: no height until field.js measures where it ends (--sky-end, which it also sets on the root); its
+     last 240px fade to paper, the footer's fade turned over. */
+  html {
+    --sky-end: 0px;
+  }
+  [data-sky="top"] {
+    height: 0;
+  }
+  [data-sky-fade] {
+    height: calc(var(--spacing-6) * 10);
+  }
+
+  /* Header geometry from the control height: the bar is a control plus 16px above and below (60px), the capsule a
+     control plus 8px (44px), the logo half a control (14px). */
+  [data-page-bar] {
+    height: var(--height-header);
+  }
+  /* Clicks pass through the empty band beside the capsule to the page under it (the capsule takes its own). Its
+     pointer events live here, not in a class, so the paper band below can take them back. */
+  [data-page-bar] {
+    pointer-events: none;
+  }
+  [data-page-capsule] {
+    height: calc(var(--height-control) + 2 * var(--spacing-2));
+  }
+  [data-page-logo] {
+    height: calc(var(--height-control) / 2);
+  }
+  /* The capsule is the resting state, so browsers without scroll timelines, and reduced motion, get it as is. The
+     80px range is Page's counted constant. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-page-capsule] {
+      animation-name: page-dock;
+      animation-fill-mode: both;
+      animation-timing-function: var(--ease-in-out);
+      animation-timeline: scroll();
+      animation-range: 0 80px;
+    }
+  }
+  /* Over the sky the text runs in the Sentence column, so the undocked bar keeps to it: the logo and Sign in sit over
+     the curtain's white middle, never its dark sides. Elsewhere it spans the page column. */
+  [data-page-bar] {
+    --bar: var(--container-page);
+  }
+  [data-page-bar][data-page-over-sky] {
+    --bar: var(--container-wide);
+  }
+  /* From a full-width bar flush with the page column, with no surface of its own. */
+  @keyframes page-dock {
+    from {
+      max-width: var(--bar);
+      height: var(--height-header);
+      margin-top: 0;
+      padding-inline: 0;
+      background-color: transparent;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  [data-page-main] {
+    margin-top: var(--height-header);
+  }
+
+  /* A bar that sticks under the header (a Tabs track over a long grid) marks itself data-sticky, on paper with no
+     divider under it: Page sticks it under the header and stacks it over the content scrolling beneath (the
+     counted z-index, under the header's z-10), on opaque paper, never glass (D3). No ancestor of the bar may set
+     overflow, or it sticks to that ancestor instead. */
+  [data-sticky] {
+    position: sticky;
+    top: var(--height-header);
+    z-index: 5;
+    background-color: var(--color-paper);
+  }
+  /* With a bar stuck under it, the header's band is paper too, so nothing scrolls through the 60px beside the
+     capsule, above the bar. At rest the band covers only the empty top of the page, so nothing changes there. The
+     band hides what scrolls under it, so it also takes the clicks that would reach that hidden content. */
+  html:has([data-sticky]) [data-page-bar]:not([data-page-over-sky]) {
+    background-color: var(--color-paper);
+    pointer-events: auto;
+  }
+  /* Over a lit top the band stays clear while the colour is under it (so the sky runs up behind the header), and
+     turns to paper as the last 120px of the top's fade to paper pass under it: by the time the bar sticks, which is
+     below the top's end. Without scroll timelines the band is simply paper. */
+  html:has([data-sticky]):has([data-sky="top"][data-ready]) [data-page-bar]:not([data-page-over-sky]) {
+    animation-name: page-band;
+    animation-fill-mode: both;
+    animation-timing-function: var(--ease-in-out);
+    animation-timeline: scroll();
+    animation-range: calc(var(--sky-end) - var(--height-header) - var(--spacing-6) * 5) calc(var(--sky-end) - var(--height-header));
+  }
+  @keyframes page-band {
+    from {
+      background-color: transparent;
+    }
+  }
+
+  /* The menu button turns into ✕ while its menu (#site-menu) is open, without script. */
+  [data-page-capsule] [data-page-open],
+  html:has(#site-menu:popover-open) [data-page-capsule] [data-page-shut] {
+    display: none;
+  }
+  html:has(#site-menu:popover-open) [data-page-capsule] [data-page-open] {
+    display: block;
+  }
+
+  /* Over the sky the footer sits on its own paper band (fade-paper): room for the 240px fade above its columns. */
+  [data-page-footer][data-page-over-sky] {
+    margin-top: var(--spacing-8);
+    padding-top: calc(var(--spacing-6) * 10);
+  }
+
+  /* The watermark's bottom is cropped by the page edge from sm (the counted crop). */
+  @media (width >= 40rem) {
+    [data-page-watermark] {
+      margin-bottom: -6%;
+    }
+  }
+}

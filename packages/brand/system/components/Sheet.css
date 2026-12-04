@@ -1,0 +1,168 @@
+/* Sheet (web/src/components/system/Sheet.astro, app/src/system/Sheet.tsx): the look its recipe (Sheet.ts) cannot say
+   in classes. Global, so every private hook is Sheet's own (data-sheet-*); it also reads the public data-row,
+   data-resizing (studio.js) and data-copied (copy.js, chips.js, prompt.js). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The dialog's title: body size at the interface weight, a heading of the box, not of the page. */
+  [data-sheet-title] {
+    --tw-font-weight: var(--font-weight-medium);
+  }
+  /* The dialog: 20px in, a Card's padding, and never taller than the screen less 32px over and under it (48px over a
+     bottom sheet). The title row and the actions keep their places; the body scrolls between them, reaching the
+     dialog's edges so its scrollbar sits at the edge and the words keep their full width. */
+  [data-sheet-dialog] {
+    /* 544px: the narrow column and a step more, room for a bet's chart and three figures. */
+    max-width: calc(var(--container-narrow) + var(--spacing-16));
+    max-height: calc(100dvh - var(--spacing-8) * 2);
+    padding-block: var(--spacing-5);
+  }
+  [data-sheet-dialog][data-sheet-wide] {
+    max-width: var(--container-wide);
+  }
+  /* While a dialog eases to a new height, its body does not scroll (no scrollbar flashes in and out). */
+  [data-sheet-dialog][data-resizing] [data-sheet-body] {
+    overflow-y: hidden;
+  }
+  [data-sheet-head],
+  [data-sheet-actions] {
+    padding-inline: var(--spacing-5);
+  }
+  /* A row, set here rather than as a class so a wide dialog can stand its actions two by two on a phone (below). */
+  [data-sheet-actions] {
+    display: flex;
+  }
+  /* The close button (an sm control, 28px) is taller than the title's 24px line: it rides 4px up, so the title's line
+     keeps the row; its centre sits 2px over the line's. A locked dialog has no close button: its heading stays put. */
+  [data-sheet-head] > :last-child:not(:only-child) {
+    margin-block: calc(var(--spacing-1) * -1);
+  }
+  /* A locked dialog takes the focus itself as it opens (tabindex -1), so its title is read first and no key dismisses
+     it. The box is not a control: no focus ring around it. */
+  [data-sheet-dialog]:focus-visible {
+    outline: none;
+  }
+  [data-sheet-body] {
+    flex-grow: 1; /* A dialog that eases to a new height (ShareStudio) keeps its actions at its foot as it moves. */
+    padding: var(--spacing-4) var(--spacing-5);
+    overflow-y: auto; /* Here, not as a class, so a dialog easing to a new height can stop it (data-resizing). */
+    overflow-x: hidden; /* It scrolls down only, never sideways. */
+    overscroll-behavior: contain;
+    /* Its scrollbar is the theme's minimal 6px thumb (setting scrollbar-width here would swap it for Chrome's native one). */
+  }
+  /* A lone action spans the dialog (a bet's "Open on Polymarket"); two keep to the end, secondary then primary. */
+  [data-sheet-actions] > :only-child {
+    flex: 1;
+  }
+  /* A wide dialog's actions (ShareStudio's four) never run past a phone's edge: below sm they stand two by two, each
+     half the row, the primary last. When an odd number shows (the studio's Share hidden where a browser cannot share
+     files), the primary is left alone on the last row and spans it. */
+  @media (width < 40rem) {
+    [data-sheet-dialog][data-sheet-wide] [data-sheet-actions] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    [data-sheet-dialog][data-sheet-wide] [data-sheet-actions] > :nth-last-child(1 of :not([hidden])):nth-child(odd of :not([hidden])) {
+      grid-column: 1 / -1;
+    }
+  }
+  [data-sheet-body]:last-child {
+    padding-bottom: var(--spacing-0);
+  }
+  /* Rows sit on the dialog's edge like they do in a Card: their words line up with the body's, and their wash reaches
+     12px past them. */
+  [data-sheet-body] [data-row] {
+    --row-inline: var(--spacing-0);
+    --press-inline: calc(var(--spacing-3) * -1);
+  }
+  @media (width < 40rem) {
+    [data-sheet-dialog] {
+      max-height: calc(100dvh - var(--spacing-12));
+    }
+  }
+  /* Menu items read like running text: the reading weight. */
+  [data-sheet-item] {
+    --tw-font-weight: var(--font-weight-normal);
+  }
+  /* A menu drops under the button that opened it (its implicit anchor), right edges aligned, flipping when there is
+     no room. Without anchor positioning it pins to the top right, under the header. */
+  [data-sheet-menu] {
+    inset: auto;
+    margin: var(--spacing-2) 0 0;
+    min-width: calc(var(--container-narrow) / 2); /* 240px, so a short list never drops as a sliver. */
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+  @supports not (position-area: block-end) {
+    [data-sheet-menu] {
+      inset: var(--height-header) var(--spacing-4) auto auto;
+      margin: 0;
+    }
+  }
+
+  /* The tooltip's anchor is whatever element it sits in: that becomes its containing block and, while the tooltip
+     shows, lifts itself over its neighbours (the one counted z-index). */
+  :has(> [data-sheet-tip]) {
+    position: relative;
+  }
+  :has(> [data-sheet-tip]):is(:hover, :focus-visible) {
+    z-index: 1;
+  }
+  [data-sheet-tip] {
+    --wait: 120ms; /* The counted hover delay, so a pointer passing over does not flash it. */
+    /* Centred on its anchor; align (below) hangs it inward from an edge instead. */
+    --tip-at: 50%;
+    --tip-shift: -50%;
+    top: calc(100% + var(--spacing-2));
+    left: var(--tip-at);
+    translate: var(--tip-shift) calc(var(--spacing-1) * -1);
+    scale: 0.94;
+    transform-origin: var(--tip-at) 0;
+    opacity: 0;
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      translate var(--duration-fast) var(--ease-out),
+      scale var(--duration-fast) var(--ease-out);
+  }
+  /* align: hung inward from the anchor's left edge (start) or to its right edge (end), never past the screen's edge. */
+  [data-sheet-tip][data-sheet-align="start"] {
+    --tip-at: 0%;
+    --tip-shift: 0%;
+  }
+  [data-sheet-tip][data-sheet-align="end"] {
+    --tip-at: 100%;
+    --tip-shift: -100%;
+  }
+  /* A chart's tooltip (above): over its anchor, rising into place, with no wait, so it follows the pointer across the
+     data. */
+  [data-sheet-tip][data-sheet-above] {
+    --wait: calc(var(--duration-fast) * 0);
+    top: auto;
+    bottom: calc(100% + var(--spacing-2));
+    translate: var(--tip-shift) var(--spacing-1);
+    transform-origin: var(--tip-at) 100%;
+  }
+  /* Shown on the anchor's hover or keyboard focus, and put away once the anchor has done its job (a copy chip's
+     data-copied). */
+  @media (hover: hover) {
+    :hover:not([data-copied]) > [data-sheet-tip] {
+      opacity: 1;
+      translate: var(--tip-shift) 0;
+      scale: 1;
+      transition:
+        opacity var(--duration-fast) var(--ease-out) var(--wait),
+        translate var(--duration-base) var(--ease-spring) var(--wait),
+        scale var(--duration-base) var(--ease-spring) var(--wait);
+    }
+  }
+  :focus-visible:not([data-copied]) > [data-sheet-tip] {
+    opacity: 1;
+    translate: var(--tip-shift) 0;
+    scale: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-sheet-tip] {
+      translate: var(--tip-shift) 0;
+      scale: 1;
+    }
+  }
+}

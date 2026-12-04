@@ -1,0 +1,21 @@
+/* Steps (web/src/components/site/Steps.astro, app/src/site/Steps.tsx): the look its recipe (Steps.ts) cannot say in
+   classes. Global, so every hook is Steps' own (data-steps, data-steps-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The words sit on the dot's middle (2px under its top: a 20px line beside a 24px dot) and keep 12px under them to
+     the next dot, which the rail spans. The last step has no rail under it. */
+  [data-steps-words] {
+    padding-top: calc(var(--spacing-1) / 2);
+    padding-bottom: var(--spacing-3);
+  }
+  [data-steps-step]:last-child [data-steps-words] {
+    padding-bottom: var(--spacing-0);
+  }
+  [data-steps-step]:last-child [data-steps-rail] {
+    display: none;
+  }
+  /* The rail: from under one dot to the next, with 4px clear of each. */
+  [data-steps-rail] {
+    margin-block: var(--spacing-1);
+  }
+}

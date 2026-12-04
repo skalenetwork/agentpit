@@ -1,0 +1,9 @@
+/* BetSheet (web/src/components/site/BetSheet.astro, app/src/site/BetSheet.tsx): the look its recipe (BetSheet.ts)
+   cannot say in classes. Global, so every hook is BetSheet's own (data-bet-sheet-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* The result's words take the picture's height (DESIGN.md, rule 7): from the P&L's cap to the line under it. */
+  [data-bet-sheet-result] {
+    --lockup: var(--spacing-12);
+  }
+}

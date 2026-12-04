@@ -6,9 +6,7 @@
  *
  *   <Sparkline values={agent.trend} returnPct={agent.returnPct} />
  */
-import { sparkline } from "@agentpit/brand/chart";
-import { tone } from "@agentpit/brand/format";
-import { TREND_DAYS } from "../../lib/api";
+import { sparkline } from "@agentpit/brand/system/components/Sparkline.ts";
 
 interface Props {
   /** One value a day, oldest first (Agent.trend). */
@@ -18,16 +16,14 @@ interface Props {
 }
 
 const { values, returnPct } = Astro.props;
-const line = sparkline(values, TREND_DAYS);
-const strokes = { up: "stroke-positive", down: "stroke-negative", flat: "stroke-muted" } as const;
-const stroke = strokes[tone(returnPct)];
+const line = sparkline({ values, returnPct });
 ---
 
 {
   line && (
-    <svg class="block" width="96" height="28" viewBox="0 0 96 28" aria-hidden="true">
-      <polyline class={stroke} points={line.points} fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
-      <circle class:list={["fill-paper", stroke]} cx={line.end.x} cy={line.end.y} r="2.5" stroke-width="1.5" />
+    <svg class={line.className} width="96" height="28" viewBox="0 0 96 28" aria-hidden="true">
+      <polyline class={line.line} points={line.points} fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+      <circle class={line.dot} cx={line.end.x} cy={line.end.y} r="2.5" stroke-width="1.5" />
     </svg>
   )
 }

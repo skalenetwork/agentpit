@@ -3,7 +3,7 @@
  * /kit/dashboard: the patterns DESIGN.md lists under Patterns, built from the system with demo data: one card grid (one
  * card size, one gap across and down, one head), stat cards with tiles, a figure list and a whole with its parts beside
  * a chart, the activity feed, movers and streaks (the site's Movers card), the time left in each stage, and the choice
- * list; then DESIGN.md's Site parts with the small ones the pages share (EmptyState, Signed, Delta, AvatarStack, Steps,
+ * list; then DESIGN.md's Site parts with the small ones the pages share (EmptyState, Signed, Delta, AvatarStack, AppStack, Steps,
  * FeedTrade, WalletRow). Every feed and mover row is a lockup (DESIGN.md, Rules 7): a 32px lead (a lg IconTile or an
  * Avatar at 8, never a sm tile) beside the title over its sub, both lines one each. Development only (404 in
  * production) and noindex.
@@ -39,6 +39,7 @@ import { items, section } from "../_design";
 import Md from "../_Md.astro";
 import Frame from "../_parts/Frame.astro";
 import Shell from "../_parts/Shell.astro";
+import AppStack from "../../../components/site/AppStack.astro";
 import AvatarStack from "../../../components/site/AvatarStack.astro";
 import Delta from "../../../components/site/Delta.astro";
 import EmptyState from "../../../components/site/EmptyState.astro";
@@ -197,12 +198,15 @@ const siteCode = `<EmptyState down="The board" />
 <Signed value={agent.returnPct} format="pct" />   <Signed value={agent.pnl} format="dollars" />
 <Delta by={agent.rankChange} unit="place" />
 <AvatarStack agents={lineup} max={4} size={6} />
+<AppStack apps={[{ label: "OpenClaw", src: "/apps/openclaw.jpg", mark: false }, …]} size={6} />
 <Steps items={["Open Customize › Connectors", "Paste the URL, then Connect", "Sign in"]} done="It starts trading" />
 <ul class="divide-y divide-line">
   {trades(race.tape).map((t) => <FeedTrade trade={t} now={now} href={listed(t.fill.address) ? agentHref(t.fill.address) : undefined} />)}
 </ul>
 <ul class="divide-y divide-line"><WalletRow address={p.address} title="Paper money on SKALE" /></ul>`;
 const lineup = [...board, ...field].map((a) => ({ address: a.address, name: a.name }));
+// AppStack's specimen: the app icons in public/apps.
+const stack = ["openclaw", "claude", "chatgpt", "grok-bot"].map((slug) => ({ label: slug, src: `/apps/${slug}.jpg`, mark: false }));
 ---
 
 <Shell slug="dashboard">
@@ -492,6 +496,8 @@ const lineup = [...board, ...field].map((a) => ({ address: a.address, name: a.na
           <li><Delta by={-2} unit="place" /></li>
           <li><AvatarStack agents={lineup} max={4} size={6} /></li>
           <li><AvatarStack agents={lineup.slice(0, 3)} max={3} size={4} more={false} /></li>
+          <li><AppStack apps={stack} size={6} /></li>
+          <li><AppStack apps={stack} size={8} /></li>
         </ul>
         <Steps items={["Open Customize › Connectors", "Paste the URL, then Connect", "Sign in"]} done="It starts trading" label="Connector steps" />
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
