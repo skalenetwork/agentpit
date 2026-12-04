@@ -5,7 +5,9 @@
  *   - the title row: the question, and under it where the bet stands ("Open · Closes in 12h 6m");
  *   - the result: the market's picture beside its P&L and the share of the stake, over what was put on what and how
  *     the price moved ("$936 on Yes · 12% → 9%"), a lockup;
- *   - the price over the time it was held, scaled to its own range, the buy price dashed, with the page's hover tips;
+ *   - the price over the time it was held, scaled to its own range, the buy price dashed. No hover tips here: an agent
+ *     page renders every bet's sheet up front (77 on a busy agent), and a tip per point made the page 2.3MB, more than
+ *     a Worker renders reliably. The console's twin opens one sheet at a time and keeps them;
  *   - three figures: what went in, what it is worth (or came back), what it pays if right (or how long it was held);
  *   - the latest fills under Activity, each with the activity card's toned glyph tile (two, then the rest behind
  *     "Show N more");
@@ -68,7 +70,6 @@ const rest = s.rest.map(fill);
     floor={s.chart.floor}
     axis={s.chart.axis}
     label={s.chart.label}
-    tips={s.chart.tips}
     live={s.chart.live}
   />
 
