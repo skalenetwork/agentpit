@@ -42,7 +42,8 @@ export const agentCell = ({ link, sub, me = false, out = false }: AgentCellLook)
   return {
     className: "flex min-w-0 items-center gap-2",
     hooks,
-    lead: "flex min-w-0 items-center gap-3",
+    // The robot and its words; its min-width is the sheet's (AgentCell.css), so the Badges line up mid-row.
+    lead: { className: "flex items-center gap-3", hooks: { "data-agent-cell-lead": "" } },
     words: sub ? "lockup" : "flex min-w-0",
     name: [link && "press", "text-label", out ? "text-muted" : "text-ink", !sub && "truncate"].filter(Boolean).join(" "),
     subline: "text-fine text-muted",

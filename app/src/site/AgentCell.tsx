@@ -37,7 +37,7 @@ export const AgentCell = ({ name, address, href, sub, more, tag, me = false, out
   const look = agentCell({ link: Boolean(href), sub: Boolean(sub), me, out });
   return (
     <span {...look.hooks} className={look.className}>
-      <span className={look.lead}>
+      <span {...look.lead.hooks} className={look.lead.className}>
         <Avatar kind="tile" src={robot(address)} size={8} />
         <span className={look.words}>
           {href ? (

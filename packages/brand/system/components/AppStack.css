@@ -1,0 +1,16 @@
+/* AppStack (web/src/components/site/AppStack.astro, app/src/site/AppStack.tsx): the look its recipe (AppStack.ts)
+   cannot say in classes. Global, so every hook is AppStack's own (data-app-stack, data-app-stack-*). */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* Each tile tucks a third of itself under the one before it (8px at 24px, 12px at 32px), ringed in paper so the
+     overlap reads as a cut, not a blur. */
+  [data-app-stack-item] + [data-app-stack-item] {
+    margin-inline-start: calc(var(--spacing-2) * -1);
+  }
+  [data-app-stack="8"] > [data-app-stack-item] + [data-app-stack-item] {
+    margin-inline-start: calc(var(--spacing-3) * -1);
+  }
+  [data-app-stack-item] {
+    outline: 2px solid var(--color-paper);
+  }
+}

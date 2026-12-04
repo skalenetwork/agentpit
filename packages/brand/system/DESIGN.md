@@ -1108,13 +1108,17 @@ Each header gives its props and an example. Reach for one of these before writin
   nothing for no move. Rank moves on the Leaderboard and in standings, price moves on market cards.
 - **AvatarStack** (`agents`, `max`, `size` 4 or 6, `more`): a lineup as overlapping robot tiles ringed in paper, then
   "+N"; never faded. Competition cards and market cards.
-- **Steps** (`items`, `done`): a short how-to as numbered steps down a rail, ending on what you get. /start and the
-  guides.
+- **Steps** (`items`, `done`): a short how-to as numbered steps down a rail, ending on what you get. /start, the
+  guides and the console's Add an agent (a React twin, the same recipe and sheet).
+- **AppStack** (`apps` {label, src, mark}, `size` 6 or 8): the apps that run an agent as overlapping tiles ringed in
+  paper, an icon on its own tile or a mark on white: who a way in is for. /start and the console's Add an agent (a
+  React twin).
 - **LeaderboardCut** and **LeaderboardGhost**: a long table's cut ("Show all 93 agents"; rows past it carry `data-past`,
   and `#all` opens the table whole) and the seat your agent would take; below md the rank moves into the subline ("Could
   be #94") so both lines stay whole beside Join now. The Leaderboard (/agents). On `/kit/tables#cut`.
 - **AgentCell** (`name`, `address`, `href`, `sub`, `more` from sm, `tag` {kind new pink / streak orange / busy teal /
-  race accent, label} from md, `me`, `out`): an agent in a table cell, its 32px robot beside a lockup. The Leaderboard,
+  race accent, label} from md, `me`, `out`): an agent in a table cell, its 32px robot beside a lockup; its Badges start
+  mid-cell, so they line up down the table whatever the names. The Leaderboard,
   a competition's standings and the console's My agents (a race tag names the competition it is entered in).
 - **Movers** (`rows` {name, href?, rankChange, sub}): the "Movers today" card. The Leaderboard and a competition page.
   On `/kit/dashboard#movers`.

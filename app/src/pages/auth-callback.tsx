@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import { attributionOf } from "../attribution";
 import { callbackCode, callbackError, takeRedirect, takeState } from "../auth";
 import { open, type Session, start } from "../session";
-import { Button, Logo } from "../ui";
+import { Button } from "../system/Button";
+import { Card } from "../system/Card";
+import { PageHead } from "../system/PageHead";
+import { Narrow } from "./sign-in";
+
+/* The way back from Google: the sign-in's frame, saying it signs you in, or why it could not, with the way back. */
 
 let exchange: Promise<Session> | undefined;
 
@@ -29,16 +34,20 @@ export const AuthCallback = () => {
   }, [navigate]);
 
   return (
-    <main className="grid min-h-dvh place-items-center px-4 py-16">
-      <div className="grid w-full max-w-form justify-items-center gap-6 text-center">
-        <Logo height={22} />
-        <p className="text-muted">{fault ?? "Signing you in"}</p>
+    <Narrow>
+      <PageHead title={fault ? "Could not sign you in" : "Signing you in"} />
+      <Card size="card">
+        <p className="text-label text-muted" role={fault ? "alert" : "status"} aria-busy={!fault}>
+          {fault ?? "One moment: your account is on its way."}
+        </p>
         {fault && (
-          <Button variant="primary" size="lg" onClick={() => navigate({ to: "/sign-in", search: { redirect: undefined }, replace: true })}>
-            Back to sign in
-          </Button>
+          <div className="grid grid-cols-1">
+            <Button tone="primary" size="lg" onClick={() => navigate({ to: "/sign-in", search: { redirect: undefined }, replace: true })}>
+              Back to sign in
+            </Button>
+          </div>
         )}
-      </div>
-    </main>
+      </Card>
+    </Narrow>
   );
 };

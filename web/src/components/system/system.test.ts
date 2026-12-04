@@ -783,7 +783,7 @@ const rel = (path: string) => relative(WEB, path);
 const APP = resolve(WEB, "../app");
 const CONSOLE = [
   ...["src/system", "src/site"].flatMap((dir) => readdirSync(join(APP, dir)).filter((f) => f.endsWith(".tsx")).map((f) => join(APP, dir, f))),
-  ...["index.html", "src/shell.tsx", "src/pages/agents.tsx", "src/pages/agent.tsx"].map((f) => join(APP, f)),
+  ...["index.html", "src/shell.tsx", "src/pages/agents.tsx", "src/pages/agent.tsx", "src/pages/add.tsx", "src/pages/account.tsx", "src/pages/sign-in.tsx", "src/pages/auth-callback.tsx"].map((f) => join(APP, f)),
 ];
 const SHEETS = readdirSync(SHARED).filter((f) => f.endsWith(".css")).map((f) => join(SHARED, f));
 const RECIPES = readdirSync(SHARED).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(SHARED, f));

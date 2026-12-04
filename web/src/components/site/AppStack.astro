@@ -1,0 +1,32 @@
+---
+/**
+ * AppStack: the apps that run an agent as a row of overlapping tiles, each ringed in paper so the overlap reads (a
+ * third of a tile): who a way in is for, beside the words that name them ("OpenClaw, Claude Code, Codex…"). An app's
+ * icon on its own tile, or its mark on a white tile. /start's ways in and the console's Add an agent (AppStack.tsx);
+ * its look is shared: the recipe (AppStack.ts) and sheet (AppStack.css). A lineup of agents is AvatarStack.
+ *
+ *   <AppStack apps={[{ label: "OpenClaw", src: "/apps/openclaw.jpg", mark: false }, …]} size={6} />
+ */
+import { type App, type AppStackSize, appStack, appStackParts as part } from "@agentpit/brand/system/components/AppStack.ts";
+import Avatar from "../system/Avatar.astro";
+
+interface Props {
+  /** In order; each tile's alt is the app's name. */
+  apps: readonly App[];
+  /** 6 (24px) beside a line of words, 8 (32px) leading a card's section. */
+  size: AppStackSize;
+}
+
+const { apps, size } = Astro.props;
+const { className, hooks } = appStack({ size });
+---
+
+<span {...hooks} class={className}>
+  {
+    apps.map((app) => (
+      <span {...part.item.hooks} class={part.item.className}>
+        <Avatar kind={app.mark ? "mark" : "tile"} src={app.src} size={size} alt={app.label} />
+      </span>
+    ))
+  }
+</span>

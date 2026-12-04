@@ -9,6 +9,14 @@
     width: 100%;
     max-width: 0;
   }
+  /* The robot and its words take what they need, truncating past the room left; with Badges after them they take at
+     least half the cell, so every row's Badges start on one line mid-row, not wherever its name ends. */
+  [data-agent-cell-lead] {
+    min-width: 0;
+  }
+  [data-agent-cell]:has(> :nth-child(2)) > [data-agent-cell-lead] {
+    min-width: 50%;
+  }
   /* The lockup's words are its 32px (theme.css, lockup); the cell keeps the 36px the name's 20px line and the
      subline's 16px took before, the robot and its words centred in it, so no table of agents gets tighter. */
   [data-agent-cell][data-agent-cell-lockup] {

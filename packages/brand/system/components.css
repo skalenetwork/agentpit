@@ -21,6 +21,8 @@
 @import "./components/AgentCell.css";
 @import "./components/TrendChart.css";
 @import "./components/Expander.css";
+@import "./components/Steps.css";
+@import "./components/AppStack.css";
 @import "./components/WalletRow.css";
 @import "./components/Ticket.css";
 @import "./components/BetSheet.css";
