@@ -57,14 +57,18 @@
     height: calc(var(--height-control) / 2);
   }
   /* The capsule is the resting state, so browsers without scroll timelines, and reduced motion, get it as is. The
-     80px range is Page's counted constant. */
+     80px range is Page's counted constant. A page too short to scroll has no scroll timeline (it is inactive, and its
+     animation does nothing), so a timed copy listed first and held at its start keeps such a page's header the open
+     bar, as at the top of any page; the scroll-driven one, listed after it, wins wherever the page scrolls. */
   @media (prefers-reduced-motion: no-preference) {
     [data-page-capsule] {
-      animation-name: page-dock;
+      animation-name: page-dock, page-dock;
+      animation-duration: var(--duration-slow), auto;
+      animation-play-state: paused, running;
       animation-fill-mode: both;
       animation-timing-function: var(--ease-in-out);
-      animation-timeline: scroll();
-      animation-range: 0 80px;
+      animation-timeline: auto, scroll();
+      animation-range: normal, 0 80px;
     }
   }
   /* Over the sky the text runs in the Sentence column, so the undocked bar keeps to it: the logo and Sign in sit over
