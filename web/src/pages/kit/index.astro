@@ -1,0 +1,155 @@
+---
+/**
+ * /kit: the AgentPit design system's docs, for review. Development only (404 in production) and noindex.
+ *
+ * The Overview of a docs site: one page per topic under pages/kit/<topic>/index.astro, listed in _nav.ts and laid out
+ * by _parts/Shell.astro (the grouped sidebar, the scheme switch, Previous / Next). Built only from the system: <Page>,
+ * the components and system utilities, compiled by styles/system.css. Every swatch, scale, ratio and table on the topic
+ * pages is read from packages/brand/system/theme.css (through tokens.ts and contrast.ts) and from DESIGN.md, so nothing
+ * can drift from them; the words that are not read from those files live in _data.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Badge from "../../components/system/Badge.astro";
+import Button from "../../components/system/Button.astro";
+import { changes, decisionGroups, decisions, principles } from "./_data";
+import { elsewhere, link, scheme as schemeOf, topics } from "./_nav";
+import Shell from "./_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const scheme = schemeOf(Astro.url);
+const pages = [...topics, ...elsewhere];
+// Every link here goes to a kit page _nav.ts lists, labelled with that page's title, and keeps the reader's scheme.
+const to = (see: string, what: string) => {
+  const page = pages.find((p) => p.path === see.split("#")[0]);
+  if (!page) throw new Error(`kit: ${what} points at ${see}, which _nav.ts does not list`);
+  return { label: "slug" in page && page.slug === "overview" ? "Overview" : page.title, href: "slug" in page ? link(see, scheme) : see };
+};
+const lines = design.trimEnd().split("\n").length;
+const reviews = decisions.map((d) => ({ ...d, detail: d.detail.replace("{lines}", String(lines)), ...to(d.see, `the decision "${d.title}"`) }));
+const ungrouped = reviews.filter((d) => !decisionGroups.includes(d.group));
+if (ungrouped.length) throw new Error(`kit: the decision "${ungrouped[0]?.title}" has no group in decisionGroups`);
+// In reading order: each group's items by number (N2 before N10). Anything still open comes first, under its own
+// heading, then the decided calls by group. A group with nothing in it is left out, so no heading stands empty.
+const order = (a: (typeof reviews)[number], b: (typeof reviews)[number]) =>
+  decisionGroups.indexOf(a.group) - decisionGroups.indexOf(b.group) || Number(a.ref.slice(1)) - Number(b.ref.slice(1));
+const open = reviews.filter((d) => d.state === "open").length;
+const grouped = [
+  { group: "Open", items: reviews.filter((d) => d.state === "open").sort(order) },
+  ...decisionGroups.map((group) => ({ group, items: reviews.filter((d) => d.group === group && d.state !== "open").sort(order) })),
+].filter((g) => g.items.length > 0);
+const summary = open
+  ? `${reviews.length} judgment calls, ${open} still open and listed first. Each states the default and links to the page that shows it.`
+  : `${reviews.length} judgment calls, all decided. Each says what was settled and links to the page that shows it.`;
+const changed = changes.map((c) => ({ ...c, ...to(c.see, `the change "${c.title}"`) }));
+---
+
+<Shell slug="overview">
+  <section id="about" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>About this kit</h2>
+    <ul class="flex flex-col gap-2">
+      <li class="max-w-text text-body text-muted">
+        Development only. The live pages are built from it: the landing, the leaderboard, agents and owners, competitions, markets, stats, start and the guides.
+      </li>
+      <li class="max-w-text text-body text-muted">
+        Source of truth <code class="text-ink">packages/brand/system/theme.css</code> · rules for agents <code class="text-ink">packages/brand/system/DESIGN.md</code>
+      </li>
+      <li class="max-w-text text-body text-muted">
+        The components live in web/src/components/system, each imported from its own file. Variant props are closed unions, and none takes a class. Each component page shows the variants with their
+        code, then the usage from DESIGN.md.
+      </li>
+    </ul>
+  </section>
+
+  <section id="changes" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Changes in this pass</h2>
+    <div class="overflow-hidden rounded-panel border border-line">
+      <ol class="divide-y divide-line">
+        {
+          changed.map((c, i) => (
+            <li class="flex items-center gap-4 px-4 py-3 sm:px-6">
+              <span class="w-6 shrink-0 text-fine tabular-nums text-muted">{i + 1}</span>
+              <p class="min-w-0 flex-1 text-label text-ink" data-read>
+                {c.title}
+              </p>
+              <a class="shrink-0 text-label text-muted press-text" href={c.href}>
+                {c.label} →
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+    <p class="max-w-text text-label text-muted" data-read>
+      The interface layer got quieter and more compact: a slight tint and no edges on cards, one small interface size, and every state a control has. The hero layer, Allo, the chips and the curtain are
+      unchanged.
+    </p>
+  </section>
+
+  <section id="decisions" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Decisions</h2>
+    <p class="max-w-text text-label text-muted" data-read>
+      {summary}
+    </p>
+    {
+      grouped.map((g) => (
+        <div class="flex flex-col gap-2">
+          <h3 class="text-label text-muted">{g.group}</h3>
+          <div class="overflow-hidden rounded-panel border border-line">
+            <ol class="divide-y divide-line">
+              {g.items.map((d) => (
+                <li class="flex gap-4 px-4 py-4 sm:px-6" id={d.ref.toLowerCase()}>
+                  <code class="w-8 shrink-0 text-fine font-mono text-muted">{d.ref}</code>
+                  <div class="flex min-w-0 flex-1 flex-col gap-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="text-label text-ink">{d.title}</p>
+                      {open > 0 && (d.state === "decided" ? <Badge tone="ink">Decided</Badge> : d.built ? <Badge tone="accent">Built, open</Badge> : <Badge tone="neutral">Open</Badge>)}
+                    </div>
+                    <p class="max-w-text text-label text-muted" data-read>
+                      {d.detail}{" "}
+                      <a class="link text-ink transition-colors hover:text-accent" href={d.href}>
+                        {d.label}
+                      </a>
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      ))
+    }
+  </section>
+
+  <section id="look" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The look</h2>
+    <p class="max-w-text text-body text-muted">
+      The landing, built only from the system: the sky field, the header docking into its glass capsule, the h1 Sentence with the live line and the way in, then h2 Sentences that reveal on scroll.
+    </p>
+    <div class="flex flex-wrap gap-2">
+      <Button tone="primary" size="lg" href="/">Open the landing</Button>
+    </div>
+  </section>
+
+  <section id="principles" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Principles</h2>
+    <div class="rounded-panel border border-line p-6">
+      <ol class="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+        {
+          principles.map((p, i) => (
+            <li class="flex flex-col gap-1">
+              <p class="text-fine tabular-nums text-muted">{String(i + 1).padStart(2, "0")}</p>
+              <h3 class="text-body text-ink" data-heading>
+                {p.title}
+              </h3>
+              <p class="text-label text-muted" data-read>
+                {p.detail}
+              </p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+</Shell>

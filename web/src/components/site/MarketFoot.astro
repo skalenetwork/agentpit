@@ -1,0 +1,79 @@
+---
+/**
+ * MarketFoot: the foot of a market's card (MarketCard, GameCard), over a rule, pushed to the card's bottom (mt-auto) so
+ * the rules line up across a row: when it closes (a ticking TimeLeft in amber under a day, otherwise the live card's
+ * words: Closes in 1d 6h, Closes Dec 31, Awaiting result, Settled Nov 17; Live is said by the card's Badge instead), and
+ * the actions as two quiet icon buttons (ghost, each with its tooltip): on Polymarket, and Send to your agent, which
+ * opens the market's own "Send this market to your agent" dialog, the whole title over the prompt to copy. A market
+ * waiting on its result or settled has no dialog and no Send. Last in the card's Card.
+ *
+ *   <Card size="card">…<MarketFoot card={card} i={i} now={now} /></Card>
+ */
+import { agentPrompt, type Card as Market, phase, phaseText } from "@agentpit/brand/api";
+import Polymarket from "@agentpit/brand/polymarket.svg";
+import { Send } from "@lucide/astro";
+import Button from "../system/Button.astro";
+import Input from "../system/Input.astro";
+import Sheet from "../system/Sheet.astro";
+import TimeLeft from "./TimeLeft.astro";
+
+interface Props {
+  card: Market;
+  /** The card's place on the page: its dialog is #prompt-{i}, so each card on a page needs its own. */
+  i: number;
+  /** Now, in seconds: the page's one nowSeconds(). */
+  now: number;
+}
+
+const { card, i, now } = Astro.props;
+const DAY = 86_400;
+// A ticking countdown under a day (23:59:59 fits beside the actions at 1024; "1d 06:48:34" did not), otherwise the
+// live card's words.
+const status = phase(card, card.trading, now);
+const soon = status && (status.kind === "closes" || status.kind === "starts") && status.at - now < DAY ? status : null;
+const words = status && status.kind !== "live" ? phaseText(status, now).join(" ") : "";
+const open = status?.kind !== "awaiting" && status?.kind !== "settled";
+---
+
+<div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3">
+  <p class="min-w-0 truncate text-fine text-muted" data-read>
+    {
+      soon ? (
+        <>
+          {soon.kind === "starts" ? "Starts in " : "Closes in "}
+          <span class="text-amber">
+            <TimeLeft at={soon.at} now={now} />
+          </span>
+        </>
+      ) : (
+        words
+      )
+    }
+  </p>
+  <div class="flex shrink-0 items-center gap-1">
+    {
+      card.url && (
+        <Button tone="ghost" size="sm" icon label="Open on Polymarket" href={card.url} target="_blank" rel="noopener">
+          <Polymarket aria-hidden="true" />
+          <Sheet kind="tooltip" align="end">Open on Polymarket</Sheet>
+        </Button>
+      )
+    }
+    {
+      open && (
+        <Button tone="ghost" size="sm" icon label="Send to your agent" popovertarget={`prompt-${i}`} aria-haspopup="dialog">
+          <Send aria-hidden="true" />
+          <Sheet kind="tooltip" align="end">Send to your agent</Sheet>
+        </Button>
+      )
+    }
+  </div>
+</div>
+{
+  open && (
+    <Sheet kind="dialog" id={`prompt-${i}`} title="Send this market to your agent">
+      <p class="text-muted">{card.title}</p>
+      <Input kind="block" label="Send to your agent:" value={agentPrompt(card)} wrap />
+    </Sheet>
+  )
+}

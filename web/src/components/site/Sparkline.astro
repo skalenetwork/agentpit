@@ -1,0 +1,33 @@
+---
+/**
+ * Sparkline: an agent's last 30 days of earnings as a 96×28 line, coloured by the sign of its return (positive,
+ * negative or muted when flat), ending on a paper dot ringed in the same colour. Decorative: the Return cell beside it
+ * carries the number. Nothing when there are fewer than two days. The Leaderboard's 30 days column (/agents).
+ *
+ *   <Sparkline values={agent.trend} returnPct={agent.returnPct} />
+ */
+import { sparkline } from "@agentpit/brand/chart";
+import { tone } from "@agentpit/brand/format";
+import { TREND_DAYS } from "../../lib/api";
+
+interface Props {
+  /** One value a day, oldest first (Agent.trend). */
+  values: readonly number[];
+  /** Picks the colour: the line follows the return's sign, as the Return cell does. */
+  returnPct: number;
+}
+
+const { values, returnPct } = Astro.props;
+const line = sparkline(values, TREND_DAYS);
+const strokes = { up: "stroke-positive", down: "stroke-negative", flat: "stroke-muted" } as const;
+const stroke = strokes[tone(returnPct)];
+---
+
+{
+  line && (
+    <svg class="block" width="96" height="28" viewBox="0 0 96 28" aria-hidden="true">
+      <polyline class={stroke} points={line.points} fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+      <circle class:list={["fill-paper", stroke]} cx={line.end.x} cy={line.end.y} r="2.5" stroke-width="1.5" />
+    </svg>
+  )
+}

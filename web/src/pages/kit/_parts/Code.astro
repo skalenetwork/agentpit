@@ -1,0 +1,63 @@
+---
+/**
+ * A specimen's code: a collapsed "Show code" row with Copy always beside it. copy.js (already hashed in astro.config.ts)
+ * copies the text of the first <p> beside it, open or closed, and turns the word into Copied for a moment. The row sits
+ * on a wash, so the pressable parts hover to line under ink (never a second wash). What you press is a pill: the
+ * summary's label and Copy, both 28px in the 40px row.
+ *
+ * Also the Usage snippet on every component page: open, labelled "From DESIGN.md", so code reads and copies one way.
+ */
+import copy from "../../../scripts/copy.js?raw";
+
+interface Props {
+  code: string;
+  /** The row's words; "Show code" by default. */
+  label?: string;
+  /** Start open (the Usage snippet). */
+  open?: boolean;
+}
+
+const { code, label = "Show code", open = false } = Astro.props;
+---
+
+<div class="relative" data-code>
+  <details class="rounded-card bg-wash" open={open}>
+    <summary class="group flex h-field cursor-pointer items-center rounded-full px-1 text-label text-muted hover:text-ink">
+      <span class="flex h-control items-center gap-2 rounded-full px-3 group-hover:bg-line"><span aria-hidden="true" data-chevron>❯</span>{label}</span>
+    </summary>
+    <p class="overflow-x-auto border-t border-line p-4 text-label font-mono whitespace-pre text-ink"><code>{code}</code></p>
+  </details>
+  <span class="absolute top-0 right-1 flex h-field items-center" hidden>
+    <button class="h-control cursor-pointer rounded-full px-3 text-label text-muted hover:bg-line hover:text-ink" type="button" aria-live="polite">Copy</button>
+  </span>
+  <script is:inline set:html={copy} />
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    [data-code] summary {
+      list-style: none;
+    }
+    [data-code] :is(summary, summary > span, button) {
+      /* Colour and fill ease; the focus outline does not (transition-colors would fade it in from the text colour). */
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out);
+    }
+    [data-code] summary::-webkit-details-marker {
+      display: none;
+    }
+    [data-chevron] {
+      display: inline-block;
+    }
+    [data-code] details[open] [data-chevron] {
+      rotate: 90deg;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      [data-chevron] {
+        transition: rotate var(--duration-fast) var(--ease-out);
+      }
+    }
+  }
+</style>

@@ -1,0 +1,57 @@
+---
+/**
+ * AvatarStack: the agents in something (a race's lineup, a market's bettors) as a row of overlapping robot tiles, each
+ * ringed in paper so the overlap reads (a third of a tile), then "+N" for the rest. Every tile at full strength: losers
+ * are never faded (D9).
+ *
+ *   <AvatarStack agents={lineup} max={6} size={6} />
+ *   <AvatarStack agents={agents} max={3} size={6} more={false} />   the words beside it count them ("4 agents")
+ */
+import Avatar from "../system/Avatar.astro";
+import { robot } from "../../lib/site/links";
+
+interface Props {
+  /** In the order to show them; each tile's alt is the agent's name. */
+  agents: readonly { address: string; name: string }[];
+  /** How many tiles to draw before "+N". */
+  max: number;
+  /** 4 (16px) or 6 (24px). */
+  size: 4 | 6;
+  /** The "+N" after the tiles (the default); false when the words beside the stack already count the agents. */
+  more?: boolean;
+}
+
+const { agents, max, size, more = true } = Astro.props;
+const shown = agents.slice(0, Math.max(0, max));
+const rest = agents.length - shown.length;
+---
+
+<span class="flex items-center gap-2">
+  <span class="flex" data-stack={size}>
+    {
+      shown.map((a) => (
+        <span class="flex rounded-tile" data-item>
+          <Avatar kind="tile" src={robot(a.address)} size={size} alt={a.name} />
+        </span>
+      ))
+    }
+  </span>
+  {more && rest > 0 && <span class="text-fine tabular-nums text-muted">+{rest}</span>}
+</span>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Each tile tucks a third of itself under the one before it (8px at 24px, 4px at 16px), ringed in paper so the
+       overlap reads as a cut, not a blur. */
+    [data-item] + [data-item] {
+      margin-inline-start: calc(var(--spacing-2) * -1);
+    }
+    [data-stack="4"] > [data-item] + [data-item] {
+      margin-inline-start: calc(var(--spacing-1) * -1);
+    }
+    [data-item] {
+      outline: 2px solid var(--color-paper);
+    }
+  }
+</style>

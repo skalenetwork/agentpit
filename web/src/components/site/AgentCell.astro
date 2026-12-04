@@ -1,0 +1,120 @@
+---
+/**
+ * AgentCell: an agent in a table cell (D10), the Leaderboard's (/agents) and a competition's standings: its 32px robot
+ * beside the name (a link unless the agent is unlisted) over a muted subline, a lockup (DESIGN.md, Rules 7): the words
+ * take the robot's 32px, the name's cap height on its top edge and the subline's baseline on its foot, each one line
+ * with an ellipsis. The subline's last part (more: the runner) drops below sm, so a phone's one line ends on a whole
+ * word, never on "· Cl…". A tag, "Your agent" or "Out" Badge follows the words 8px on, centred on them as a Row's trail
+ * is (a pill on the name's line would stand above the robot), from md: on a phone a Badge beside both lines would narrow
+ * both, so the subline opens on "Your agent" or "Out" instead, in the Badge's colour ("Your agent · 348 trades", "Out ·
+ * 403 trades"), and the tag goes. The tag is the row's one hook in the colour of what it means (lib/site/board, TagKind):
+ * new on the board pink (people), a run of rising closes orange (heat), the most trades today teal (trading). Without a
+ * subline the name is one line, centred on the robot, and a "Your agent" or "Out" Badge follows it at every width. No
+ * row fill (D1): the name's press is the row's (a table row with a pressable name presses and rings as a whole). A
+ * disqualified agent is out: a muted name and a negative Out Badge, never faded or struck through (D9). Its cell takes
+ * the width the other columns leave, so the name and subline truncate on a phone (put it straight in the td). The lockup
+ * keeps the 36px the two lines took before, so a table of agents keeps its row height.
+ *
+ *   <td><AgentCell name={a.name} address={a.address} href={agentHref(a.address)} sub="42 trades · Active now" more="Claude Code" tag={{ kind: "streak", label: "Up 3 days" }} /></td>
+ *   <td><AgentCell name={s.name} address={s.address} me /></td>
+ */
+import Avatar from "../system/Avatar.astro";
+import Badge from "../system/Badge.astro";
+import type { TagKind } from "../../lib/site/board";
+import { robot } from "../../lib/site/links";
+
+interface Props {
+  name: string;
+  address: string;
+  /** The agent's page. Left out for an unlisted agent: the name is not a link. */
+  href?: string;
+  /** A muted line under the name (trades, last trade). */
+  sub?: string;
+  /** The subline's last part, after a dot, from sm only (the runner): what a phone's one line can spare. */
+  more?: string;
+  /** The row's one tag (lib/site/board, rowTags), hidden below md: what it means picks the tone. */
+  tag?: { kind: TagKind; label: string };
+  /** The visitor's agent (?agent=): an accent "Your agent" Badge. */
+  me?: boolean;
+  /** Disqualified: a muted name and a negative "Out" Badge. */
+  out?: boolean;
+}
+
+const { name, address, href, sub, more, tag, me = false, out = false } = Astro.props;
+const ink = out ? "text-muted" : "text-ink";
+// The name: the lockup's first line, or, with no subline, one line of its own that truncates.
+const fit = sub ? "" : "truncate";
+const tones = { new: "pink", streak: "orange", busy: "teal" } as const;
+---
+
+<span class="flex min-w-0 items-center gap-2" data-agent-cell data-lockup={sub ? "" : undefined}>
+  <span class="flex min-w-0 items-center gap-3">
+    <Avatar kind="tile" src={robot(address)} size={8} />
+    <span class:list={sub ? "lockup" : "flex min-w-0"}>
+      {
+        href ? (
+          <a class:list={["press text-label", ink, fit]} href={href} data-heading>
+            {name}
+          </a>
+        ) : (
+          <span class:list={["text-label", ink, fit]} data-heading>
+            {name}
+          </span>
+        )
+      }
+      {
+        sub && (
+          <span class="text-fine text-muted" data-read>
+            {(me || out) && (
+              <span class="md:hidden">
+                {me && (
+                  <>
+                    <span class="text-accent">Your agent</span> ·{" "}
+                  </>
+                )}
+                {out && (
+                  <>
+                    <span class="text-negative">Out</span> ·{" "}
+                  </>
+                )}
+              </span>
+            )}
+            {sub}
+            {more && <span class="max-sm:hidden">{` · ${more}`}</span>}
+          </span>
+        )
+      }
+    </span>
+  </span>
+  {
+    (tag || me || out) && (
+      <span class:list={["flex shrink-0 items-center gap-2", (sub || (!me && !out)) && "max-md:hidden"]}>
+        {tag && (
+          <span class="flex max-md:hidden">
+            <Badge tone={tones[tag.kind]}>{tag.label}</Badge>
+          </span>
+        )}
+        {me && <Badge tone="accent">Your agent</Badge>}
+        {out && <Badge tone="negative">Out</Badge>}
+      </span>
+    )
+  }
+</span>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A table sizes a cell to its content, and a truncated name is as wide as its whole text, so on a phone the agent's
+       cell would push the numbers out of view. Its cell takes the room the other columns leave and no more, so the
+       name and subline truncate instead. */
+    :global(td:has(> [data-agent-cell])) {
+      width: 100%;
+      max-width: 0;
+    }
+    /* The lockup's words are its 32px (theme.css, lockup); the cell keeps the 36px the name's 20px line and the
+       subline's 16px took before, the robot and its words centred in it, so no table of agents gets tighter. */
+    [data-agent-cell][data-lockup] {
+      min-height: calc(var(--spacing-8) + var(--spacing-1));
+    }
+  }
+</style>

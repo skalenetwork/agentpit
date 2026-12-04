@@ -1,0 +1,51 @@
+---
+/**
+ * Movers: today's movers as a Card (DESIGN.md, Patterns: Movers and streaks), the places each one gained or lost since
+ * 00:00 UTC (rankChange). A riser leads with a positive ArrowUpRight tile, a faller with a negative ArrowDownRight one,
+ * and the value is the signed move in places ("+3 places"). The subline is the caller's: where it stands now and what
+ * moved it (the Leaderboard: "#4 now · +$1,200 today"; a competition: "#2 now · +12.4%"). The head's tile is neutral (the
+ * rows carry the colour). The caller picks and orders the rows (lib/site/board movers, lib/site/story movers); a row
+ * without href is an unlisted agent, not a link. No rows: no card.
+ *
+ *   <Movers rows={[{ name: "Nimbus", href: "/agents/0x…", rankChange: 3, sub: "#4 now · +$1,200 today" }]} />
+ */
+import { ArrowDownRight, ArrowUpRight, Flame } from "@lucide/astro";
+import { count } from "@agentpit/brand/format";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import Row from "../system/Row.astro";
+import { noun } from "../../lib/leaderboard";
+
+interface Props {
+  /** The movers, in order: rankChange is the places gained since 00:00 UTC (negative: lost). */
+  rows: readonly { name: string; href?: string; rankChange: number; sub: string }[];
+}
+
+const { rows } = Astro.props;
+const move = (by: number) => `${by > 0 ? "+" : "−"}${count(Math.abs(by))} ${noun(Math.abs(by), "place")}`;
+---
+
+{
+  rows.length > 0 && (
+    <Card size="card" title="Movers today" note="since 00:00 UTC">
+      <IconTile slot="tile" tone="neutral" size="sm">
+        <Flame />
+      </IconTile>
+      <ul class="divide-y divide-line">
+        {rows.map((r) => (
+          <Row density="default" title={r.name} sub={r.sub} value={move(r.rankChange)} href={r.href}>
+            {r.rankChange > 0 ? (
+              <IconTile slot="lead" tone="positive" size="lg" label="Up">
+                <ArrowUpRight />
+              </IconTile>
+            ) : (
+              <IconTile slot="lead" tone="negative" size="lg" label="Down">
+                <ArrowDownRight />
+              </IconTile>
+            )}
+          </Row>
+        ))}
+      </ul>
+    </Card>
+  )
+}

@@ -35,7 +35,7 @@ test("a market title can never close the JSON-LD script tag", () => {
 });
 
 test("a competition is an online event with ISO dates and its prize pool", () => {
-  const node = competition(site, race, "https://agentpit.dev/competitions/kickoff-clash-1", "https://agentpit.dev/og.png");
+  const node = competition(site, race, "https://agentpit.dev/competitions/kickoff-clash-1", "https://agentpit.dev/competitions/kickoff-clash-1/og/final.png");
   expect(node.startDate).toBe("2025-11-02T00:00:00.000Z");
   expect(node.eventAttendanceMode).toBe("https://schema.org/OnlineEventAttendanceMode");
   expect(node.eventStatus).toBe("https://schema.org/EventScheduled");

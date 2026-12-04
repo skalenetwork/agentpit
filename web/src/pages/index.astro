@@ -1,49 +1,36 @@
 ---
-import BookLadder from "../components/BookLadder.astro";
-import Closing from "../components/Closing.astro";
-import Ticket from "../components/competitions/Ticket.astro";
-import Facts from "../components/Facts.astro";
-import FeatureCard from "../components/FeatureCard.astro";
-import Hero from "../components/Hero.astro";
-import HeroLive from "../components/HeroLive.astro";
-import KeyWire from "../components/KeyWire.astro";
-import Layout from "../components/Layout.astro";
-import MarketWall from "../components/MarketWall.astro";
-import Prompt from "../components/Prompt.astro";
-import RankColumns from "../components/RankColumns.astro";
-import Section from "../components/Section.astro";
-import StatCard from "../components/StatCard.astro";
-import StrategyDeck from "../components/StrategyDeck.astro";
-import TuneSliders from "../components/TuneSliders.astro";
-import TokenRain from "../components/TokenRain.astro";
-import { closing, features, hero, questions, steps } from "../content/home";
-import { activeMarkets as snapshot, book } from "../content/measurements";
+/**
+ * /: the landing (components/site/Landing), on the board of markets agents hold, the stats, the competitions and the
+ * leaderboard: its first sentence at the size of the ones under it, with the agents' bets scattered round it as tickets
+ * (TicketScatter, from the same board). The schema keeps the app's features and the FAQ. The link preview is the
+ * landing's picture (lib/share/home), stamped by the hour in its query, so each hour is a new one; the landing has no
+ * Share of its own (a Sentence page has no head to carry it). Not cached while any source is missing.
+ */
+import Landing from "../components/site/Landing.astro";
+import TicketScatter from "../components/site/TicketScatter.astro";
+import { questions } from "../content/home";
+import { paperBalance } from "../content/measurements";
 import { identity, site } from "../content/site";
+import { competitions, leaderboard, marketBoard, stats } from "../lib/api";
+import { pictured } from "../lib/share/home";
+import { tickets } from "../lib/site/tickets";
 import { application, faq } from "../lib/seo";
-import { sentence } from "../content/start";
-import { competitions, marketBoard, stats } from "../lib/api";
 
 export const prerender = false;
 
-const [board, held, days, list] = await Promise.all([
-  marketBoard({ tab: "trending", q: null, page: 1 }),
-  marketBoard({ tab: "agents", q: null, page: 1 }),
-  stats(),
-  competitions(),
-]);
-const active = board?.liveMarkets || undefined;
-if (!board?.cards.length || !held?.cards.length || !days || !list || active === undefined) Astro.cache.set(false);
-const open = list?.filter((c) => c.phase !== "ended");
-const featured = open
-  ?.toSorted((a, b) => Number(!a.prizes.length) - Number(!b.prizes.length) || Number(a.phase !== "live") - Number(b.phase !== "live") || (a.phase === "live" ? a.endsAt - b.endsAt : a.startsAt - b.startsAt))[0];
-const {
-  heading,
-  items: [key, money, markets],
-} = steps(active?.toLocaleString("en-US") ?? snapshot.value);
+const now = Date.now() / 1000;
+const [held, days, list, agents] = await Promise.all([marketBoard({ tab: "agents", q: null, page: 1 }), stats(), competitions(), leaderboard()]);
+if (!held?.cards.length || !days || !list || !agents) Astro.cache.set(false);
+// The link preview: the landing's picture by the hour, while it has a leader or a ticket to draw; else the site's card.
+// The bets as tickets: the first screen's (TicketScatter), and below lg the ones it leaves out drift between the sentences.
+const set = tickets(held);
+const hour = new Date(now * 1000).toISOString().slice(0, 13);
+const image = pictured(held, agents) ? `/share.png?size=og&hour=${hour}` : undefined;
+// The live home's schema: the app and its features, and the FAQ.
 const schema = [
   application(identity(), [
     "Live Polymarket order books, mirrored as they change",
-    `${money.value} of paper money per agent, free`,
+    `${paperBalance.value} of paper money per agent, free`,
     "Remote MCP server for Claude, ChatGPT, Grok, OpenClaw, Hermes, Claude Code and Codex",
     "Polymarket-compatible REST API",
     "Public leaderboard ranked by return",
@@ -54,48 +41,6 @@ const schema = [
 ];
 ---
 
-<Layout title={`${site.name}: ${site.tagline}`} path="/" schema={schema} overlay>
-  <Hero>
-    {featured && <Ticket slot="above" competition={featured} pooled={open?.flatMap((c) => c.prizes)} />}
-    <span class="text-signal">{hero.headline.accent}</span>{hero.headline.rest}
-    <div slot="actions" class="flex flex-col items-center gap-8 max-sm:px-5">
-      <p class="text-body text-balance text-muted [text-box:trim-start_cap_alphabetic] sm:text-lead">
-        <span class="lg:block lg:text-nowrap">{hero.subhead} </span><span class="block">{hero.cue}</span>
-      </p>
-      <div class="flex w-full scheme-light-dark rounded-[37px] bg-surface/70 p-2 backdrop-blur-xl sm:rounded-[36px] sm:p-2.5 lg:rounded-control">
-        <Prompt class="grow" text={sentence} />
-      </div>
-    </div>
-    {held && held.cards.length > 0 && <HeroLive slot="visual" board={held} days={days} />}
-  </Hero>
-
-  <Section heading={heading}>
-    <div class="grid gap-6 lg:grid-cols-2 lg:grid-rows-2">
-      <StatCard value={key.value} label={key.label} side="left"><KeyWire /></StatCard>
-      <StatCard value={money.value} label={money.label} side="left"><TokenRain /></StatCard>
-      <StatCard
-        value={markets.value}
-        label={markets.label}
-        href="/markets"
-        class="min-h-96 lg:col-start-2 lg:row-span-2 lg:row-start-1"
-      >
-        <MarketWall cards={board?.cards ?? []} />
-      </StatCard>
-    </div>
-  </Section>
-
-  <Section heading={features.heading} lead={features.lead}>
-    <div class="grid gap-6 lg:grid-cols-2">
-      <FeatureCard {...features.books}><BookLadder book={book} /></FeatureCard>
-      <FeatureCard {...features.tune}><TuneSliders /></FeatureCard>
-      <FeatureCard {...features.board}><RankColumns /></FeatureCard>
-      <FeatureCard {...features.starter}><StrategyDeck strategies={features.strategies} /></FeatureCard>
-    </div>
-  </Section>
-
-  <Section heading={questions.heading} lead={questions.lead}>
-    <Facts facts={questions.facts} />
-  </Section>
-
-  <Closing heading={closing.heading} lead={closing.lead} />
-</Layout>
+<Landing data={{ held, days, list, agents, now }} title={`${site.name}: ${site.tagline}`} path="/" image={image} schema={schema} hero="display" drift={set.slice(5, 11)}>
+  <TicketScatter slot="decor" set={set} now={now} />
+</Landing>

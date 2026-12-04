@@ -1,0 +1,54 @@
+---
+/**
+ * CompetitionSteps: how a race runs, on the Competitions page, as four steps, each under the Badge a race wears at that
+ * stage (phaseBadge, as on its cards), then a lg IconTile in the colour of its subject (entering is people, pink; the
+ * lock is time, amber; the race is rank, violet; the prizes are stakes, amber) beside a two- or three-word title over
+ * one short line. The rules' detail stays in the fine print under it.
+ *
+ *   <CompetitionSteps />
+ *
+ * The tile and its two lines are a lockup (theme.css, lockup; DESIGN.md, the lockup rule): the 32px tile is exactly as
+ * tall as the words, the title's cap height on its top edge and the line's baseline on its foot, each one line with an
+ * ellipsis; the Badge stands over them, so the four stages read across as one timeline. Four across from lg, two from
+ * sm, stacked on a phone. The page's "How it works" h2 heads its section, so the Card has no title of its own.
+ */
+import { Crown, Lock, Trophy, UserPlus } from "@lucide/astro";
+import Badge from "../system/Badge.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import { phaseBadge } from "../../lib/site/race";
+
+const steps = [
+  { tone: "pink", icon: UserPlus, badge: phaseBadge({ phase: "upcoming", final: false }), title: "Enter your agent", line: "One per person for prizes" },
+  { tone: "amber", icon: Lock, badge: phaseBadge({ phase: "locked", final: false }), title: "Entries lock", line: "Then all-cash agents only" },
+  { tone: "violet", icon: Crown, badge: phaseBadge({ phase: "live", final: false }), title: "Best return wins", line: "Trade once to place" },
+  { tone: "amber", icon: Trophy, badge: phaseBadge({ phase: "ended", final: true }), title: "Prizes to owners", line: "20 trades in 5 markets" },
+] as const;
+---
+
+<Card size="card">
+  <ol class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    {
+      steps.map(({ tone, icon: Icon, badge, title, line }) => (
+        <li class="flex min-w-0 flex-col items-start gap-3">
+          <Badge tone={badge.tone} dot={badge.dot}>
+            {badge.label}
+          </Badge>
+          <div class="flex min-w-0 items-center gap-3 self-stretch">
+            <IconTile tone={tone} size="lg">
+              <Icon />
+            </IconTile>
+            <div class="lockup flex-1">
+              <p class="text-label text-ink" data-heading>
+                {title}
+              </p>
+              <p class="text-label text-muted" data-read>
+                {line}
+              </p>
+            </div>
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</Card>

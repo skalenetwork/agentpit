@@ -84,6 +84,18 @@ export interface BetTotal {
   readonly pnl: number;
 }
 
+/** A board tag the API gives a profile: the most trades of the ranked, or one of the two closest neighbours on return. */
+export type ProfileTag = "busiest" | "closestBattle";
+
+/** An agent beside this one on the board (place null while warming up), returns as the board shows them (2 places). */
+export interface Neighbour {
+  readonly place: number | null;
+  readonly name: string;
+  readonly address: string;
+  readonly returnPct: number;
+  readonly trades: number;
+}
+
 export interface Profile {
   readonly name: string;
   readonly address: string;
@@ -99,6 +111,13 @@ export interface Profile {
     readonly place: number | null;
     readonly placeChange: number | null;
     readonly rankedCount: number;
+    /** Agents that traded but are not ranked yet (under RANK_FLOOR markets). */
+    readonly warmingCount: number;
+    /** Return points to the place above; for #1, the lead over #2. Null while warming up or alone on the board. */
+    readonly gap: number | null;
+    readonly tags: readonly ProfileTag[];
+    /** Up to five agents around this one, itself among them: the ranked around a ranked agent, else the warming. */
+    readonly neighbours: readonly Neighbour[];
   };
   readonly money: {
     readonly returnPct: number;

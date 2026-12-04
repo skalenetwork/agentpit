@@ -1,0 +1,189 @@
+---
+/**
+ * /kit/spacing: the spacing steps, the control heights with the header geometry derived from them, and the columns and
+ * breakpoints to scale. Development only (404 in production) and noindex. Every number is read from theme.css.
+ */
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme, token } from "@agentpit/brand/system/tokens.ts";
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { key, px, scales } from "../_design";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const scale = scales(theme);
+const about = (id: string) => theme.groups.find((g) => g.id === id)?.description ?? "";
+const length = (name: string) => {
+  const value = px(token(theme, name)?.value ?? "");
+  if (value === null) throw new Error(`kit: ${name} is not a px or rem length in theme.css`);
+  return value;
+};
+
+const bars = scale.spacing.map((t) => ({ ...t, size: px(t.value) ?? 0 }));
+const lengths = [...scale.columns, ...scale.breakpoints].map((t) => ({ ...t, size: px(t.value) ?? 0 }));
+const header = theme.tokens.filter((t) => t.group === "layout" && t.scope === "root");
+const tall: Record<string, string> = { control: "h-control", field: "h-field" };
+const heights = scale.heights.map((t) => {
+  const height = tall[key(t, "height")];
+  if (!height) throw new Error(`kit: add ${t.name} to the control heights`);
+  return { ...t, height };
+});
+// The header geometry as Page derives it: the capsule is a control plus spacing-2 around it, the bar a control plus spacing-4.
+const control = length("--height-control");
+const capsule = `${control} + 2 × ${length("--spacing-2")} = ${control + 2 * length("--spacing-2")}px`;
+const bar = `${control} + 2 × ${length("--spacing-4")} = ${control + 2 * length("--spacing-4")}px`;
+// The interface's heights, smallest first, each read from the token that sets it.
+const field = length("--height-field");
+const inUse = [
+  { kind: "badge", note: `Badge, ${length("--spacing-5")}px` },
+  { kind: "sm", note: `sm Button, ${control}px` },
+  { kind: "tabs", note: `Tabs track, ${control + 2 * length("--spacing-1")}px` },
+  { kind: "lg", note: `lg Button and fields, ${field}px` },
+];
+---
+
+<Shell slug="spacing">
+  <section id="steps" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Steps</h2>
+    <Frame kind="list">
+      {
+        bars.map((b) => (
+          <li class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div class="flex min-w-0 items-center gap-4">
+              <svg class="block h-2 w-16 shrink-0 text-ink" viewBox="0 0 64 8" aria-hidden="true">
+                <rect width={b.size} height="8" rx={Math.min(4, b.size / 2)} fill="currentColor" />
+              </svg>
+              <span class="text-label text-muted" data-read>
+                {b.comment}
+              </span>
+            </div>
+            <code class="shrink-0 text-fine font-mono text-muted">
+              {b.name} · {b.size}px
+            </code>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("spacing")}</p>
+  </section>
+
+  <section id="heights" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Control heights</h2>
+    <Frame>
+      <div class="flex flex-wrap items-end gap-4">
+        {
+          heights.map((t) => (
+            <div class="flex flex-col items-start gap-2">
+              <span class:list={["flex items-center rounded-full bg-wash px-3 text-label text-ink", t.height]}>{t.name}</span>
+              <span class="text-fine tabular-nums text-muted">{px(t.value)}px</span>
+            </div>
+          ))
+        }
+        <div class="flex flex-col items-start gap-2">
+          <span class="flex items-center rounded-full border border-line px-4 text-label text-ink" data-capsule> capsule </span>
+          <span class="text-fine tabular-nums text-muted">{capsule}</span>
+        </div>
+        {
+          header.map((t) => (
+            <div class="flex flex-col items-start gap-2">
+              <span class="flex items-center rounded-item border border-line px-4 text-label text-ink" data-height={t.name}>
+                {t.name}
+              </span>
+              <span class="text-fine tabular-nums text-muted">{bar}</span>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Two heights for everything you press or type. The header derives from the control: spacing-4 above and below make the bar, spacing-2 the capsule.
+    </p>
+    <Frame>
+      <div class="flex flex-wrap items-end gap-6">
+        {
+          inUse.map((u) => (
+            <div class="flex flex-col items-start gap-2">
+              {u.kind === "badge" && <Badge tone="live">Live</Badge>}
+              {u.kind === "sm" && (
+                <Button tone="secondary" size="sm">
+                  Share
+                </Button>
+              )}
+              {u.kind === "tabs" && (
+                <Tabs
+                  label="Period"
+                  name="kit-heights"
+                  items={[
+                    { label: "Today", value: "day", checked: true },
+                    { label: "7 days", value: "week" },
+                  ]}
+                />
+              )}
+              {u.kind === "lg" && (
+                <Button tone="primary" size="lg">
+                  Enter the competition
+                </Button>
+              )}
+              <span class="text-fine tabular-nums text-muted">{u.note}</span>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The heights in use: a Badge sits below every control, so it never reads as something to press.</p>
+  </section>
+
+  <section id="columns" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Columns and breakpoints</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th class="text-right">px</th>
+              <th class="w-full">Width</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              lengths.map((t) => (
+                <tr>
+                  <td class="whitespace-nowrap">
+                    <code>{t.name}</code>
+                  </td>
+                  <td class="text-right">{t.size}</td>
+                  <td>
+                    <svg class="block h-2 w-full text-ink" viewBox="0 0 1440 8" preserveAspectRatio="none" aria-hidden="true">
+                      <rect width={t.size} height="8" fill="currentColor" />
+                    </svg>
+                    <span class="text-fine text-muted">{t.comment}</span>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Drawn to scale against a 1440px screen.</p>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Header geometry as Page derives it: the capsule is a control plus 8px around it. */
+    [data-capsule] {
+      height: calc(var(--height-control) + 2 * var(--spacing-2));
+    }
+    [data-height="--height-header"] {
+      height: var(--height-header);
+    }
+  }
+</style>

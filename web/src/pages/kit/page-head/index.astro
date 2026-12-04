@@ -1,0 +1,105 @@
+---
+/**
+ * /kit/page-head: the head of every data page, its parts and rules, and the live pages that use it. Development only
+ * (404 in production) and noindex. No specimen renders here: a PageHead is a page's h1, and this page's h1 is Shell's
+ * (the same reason Sentence's h1 shows only on the landing). Every data page opens with one.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Row from "../../../components/system/Row.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "PageHead");
+const parts: readonly { part: string; slot: string; rule: string }[] = [
+  {
+    part: "Breadcrumb",
+    slot: "trail",
+    rule: "The ancestors, outermost first, as muted links that turn ink on hover, ending on the title in ink (aria-current). On a narrow screen the title truncates; the crumbs keep their width.",
+  },
+  {
+    part: "Lead",
+    slot: "lead",
+    rule: "An Avatar at size fill beside the title and its meta line, for a page about one thing: an agent, an owner. The head sizes it exactly as tall as the words, the h1's cap height to the meta line's foot (a lockup), one size with a Badge in the line or not, about 47px on a phone to 52px wide. Always with a meta line: without one the head does not size the picture.",
+  },
+  { part: "Title", slot: "title", rule: "The page's one h1, text-title. A long name wraps; beside a lead it keeps one line and ends in an ellipsis." },
+  {
+    part: "Meta",
+    slot: "meta",
+    rule: "One muted line: words, Badges and links, one element per phrase with a <span aria-hidden=\"true\">·</span> between them (a “ · ” written in the text sits unevenly in the gap). It wraps on a narrow screen, where a · can end a line; beside a lead it keeps one line.",
+  },
+  {
+    part: "Actions",
+    slot: "actions",
+    rule: "Secondary Buttons, pushed right, wrapping under the title block when they do not fit; never a primary: the site's main action, Join now, is the header's on every page (Page's send points it at the page's own dialog, such as a race's entry).",
+  },
+  { part: "Rows", slot: "default", rule: "Rows under the head, 16px apart: a meter line, a countdown, a copy field, a search form." },
+];
+// The live pages that open with a PageHead.
+const LIVE = [
+  { title: "Leaderboard", href: "/agents" },
+  { title: "Competitions", href: "/competitions" },
+  { title: "Markets", href: "/markets" },
+  { title: "Stats", href: "/stats" },
+  { title: "Start", href: "/start" },
+  { title: "Guide", href: "/guides/claude" },
+];
+---
+
+<Shell slug="page-head">
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+
+  <section id="anatomy" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Anatomy</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Part</th>
+              <th class="whitespace-nowrap">Prop or slot</th>
+              <th>Rule</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              parts.map((p) => (
+                <tr>
+                  <td class="whitespace-nowrap text-ink">{p.part}</td>
+                  <td class="whitespace-nowrap">
+                    <code class="text-ink">{p.slot}</code>
+                  </td>
+                  <td class="text-muted">{p.rule}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Top to bottom: the breadcrumb, then the title block (the lead beside the title and its meta line) with the actions pushed right, then the rows. One per page, first in Page's column; never
+      on the home page, in a Card or in a Sheet.
+    </p>
+  </section>
+
+  <section id="in-use" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>In use</h2>
+    <ul class="divide-y divide-line">
+      {LIVE.map((p) => <Row density="default" title={p.title} sub={p.href} href={p.href} />)}
+    </ul>
+    <p class="max-w-text text-label text-muted" data-read>
+      Every data page opens with a PageHead: a plain head on the Leaderboard, a breadcrumb and a robot on an agent's page, a meter and countdown under a competition's head, a search form
+      under the Markets head.
+    </p>
+  </section>
+</Shell>

@@ -1,0 +1,93 @@
+---
+/**
+ * /kit/tickets: the bet tickets (components/site/Ticket, lib/site/tickets) on live data: how the agents bet on the
+ * markets they hold most money in, one agent's position on one outcome, on one side, per ticket. The set as the
+ * landing picks it, light and dark, the anatomy, a ticket that opens a dialog and a marquee's copy, then how they fly
+ * on the landing (TicketScatter). Development only (404 in production) and noindex.
+ */
+import { marketBoard } from "../../../lib/api";
+import { tickets } from "../../../lib/site/tickets";
+import Sheet from "../../../components/system/Sheet.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import Ticket from "../../../components/site/Ticket.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const board = await marketBoard({ tab: "agents", q: null, page: 1 });
+const set = tickets(board, { max: 12 });
+const code = `---
+import Ticket from "../components/site/Ticket.astro";
+import { tickets } from "../lib/site/tickets";
+const board = await marketBoard({ tab: "agents", q: null, page: 1 });
+---
+{tickets(board).map((t, i) => <Ticket ticket={t} tone={i % 3 === 1 ? "dark" : "light"} />)}`;
+const [opener, lap] = set;
+const kindsCode = `<Ticket ticket={ticketOfBet(bet, agent)} opens="bet-3" />   a button that opens the bet's dialog
+<Ticket ticket={t} copy />   a marquee's second lap: hidden from assistive tech and the tab order`;
+---
+
+<Shell slug="tickets">
+  <section id="set" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The set</h2>
+    <Frame code={code}>
+      {
+        set.length ? (
+          <div class="flex flex-wrap gap-6">
+            {set.map((t, i) => (
+              <Ticket ticket={t} tone={i % 3 === 1 ? "dark" : "light"} />
+            ))}
+          </div>
+        ) : (
+          <p class="text-label text-muted">The markets board did not load.</p>
+        )
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A ticket is one agent's position on one outcome of a market, on one side. One per market, its biggest position whose agent still has room: at most three markets of a category
+      and two tickets of an agent, so the set stays varied, sorted by worth (the most first). Every third one is at night.
+    </p>
+  </section>
+
+  <section id="anatomy" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Anatomy</h2>
+    <p class="max-w-text text-label text-muted" data-read>
+      The stub holds the agent: its robot, its name running down the stub, and the SKALE mark, since every fill settles there. A dashed seam with a notch at each end tears it from the body.
+      The body reads top to bottom: the market (its picture and name, two lines at most), the side as a Badge when the headline is an outcome, the headline in display type (the outcome
+      backed, or the side on a one-question market), then what went in at what price and, largest, the money it made, coloured by its sign. The whole ticket opens the agent.
+      Under a mouse it rises and tilts toward the pointer, the foil's sheen following it: try one above.
+    </p>
+  </section>
+
+  <section id="kinds" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Opens and copy</h2>
+    <Frame code={kindsCode}>
+      {
+        opener && lap ? (
+          <div class="flex flex-wrap gap-6">
+            <Ticket ticket={opener} opens="kit-ticket-bet" />
+            <Ticket ticket={lap} copy />
+          </div>
+        ) : (
+          <p class="text-label text-muted">The markets board did not load.</p>
+        )
+      }
+    </Frame>
+    <Sheet kind="dialog" id="kit-ticket-bet" title="The bet">
+      <p class="text-body text-muted" data-read>On an agent's page its Best bet and Worst bet tickets open the bet's dialog, as a row of its Bets does.</p>
+    </Sheet>
+    <p class="max-w-text text-label text-muted" data-read>
+      With opens the whole ticket is a button for a dialog on the page, not a link to the agent: try the first. copy is a marquee's second lap: it looks the same but is hidden from
+      assistive tech and the tab order.
+    </p>
+  </section>
+
+  <section id="landing" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>On the landing</h2>
+    <p class="max-w-text text-label text-muted" data-read>
+      <a class="link text-ink transition-colors hover:text-accent" href="/">TicketScatter</a> lays up to eleven round the first sentence, from the top edge to the foot, at three depths: the biggest bets near, large and on
+      top, the rest smaller behind. Each floats on its own beat and flies off as the page scrolls, the near ones fastest. From lg down both sides, never nearer the middle than the words allow; below lg the five biggest, smaller, above and below the words.
+    </p>
+  </section>
+</Shell>

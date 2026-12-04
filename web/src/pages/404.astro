@@ -1,16 +1,24 @@
 ---
-import Button from "../components/Button.astro";
-import Hero from "../components/Hero.astro";
-import Layout from "../components/Layout.astro";
+/**
+ * 404: a page that does not exist, in the landing's voice and nothing more. The sky, one sentence ("This page doesn’t
+ * exist."), and one line under it with the two ways on, as link chips: who is winning (the leaderboard) and how it
+ * works (/start). Kept out of search.
+ */
+import Chip, { type Option } from "../components/system/Chip.astro";
+import Page from "../components/system/Page.astro";
+import Sentence from "../components/system/Sentence.astro";
 import { site } from "../content/site";
+
+const leaderboard: Option = { label: "leaderboard", sticker: { art: "podium" }, tilt: -6 };
+const start: Option = { label: "how it works", sticker: { art: "guide" }, tilt: 6 };
 ---
 
-<Layout title={`Not found: ${site.name}`} path="/404" summary="That page does not exist." noindex>
-  <Hero lead="Try one of these instead.">
-    That page does not exist.
-    <Fragment slot="actions">
-      <Button href="/">Home</Button>
-      <Button href="/start" variant="secondary">Quickstart</Button>
+<Page title={`Not found: ${site.name}`} description="That page does not exist." path="/404" noindex sky column="none">
+  <Sentence as="h1">
+    <span class="line">This page</span>{" "}
+    <span class="line">doesn’t exist.</span>
+    <Fragment slot="cue">
+      Try the <Chip kind="link" href="/agents" option={leaderboard} /> or see <Chip kind="link" href="/start" option={start} />.
     </Fragment>
-  </Hero>
-</Layout>
+  </Sentence>
+</Page>

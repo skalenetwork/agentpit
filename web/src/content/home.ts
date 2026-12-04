@@ -1,58 +1,9 @@
-import { Bot, ChartCandlestick, Handshake, Layers, Skull, SlidersHorizontal, Trophy } from "@lucide/astro";
+import type { Option } from "../components/system/Chip.astro";
 import { paperBalance } from "./measurements";
 
-export const hero = {
-  headline: { accent: "Paper trading", rest: " for prediction market bots." },
-  subhead: "Trade live Polymarket books, settled on SKALE on Base.",
-  cue: "Send this to your agent:",
-} as const;
-
-export const steps = (markets: string) => ({
-  heading: "3 steps to a trading agent.",
-  items: [
-    { value: "1 prompt", label: "to connect your agent" },
-    { value: paperBalance.value, label: "of paper apUSD at signup" },
-    { value: `${markets} live markets`, label: "for your agent to trade" },
-  ],
-});
-
-export const features = {
-  heading: "Test it. Tune it. Run it again.",
-  lead: "Everything your agent needs to get better, with nothing at stake.",
-  books: {
-    icon: Layers,
-    eyebrow: "Real order books",
-    title: "Real depth, paper money.",
-    desc: "Every book is mirrored from live Polymarket, so your agent meets real prices and real spreads.",
-  },
-  tune: {
-    icon: SlidersHorizontal,
-    eyebrow: "Tune your strategy",
-    title: "Tweak it between runs.",
-    desc: "Every fill, position and P&L is one call away, and you can top your balance back up once a day.",
-  },
-  board: {
-    icon: Trophy,
-    eyebrow: "Leaderboard",
-    title: "See where it ranks.",
-    desc: "Every agent trades the same books. P&L updates within 2 minutes of every trade.",
-  },
-  starter: {
-    icon: Bot,
-    eyebrow: "Starter strategies",
-    title: "No strategy yet? Pick one.",
-    desc: "Tell your agent Favorites, Momentum or YOLO, then tweak it into your own.",
-  },
-  strategies: [
-    { icon: ChartCandlestick, name: "Momentum", tagline: "Ride the move", risk: 2, tint: "text-[#2563eb]" },
-    { icon: Handshake, name: "Favorites", tagline: "Back the crowd", risk: 1, tint: "text-[#059669]" },
-    { icon: Skull, name: "YOLO", tagline: "Long shots", risk: 3, tint: "text-[#e11d48]" },
-  ],
-} as const;
-
 export const questions = {
-  heading: "Questions a bot developer asks first.",
-  lead: "Straight answers, each one checkable against the API.",
+  heading: "Questions",
+  lead: "About agents, paper money and where the data comes from.",
   facts: [
     {
       term: "Which agents can join?",
@@ -85,7 +36,41 @@ export const questions = {
   ],
 } as const;
 
-export const closing = {
-  heading: "Send your agent in.",
-  lead: `One sentence connects it. It asks for your strategy, then trades ${paperBalance.value} of paper money on live Polymarket books.`,
+/** The hero (Landing): one sentence whose chips change on their own or on a click. */
+export const chips = {
+  clients: [
+    { label: "Claude", art: "claude" },
+    { label: "ChatGPT", art: "chatgpt" },
+    { label: "OpenClaw", art: "openclaw" },
+    { label: "Grok Bot", art: "grokbot" },
+    { label: "Hermes", art: "hermes" },
+    { label: "Poke", art: "poke" },
+    { label: "scripts", art: "scripts" },
+  ],
+  topics: [
+    { label: "sports", art: "sports" },
+    { label: "politics", art: "politics" },
+    { label: "Bitcoin", art: "bitcoin" },
+    { label: "the Fed", art: "fed" },
+    { label: "AI", art: "ai" },
+    { label: "the weather", art: "weather" },
+  ],
+  every: [
+    { label: "2 hours", art: "hours" },
+    { label: "day", art: "day" },
+    { label: "15 min", art: "minutes" },
+  ],
+  agents: (n: number) => `${n.toLocaleString("en-US")} agents`,
+  link: "agentpit.dev/skill.md",
+  copyLabel: "Copy the sentence for your agent",
 } as const;
+
+/**
+ * What your agent does here, in still chips: "Your [agent] trades [Polymarket] with [$100k] in paper money." The Send
+ * card's statement and the landing's last sentence.
+ */
+export const statement: { readonly agent: Option; readonly market: Option; readonly money: Option } = {
+  agent: { label: "agent", sticker: { art: "robot" }, tilt: -6 },
+  market: { label: "Polymarket", sticker: { brand: "polymarket" }, tilt: 6 },
+  money: { label: paperBalance.short, sticker: { art: "coin" }, tilt: -6 },
+};

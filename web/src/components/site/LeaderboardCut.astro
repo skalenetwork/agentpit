@@ -1,0 +1,82 @@
+---
+/**
+ * LeaderboardCut: the cut in the Leaderboard's long standings table (pages/agents/index.astro), a full-width row after
+ * the tenth row: the site's Expander ("Show all 93 agents", a pill centred on a hairline, its chevron turning over), the
+ * summary of a <details>, so the state is the browser's own and no script runs. Open, the rows past the cut show in
+ * place under it and it reads "Show fewer". The row above it drops its divider: the Expander's hairline is the seam.
+ * The table sits in an element with id="all": a link to #all (:target) opens the page with the whole table, and there
+ * the pill is a "Show fewer" Button linking back to `fold` (the section's own id), which ends the :target.
+ *
+ *   <tr data-past>…</tr>          a row past the cut: hidden until the table opens
+ *   <LeaderboardCut columns={6} total={93} fold="#board" />
+ *
+ * Which rows are past it, and the row it follows, come from cutRows (lib/site/board.ts): ten rows, then the cut, after
+ * the same rank at every width (#15 under the five-step podium, on a phone too).
+ */
+import Button from "../system/Button.astro";
+import { counted } from "../../lib/leaderboard";
+import Expander from "./Expander.astro";
+
+interface Props {
+  /** How many columns the table has: the row spans them all. */
+  columns: number;
+  /** How many ranked agents the table holds when whole. */
+  total: number;
+  /** The in-page link that folds the table from #all: the id of the section around it ("#board"). */
+  fold: string;
+}
+
+const { columns, total, fold } = Astro.props;
+---
+
+{
+  (
+    <tr data-cut>
+      <td colspan={columns}>
+        <details data-toggle>
+          <Expander label={`Show all ${counted(total, "agent")}`} fold="Show fewer" />
+        </details>
+        <span data-fold>
+          <Button tone="secondary" size="sm" href={fold}>
+            Show fewer
+          </Button>
+        </span>
+      </td>
+    </tr>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The rows past the cut, until the table opens: by the pill (details[open]) or by #all (:target). Global: the rows
+       are the table's own, written by the page. */
+    :global(tr[data-past]) {
+      display: none;
+    }
+    :global(table:has(details[data-toggle][open]) tr[data-past]),
+    :global([id="all"]:target tr[data-past]) {
+      display: table-row;
+    }
+    /* The cut is a seam, not a row: no divider of its own, and none on the row above it (the Expander's hairline is). */
+    [data-cut] > td,
+    :global(tr:has(+ [data-cut]) > td) {
+      border-bottom: 0;
+    }
+    [data-cut] > td {
+      padding-block: var(--spacing-3);
+    }
+    /* From #all the pill's state cannot fold the table (:target holds it open), so a link that ends the target
+       stands in for it. */
+    [data-fold] {
+      display: none;
+    }
+    :global([id="all"]:target) [data-fold] {
+      display: flex;
+      justify-content: center;
+    }
+    :global([id="all"]:target) details {
+      display: none;
+    }
+  }
+</style>

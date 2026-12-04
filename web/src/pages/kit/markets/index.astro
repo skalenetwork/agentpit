@@ -1,0 +1,64 @@
+---
+/**
+ * /kit/markets: the market pages' parts on live data (lib/api's boards): MarketCard and GameCard as the Markets and
+ * Sports grids show them, three across from lg, each ending in MarketFoot; then the bar over each grid, TabBar, as
+ * marketTabs and sportsTabs map a board to it. Development only (404 in production) and noindex.
+ */
+import { marketBoard } from "../../../lib/api";
+import { nowSeconds } from "../../../lib/site/links";
+import { marketTabs, sportsTabs } from "../../../lib/site/tabs";
+import GameCard from "../../../components/site/GameCard.astro";
+import MarketCard from "../../../components/site/MarketCard.astro";
+import TabBar from "../../../components/site/TabBar.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const now = nowSeconds();
+const [trending, sports] = await Promise.all([marketBoard({ tab: "trending", q: null, page: 1 }), marketBoard({ tab: "sports", q: null, page: 1 })]);
+const markets = trending?.cards.slice(0, 3) ?? [];
+// The games with the most sides first, so the specimen shows a Draw row when the board has one.
+const games = (sports?.sports?.games ?? []).toSorted((a, b) => b.outcomes.length - a.outcomes.length || b.agents.length - a.agents.length).slice(0, 3);
+const href = (key: string) => (key === "trending" ? "/markets" : key === "sports" ? "/markets/sports" : `/markets/${key}`);
+const sportsHref = (key: string) => (key === "upcoming" ? "/markets/sports" : `/markets/sports/${key}`);
+const cardsCode = `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {board.cards.map((card, i) => <MarketCard card={card} i={i} now={now} />)}
+</div>
+<GameCard game={game} i={i} now={now} />   a game: one row per side, its price washed in the team's colour`;
+const barCode = `<div data-sticky class="py-2"><TabBar {...marketTabs(board.tabs, board.tab, href)} /></div>
+<TabBar {...sportsTabs(sports.views, sports.sports, sports.item, href)} />   the views, then every sport and its leagues`;
+---
+
+<Shell slug="markets">
+  <section id="cards" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Cards</h2>
+    <Frame code={cardsCode}>
+      {
+        markets.length || games.length ? (
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {markets.map((card, i) => (
+              <MarketCard card={card} i={i} now={now} />
+            ))}
+            {games.map((game, i) => (
+              <GameCard game={game} i={markets.length + i} now={now} />
+            ))}
+          </div>
+        ) : (
+          <p class="text-muted">The boards did not load.</p>
+        )
+      }
+    </Frame>
+  </section>
+
+  <section id="bar" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The bar</h2>
+    <Frame code={barCode}>
+      <div class="flex flex-col gap-4">
+        {trending && <TabBar {...marketTabs(trending.tabs, trending.tab, href)} />}
+        {sports?.sports && <TabBar {...sportsTabs(sports.sports.views, sports.sports.sports, sports.sports.item, sportsHref)} />}
+      </div>
+    </Frame>
+  </section>
+</Shell>

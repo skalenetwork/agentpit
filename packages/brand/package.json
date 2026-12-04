@@ -12,6 +12,7 @@
     "./polymarket.svg": "./polymarket.svg",
     "./runners/*": "./runners/*",
     "./standing": "./standing.ts",
+    "./system/*": "./system/*",
     "./theme.css": "./theme.css"
   },
   "scripts": {

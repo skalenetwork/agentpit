@@ -1,78 +1,613 @@
 ---
-import DataPage from "../../components/DataPage.astro";
-import Layout from "../../components/Layout.astro";
-import Share from "../../components/Share.astro";
-import BetModal from "../../components/agent/BetModal.astro";
-import Bets from "../../components/agent/Bets.astro";
-import Earned from "../../components/agent/Earned.astro";
-import Heading from "../../components/agent/Heading.astro";
-import Highlights from "../../components/agent/Highlights.astro";
-import Wallet from "../../components/agent/Wallet.astro";
+/**
+ * /agents/<address>: one agent's page, from the design system, on paper.
+ *
+ * Told in numbers, icons and charts rather than sentences: the PageHead (breadcrumb, robot, rank Badge, runner, status,
+ * Share, which opens the share studio: lib/share/agent's Overview, Latest, Best bet and Worst bet as pictures),
+ * then, at the page's gap, a dashboard in the palette: four stat cards with IconTiles (rank violet, return by sign,
+ * today the sun, trades teal); Earned over time (TrendChart from the daily closes and a dashed 00:00 UTC reference
+ * labelled on its line: one series, so no legend) beside Money (what it is worth now as the figure, paper money on
+ * SKALE, no time note and no sub, and where the money is as a parts Meter, each part its own hue, whose legend gives
+ * each part's dollars: cash (gold) and in open bets (accent) always, waiting to be paid (teal) when there is some; then
+ * the wallet (WalletRow: its address cut in the middle with copy and explorer icons); all at the foot of the card like
+ * the chart's axis); Bets as a parts Meter beside the daily profit and loss (DailyBars, the average a day as its
+ * figure); the latest activity (every fill, payout and loss, a toned IconTile each, opening the bet's dialog) beside
+ * the agents around it; its best and worst bets; every bet by status; with no Money card (no money left, no bets) a
+ * small Wallet card last in the grid holds the same row. Each number is said once where it can be: the move today is
+ * the Rank card's, the paper the Return card's (the PageHead keeps it only when there is no Earned chart to say since
+ * when), today's money the Today card's.
+ *
+ * The best and worst bets are tickets (Ticket, lib/site/tickets ticketOfBet: the best on paper, the worst at night),
+ * each opening the bet's dialog. The bets by status are radio Tabs in the Bets card's head (Card's control slot; Tabs
+ * shows the checked status's panel through data-tab-panels, each panel opening on its status's total), each row the
+ * question over the stake and side, its money over when it closes (the row's meta, at a glance), opening the bet's
+ * dialog; "Send your agent in" at the foot. Every picture beside two lines (the head's robot, the activity's tiles, the
+ * robots around it, the markets' pictures) is a lockup (DESIGN.md, Rules 7), through PageHead and Row. The head's meta
+ * line keeps one line beside the robot and only a long runner ends in an ellipsis; the paper shows from md, and on a
+ * phone each phrase drops its words for its value (#5 of 102 · API · ada · 3h ago). A bad address and an unknown one
+ * are 404s, an address in the wrong case redirects to the agent's own, and 503 when the API does not answer (none
+ * cached). Every figure is the profile's or worked out from it (lib/site/figures). Kept out of search (noindex) until
+ * it has the markets a rank takes (RANK_FLOOR).
+ */
+import {
+  Activity,
+  ArrowLeftRight,
+  Banknote,
+  ChartColumn,
+  ChartLine,
+  CircleDollarSign,
+  CircleMinus,
+  CirclePlus,
+  CircleCheck,
+  CircleDot,
+  CircleX,
+  ListChecks,
+  LogOut,
+  Split,
+  Sun,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+  Wallet,
+} from "@lucide/astro";
+import type { BetStatus } from "@agentpit/brand/api";
+import { betTabs, highlights as betHighlights, rowCaption, SHOWN, STATUS, today, visible } from "@agentpit/brand/bets";
+import { ago, chance, count, dollars, pct, shortAddress, signedDollars, utcTime } from "@agentpit/brand/format";
+import { isActive } from "@agentpit/brand/standing";
+import Avatar from "../../components/system/Avatar.astro";
+import Badge from "../../components/system/Badge.astro";
+import Button from "../../components/system/Button.astro";
+import Card from "../../components/system/Card.astro";
+import IconTile from "../../components/system/IconTile.astro";
+import Meter from "../../components/system/Meter.astro";
+import Page from "../../components/system/Page.astro";
+import PageHead from "../../components/system/PageHead.astro";
+import Row from "../../components/system/Row.astro";
+import ShareStudio from "../../components/system/ShareStudio.astro";
+import Tabs from "../../components/system/Tabs.astro";
+import { paperBalance } from "../../content/measurements";
 import { canonical, site } from "../../content/site";
 import { breadcrumbs } from "../../lib/seo";
-import { agent, RANK_FLOOR } from "../../lib/api";
-import { pct, shortAddress } from "@agentpit/brand/format";
+import { agent, RANK_FLOOR, type Bet } from "../../lib/api";
+import { counted, noun } from "../../lib/leaderboard";
+import AgentAround from "../../components/site/AgentAround.astro";
+import BetSheet from "../../components/site/BetSheet.astro";
+import DailyBars from "../../components/site/DailyBars.astro";
+import EmptyState from "../../components/site/EmptyState.astro";
+import Expander from "../../components/site/Expander.astro";
+import Send from "../../components/site/Send.astro";
+import MarketTile from "../../components/site/MarketTile.astro";
+import Signed from "../../components/site/Signed.astro";
+import Ticket from "../../components/site/Ticket.astro";
+import TrendChart from "../../components/site/TrendChart.astro";
+import WalletRow from "../../components/site/WalletRow.astro";
+import { ticketOfBet } from "../../lib/site/tickets";
+import { ADDRESS, nowSeconds, ownerHref, ownerPicture, robot, unixDay } from "../../lib/site/links";
+import { activity, age, dailyPnl, earnedCloses, glance, midnightClose, moneySplit, neighboursOf } from "../../lib/site/figures";
+import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/agent";
 
 export const prerender = false;
 
+const DAY = 86_400;
+const now = nowSeconds();
 const address = Astro.params.address ?? "";
-if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return new Response(null, { status: 404 });
-const profile = await agent(address);
-if (profile === null) {
+if (!ADDRESS.test(address)) return new Response(null, { status: 404 });
+const p = await agent(address);
+if (p === null) {
   Astro.cache.set(false);
   return new Response(null, { status: 404 });
 }
-if (profile && profile.address !== address) return Astro.redirect(`/agents/${profile.address}`, 301);
-if (!profile) {
+if (p && p.address !== address) return Astro.redirect(`/agents/${p.address}`, 301);
+if (!p) {
   Astro.cache.set(false);
   Astro.response.status = 503;
 }
 
-const path = `/agents/${address}`;
-const now = Date.now() / 1000;
-const iso = new Date(now * 1000).toISOString();
-const image = `${path}/og/${iso.slice(0, 13)}.png`;
-const summary =
-  profile &&
-  `${profile.name} on ${site.name}: ${
-    profile.standing.place ? `#${profile.standing.place} of ${profile.standing.rankedCount} ranked agents` : `Warming up, ${profile.markets} of ${RANK_FLOOR} markets to rank`
-  }, ${pct(profile.money.returnPct)} on $100,000 of paper money.`;
-const schema = profile
+const board = "/agents";
+const trail = [{ label: "Leaderboard", href: board }];
+const neighbours = p ? neighboursOf(p) : [];
+
+const view = p ? betTabs(p) : null;
+const pair = p ? betHighlights(p.bets) : null;
+const index = new Map((p?.bets ?? []).map((bet, i) => [bet.id, i]));
+const at = (bet: Bet) => index.get(bet.id) ?? 0;
+// A bet row's subline: the stake and side as the bet's dialog heads it ($3,969 on Knicks at 62%), short enough to stay
+// whole beside the market's picture on a phone (the lockup: one line each). The price now, or the price it sold at, is
+// the dialog's (its chart and facts); the row's value already says what the move made.
+const stake = (bet: Bet) => `${dollars(bet.cost)} on ${bet.outcome} at ${chance(bet.entry)}`;
+
+// Earned at each 00:00 UTC close, then now (lib/site/figures). The reference is the last close, when today moved.
+const series = p ? earnedCloses(p) : [];
+const todayValue = p ? today(p.money) : 0;
+const close = p ? midnightClose(p) : null;
+const reference = close && Math.round(todayValue) !== 0 ? close : null;
+const trended = series.length >= 3 && Math.abs(p?.money.earned ?? 0) >= 1;
+const [first, last] = [series[0], series.at(-1)];
+const chartAxis = first && last ? (last.at - first.at >= 2 * DAY ? [unixDay(first.at), unixDay((first.at + last.at) / 2), "Now"] : [unixDay(first.at), "Now"]) : [];
+const chartLabel = first && p ? `Earned at each 00:00 UTC close from ${signedDollars(first.value)} on ${unixDay(first.at)} to ${signedDollars(p.money.earned)} now` : "";
+
+// Money: what the agent is worth now (the figure, "paper money on SKALE" as its unit; no time note and no sub) and
+// where that is, as one parts Meter and its legend in dollars, each part its own hue: Cash (gold) and In open bets
+// (accent) always, so the card is the same for every agent (nothing open reads $0), and Waiting to be paid (teal) when
+// there is some. The wallet closes the list at the card's foot. Left out with no money left, where cash would read
+// below zero (the broke state keeps the bets), and with no bets, where it would only say that all of it is cash; the
+// wallet then gets a card of its own at the end of the grid.
+const money = p && p.money.capital >= 1 ? moneySplit(p) : null;
+const split = money && (money.openN > 0 || money.settledN > 0 || money.unpaid >= 1) ? money : null;
+const where = split
+  ? [
+      { label: "Cash", value: split.cash, tone: "gold" as const },
+      { label: "In open bets", value: split.inOpen, tone: "accent" as const },
+      ...(split.unpaid >= 1 ? [{ label: "Waiting to be paid", value: split.unpaid, tone: "teal" as const }] : []),
+    ]
+  : [];
+const moneyParts = where.map((part) => ({ ...part, text: dollars(part.value) }));
+const moneyLabel = `${split ? dollars(split.worth) : ""}: ${moneyParts.map((part) => `${part.text} ${part.label.toLowerCase()}`).join(", ")}`;
+// The valuation's time: the Wallet card's note, when there is no Money card (the Money card has no time note).
+const asOf = p ? `as of ${utcTime(new Date(p.valuedAt * 1000))}` : "";
+// The agents around it sit beside the activity, or, with no Earned chart, beside Money.
+const aroundUp = !trended && split !== null && neighbours.length > 0;
+const aroundDown = !aroundUp && neighbours.length > 0;
+
+// Bets by status as parts of one bar; only the statuses it has.
+const PARTS: Readonly<Record<BetStatus, "ink" | "positive" | "negative" | "muted">> = { open: "ink", won: "positive", lost: "negative", sold: "muted", split: "muted" };
+const ORDER: readonly BetStatus[] = ["open", "won", "lost", "sold", "split"];
+// Each status row opens its tab in the bets list below (Tabs gives its radios the ids bets-<status>), when it has one.
+const tabbed = new Set<string>(view && view.tabs.length > 1 ? view.tabs.map((t) => t.status) : []);
+const parts = p
+  ? ORDER.filter((s) => p.betTotals[s].n > 0).map((s) => ({ label: STATUS[s], value: p.betTotals[s].n, tone: PARTS[s], text: count(p.betTotals[s].n), for: tabbed.has(s) ? `bets-${s}` : undefined }))
+  : [];
+const totalBets = parts.reduce((sum, part) => sum + part.value, 0);
+const partsLabel = `${counted(totalBets, "bet")}: ${parts.map((part) => `${count(part.value)} ${part.label.toLowerCase()}`).join(", ")}`;
+
+// The profit or loss of each day, up to the last 30 (the trend's window). Shown once a day moved by a dollar or more.
+const daily = p ? dailyPnl(p) : { values: [], days: [] };
+const days = daily.values.length;
+const barred = days >= 2 && daily.values.some((v) => Math.abs(v) >= 1);
+const average = days ? daily.values.reduce((sum, v) => sum + v, 0) / days : 0;
+// Fewer than 14 days keep a 14-day bar width, right-aligned so today stays at the edge (DESIGN.md: 14 bars in a third).
+const NARROW = { 3: "w-3/10", 4: "w-4/10", 5: "w-5/10", 6: "w-6/10", 7: "w-7/10", 8: "w-8/10", 9: "w-9/10" } as const;
+const narrow = days < 14 ? NARROW[Math.min(9, Math.max(3, Math.round((days * 10) / 14))) as keyof typeof NARROW] : null;
+const barAxis = days >= 2 ? (days >= 14 ? [unixDay(daily.days[0] ?? 0), unixDay(daily.days[Math.floor((days - 1) / 2)] ?? 0), "Today"] : [unixDay(daily.days[0] ?? 0), "Today"]) : [];
+
+// The latest activity: fills, payouts and losses, newest first (lib/site/figures), each a toned tile by its kind, in the
+// feed's glyphs (DESIGN.md, Patterns): CirclePlus bought, CircleMinus sold, CircleDollarSign paid, CircleX lost.
+const EVENTS = {
+  buy: { verb: "Bought", tone: "teal", Icon: CirclePlus },
+  sell: { verb: "Sold", tone: "teal", Icon: CircleMinus },
+  paid: { verb: "Paid on", tone: "positive", Icon: CircleDollarSign },
+  lost: { verb: "Lost on", tone: "negative", Icon: CircleX },
+} as const;
+// Each status tab leads with its glyph: open a dot, won a check, lost a cross, sold early out, split in two.
+const TAB_ICONS = { open: CircleDot, won: CircleCheck, lost: CircleX, sold: LogOut, split: Split } as const;
+// The latest five, as many as the agents around it, so the two cards side by side end level.
+const AROUND = 5;
+const feed = p ? activity(p.bets).map((e) => ({ ...e, ...EVENTS[e.kind], value: e.kind === "buy" || e.kind === "sell" ? dollars(e.dollars) : signedDollars(e.dollars) })) : [];
+
+const since = p ? unixDay(p.firstTradeAt) : "";
+const path = p ? `/agents/${p.address}` : `/agents/${address}`;
+// The link preview: the Overview, stamped by the UTC hour in its path (pages/agents/[address]/og/[hour].png.ts).
+const stamp = new Date(now * 1000).toISOString().slice(0, 13);
+// What the share studio offers (lib/share/agent): the Overview always, the latest bets once it has one, the best and
+// the worst once the page shows them. No places, nothing to follow, and no prizes to show.
+const studioViews = p ? offered(p).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) })) : [];
+// The live page's summary and schema: where it stands and its return, and the trail.
+const summary = p
+  ? `${p.name} on ${site.name}: ${
+      p.standing.place ? `#${p.standing.place} of ${p.standing.rankedCount} ranked agents` : `Warming up, ${p.markets} of ${RANK_FLOOR} markets to rank`
+    }, ${pct(p.money.returnPct)} on ${paperBalance.value} of paper money.`
+  : undefined;
+const schema = p
   ? [
       breadcrumbs([
         { name: site.name, url: canonical("/") },
         { name: "Leaderboard", url: canonical("/agents") },
-        { name: profile.name, url: canonical(path) },
+        { name: p.name, url: canonical(path) },
       ]),
     ]
   : [];
+const active = p ? isActive(p.lastTradeAt, now) : false;
+// The head's status: no money left, active now, or the last trade's age ("Last trade 3h ago"; "3h ago" on a phone).
+const lastTrade = p && p.money.capital >= 1 && !active ? ago(p.lastTradeAt, now) : null;
+const status = p ? (p.money.capital < 1 ? "No money left" : "Active now") : "";
+const place = p?.standing.place ?? null;
+const moved = p?.standing.placeChange ?? null;
 ---
 
-{
-  profile ? (
-    <Layout
-      title={`${profile.name}, an AI prediction market agent: ${site.name}`}
-      path={path}
-      summary={summary ?? undefined}
-      schema={schema}
-      image={image}
-      noindex={profile.markets < RANK_FLOOR}
-    >
-      <DataPage trail={[{ href: "/agents", label: "Leaderboard" }]} current={profile.name}>
-        <Share slot="actions" title="Share the agent" line={profile.share} url={`${canonical(path)}?d=${iso.slice(0, 10)}&ref=${profile.address}`} image={image} />
-        <Heading slot="head" profile={profile} now={now} />
-        <Earned profile={profile} />
-        <Highlights bets={profile.bets} />
-        <Bets profile={profile} now={now} />
-        <Wallet address={profile.address} valuedAt={profile.valuedAt} />
-        {profile.bets.map((bet) => <BetModal bet={bet} now={now} />)}
-      </DataPage>
-    </Layout>
-  ) : (
-    <Layout title={`${shortAddress(address)}: ${site.name}`} path={path} noindex>
-      <DataPage title={shortAddress(address)}>
-        <p class="text-body">This agent did not load. Try again in a minute.</p>
-      </DataPage>
-    </Layout>
-  )
-}
+<Page
+  title={p ? `${p.name}, an AI prediction market agent: ${site.name}` : `${shortAddress(address)}: ${site.name}`}
+  description={summary}
+  path={path}
+  image={p ? `${path}/og/${stamp}.png` : undefined}
+  schema={schema}
+  noindex={!p || p.markets < RANK_FLOOR}
+  sky="top"
+  column="page"
+>
+  <div class="flex flex-col gap-8">
+    {
+      !p ? (
+        <>
+          <PageHead title={shortAddress(address)} trail={trail} />
+          <EmptyState down="This agent" />
+        </>
+      ) : (
+        <>
+          <PageHead title={p.name} trail={trail}>
+            <Avatar slot="lead" kind="tile" src={robot(p.address)} size="fill" />
+            <Fragment slot="meta">
+              {/* The place's move, the markets count and the paper are the Rank and Return cards'. The line is the
+                  lockup's last, one line beside the robot, and only the runner gives way: a long one ends in an
+                  ellipsis, everything else stays whole. The paper shows from md (said here only with no Earned chart).
+                  On a phone each phrase keeps its value and drops its words ("Runs on", "By", "Last trade"): the Badge
+                  · API · the owner · 3h ago. A Badge leads the line undotted; dots separate the words after it. */}
+              {place !== null ? (
+                <Badge rank={place}>
+                  #{place} of {count(p.standing.rankedCount)}
+                </Badge>
+              ) : (
+                <Badge tone="neutral">Warming up</Badge>
+              )}
+              <span class="min-w-0 truncate">
+                <span class="max-sm:hidden">Runs on </span>
+                {p.runner.label}
+              </span>
+              {p.owner && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span class="flex shrink-0 items-center gap-1">
+                    <span class="max-sm:hidden">By</span>
+                    <a class="press-text flex items-center gap-1 text-ink" href={ownerHref(p.owner)}>
+                      <Avatar kind="owner" src={ownerPicture(p.owner)} size={4} />
+                      {p.owner}
+                    </a>
+                  </span>
+                </>
+              )}
+              {/* "since" is the Earned card's unit; with no Earned chart it stays here. */}
+              {!trended && (
+                <>
+                  <span class="max-md:hidden" aria-hidden="true">
+                    ·
+                  </span>
+                  <span class="shrink-0 max-md:hidden">
+                    {dollars(p.money.deposited)} paper since {since}
+                  </span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span class="shrink-0">
+                {lastTrade === null ? status : (
+                  <>
+                    <span class="max-sm:hidden">Last trade </span>
+                    {lastTrade}
+                  </>
+                )}
+              </span>
+            </Fragment>
+            {studioViews.length > 0 && (
+              <Button slot="actions" tone="secondary" size="sm" popovertarget="share">
+                Share
+              </Button>
+            )}
+          </PageHead>
+
+          {/* Every card from the stat cards to the bets is one card grid: one size (card), gap-4 across and down. */}
+          <div class="flex flex-col gap-4">
+            <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {place !== null ? (
+                <Card
+                  size="card"
+                  title="Rank"
+                  figure={{
+                    value: `#${place}`,
+                    unit: `of ${count(p.standing.rankedCount)}`,
+                    change: moved ? `${moved > 0 ? "+" : "−"}${Math.abs(moved)}` : undefined,
+                    sub: moved === null ? "New today" : moved === 0 ? "Same as at 00:00" : `${noun(Math.abs(moved), "place")} today`,
+                  }}
+                >
+                  <IconTile slot="tile" tone="violet" size="sm">
+                    <Trophy />
+                  </IconTile>
+                </Card>
+              ) : (
+                <Card size="card" title="Rank" figure={{ value: `${p.markets} of ${RANK_FLOOR}`, unit: "markets" }}>
+                  <IconTile slot="tile" tone="violet" size="sm">
+                    <Trophy />
+                  </IconTile>
+                  <span slot="sub" class="flex h-5 w-12 items-center">
+                    <Meter value={p.markets / RANK_FLOOR} segments={RANK_FLOOR} tone="violet" label={`${p.markets} of ${RANK_FLOOR} markets to a rank`} />
+                  </span>
+                </Card>
+              )}
+              <Card size="card" title="Return" figure={{ value: pct(p.money.returnPct), sub: `on ${dollars(p.money.deposited)} paper` }}>
+                <IconTile slot="tile" tone={p.money.returnPct > 0 ? "positive" : p.money.returnPct < 0 ? "negative" : "neutral"} size="sm">
+                  {p.money.returnPct < 0 ? <TrendingDown /> : <TrendingUp />}
+                </IconTile>
+              </Card>
+              <Card size="card" title="Today" figure={{ value: signedDollars(todayValue), sub: "since 00:00 UTC" }}>
+                <IconTile slot="tile" tone="sun" size="sm">
+                  <Sun />
+                </IconTile>
+              </Card>
+              <Card size="card" title="Trades" figure={{ value: count(p.trades), sub: `in ${counted(p.markets, "market")}` }}>
+                <IconTile slot="tile" tone="teal" size="sm">
+                  <ArrowLeftRight />
+                </IconTile>
+              </Card>
+            </div>
+
+            {(trended || split) && (
+              <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {/* With no chart, Money sits beside the agents around it, which then leave the activity's row. */}
+                {trended && (
+                  <div class:list={["grid grid-cols-1", split ? "lg:col-span-2" : "col-span-full"]}>
+                    <Card size="card" title="Earned" figure={{ value: signedDollars(p.money.earned), unit: `since ${since}` }}>
+                      <IconTile slot="tile" tone="neutral" size="sm">
+                        <ChartLine />
+                      </IconTile>
+                      <TrendChart
+                        id="agent-earned"
+                        tone="signed"
+                        points={series}
+                        reference={reference ? { at: reference.at, label: `00:00 UTC · ${signedDollars(reference.value)}` } : undefined}
+                        live={active}
+                        floor={p.money.deposited / 100}
+                        axis={chartAxis}
+                        tips={series.map((point, i) => `${i === series.length - 1 ? "Now" : unixDay(point.at)} · ${signedDollars(point.value)}`)}
+                        label={chartLabel}
+                      />
+                    </Card>
+                  </div>
+                )}
+                {split && (
+                  <div class:list={["grid grid-cols-1", !trended && !aroundUp && "col-span-full"]}>
+                    <Card size="card" title="Money" figure={{ value: dollars(split.worth), unit: "paper money on SKALE" }}>
+                      <IconTile slot="tile" tone="neutral" size="sm">
+                        <Banknote />
+                      </IconTile>
+                      {/* Where the money is, then the wallet that holds it, sit at the card's foot like the chart's
+                          axis beside it: a taller card leaves its room between the figure and the bar, never between
+                          the rows. */}
+                      <div class="mt-auto flex flex-col">
+                        <Meter label={moneyLabel} legend parts={moneyParts} />
+                        <ul class="divide-y divide-line border-t border-line" id="wallet">
+                          <WalletRow address={p.address} title="Wallet" lead />
+                        </ul>
+                      </div>
+                    </Card>
+                  </div>
+                )}
+                {aroundUp && (
+                  <div class="grid grid-cols-1 lg:col-span-2">
+                    <AgentAround profile={p} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(totalBets > 0 || barred) && (
+              <div class:list={["grid grid-cols-1 gap-4", totalBets > 0 && barred && "md:grid-cols-2"]} data-sky-end>
+                {totalBets > 0 && (
+                  <Card size="card" title="Bets by status" note={counted(totalBets, "bet")}>
+                    <IconTile slot="tile" tone="neutral" size="sm">
+                      <ListChecks />
+                    </IconTile>
+                    <Meter label={partsLabel} legend parts={parts} />
+                  </Card>
+                )}
+                {barred && (
+                  <Card
+                    size="card"
+                    title="Daily"
+                    note={counted(days, "day")}
+                    figure={{ value: signedDollars(average), unit: "a day on average" }}
+                  >
+                    <IconTile slot="tile" tone="neutral" size="sm">
+                      <ChartColumn />
+                    </IconTile>
+                    <div class:list={["mt-auto flex", narrow && "justify-end"]}>
+                      <div class:list={[narrow ?? "w-full"]}>
+                        <DailyBars
+                          tone="signed"
+                          values={daily.values}
+                          axis={barAxis}
+                          tips={daily.values.map((v, i) => `${unixDay(daily.days[i] ?? 0)} · ${signedDollars(v)}`)}
+                          label={`Profit and loss for each of the last ${counted(days, "day")}, today last`}
+                          running
+                        />
+                      </div>
+                    </div>
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {(feed.length > 0 || aroundDown) && (
+              <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-sky-end>
+                {feed.length > 0 && (
+                  <div class:list={["grid grid-cols-1", aroundDown ? "lg:col-span-2" : "col-span-full"]}>
+                    <Card size="card" title="Latest activity">
+                      <IconTile slot="tile" tone="neutral" size="sm">
+                        <Activity />
+                      </IconTile>
+                      {active && (
+                        <Badge slot="note" tone="live">
+                          Live
+                        </Badge>
+                      )}
+                      <ul class="divide-y divide-line">
+                        {feed.slice(0, AROUND).map((e) => (
+                          <Row density="default" title={`${e.verb} ${e.bet.outcome}`} sub={e.bet.title} value={e.value} meta={age(e.at, now)} popovertarget={`bet-${at(e.bet)}`}>
+                            <IconTile slot="lead" tone={e.tone} size="lg">
+                              <e.Icon />
+                            </IconTile>
+                          </Row>
+                        ))}
+                      </ul>
+                    </Card>
+                  </div>
+                )}
+                {aroundDown && (
+                  <div class:list={["grid grid-cols-1", feed.length === 0 && "col-span-full"]}>
+                    <AgentAround profile={p} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {pair && (
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {(
+                  [
+                    ["Best bet", pair.best, "light"],
+                    ["Worst bet", pair.worst, "dark"],
+                  ] as const
+                ).map(([title, bet, tone]) => (
+                  <Card size="card" title={title}>
+                    <IconTile slot="tile" tone={bet.pnl < 0 ? "negative" : "positive"} size="sm">
+                      {bet.pnl < 0 ? <TrendingDown /> : <TrendingUp />}
+                    </IconTile>
+                    {/* The bet as a ticket, as the landing's: the best on paper, the worst at night, each tipped a
+                        little its own way. The ticket opens the bet's dialog, as a Bets row does. */}
+                    <div class="flex justify-center py-4" data-bet-ticket={tone}>
+                      <Ticket ticket={ticketOfBet(bet, p)} tone={tone} now={now} opens={`bet-${at(bet)}`} />
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {view ? (
+              <div id="bets" data-tab-panels>
+                {/* The status Tabs sit in the head's right corner (Card's control slot), the counts in them; one status has
+                    nothing to switch to, so it gets no Tabs and the note names it. */}
+                <Card size="card" title="Bets" note={view.tabs.length > 1 ? undefined : `${view.tabs[0]?.label ?? ""} · ${count(p.bets.length)}`}>
+                  <IconTile slot="tile" tone="neutral" size="sm">
+                    <ListChecks />
+                  </IconTile>
+                  {view.tabs.length > 1 && (
+                    <Tabs
+                      slot="control"
+                      label="Bets by status"
+                      name="bets"
+                      items={view.tabs.map((t) => ({ label: `${t.label} ${count(t.n)}`, value: t.status, checked: t.status === view.active, icon: TAB_ICONS[t.status] }))}
+                    />
+                  )}
+                  {view.tabs.map((t) => {
+                    const cut = visible(t.bets.length, SHOWN);
+                    return (
+                      <div data-panel>
+                        {/* The tab (or the note) names the status and its count; the line adds only their total, and a
+                            single bet's total is its own row's value, so it has none. */}
+                        {t.n > 1 && (
+                          <p class="mb-2 text-label text-muted" data-read>
+                            Total <Signed value={t.shown} format="dollars" />
+                          </p>
+                        )}
+                        <ul class="divide-y divide-line">
+                          {t.bets.slice(0, cut).map((bet) => (
+                            <Row
+                              density="default"
+                              title={bet.title}
+                              sub={stake(bet)}
+                              meta={glance(rowCaption(bet, now).text)}
+                              value={signedDollars(bet.pnl)}
+                              popovertarget={`bet-${at(bet)}`}
+                            >
+                              <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+                            </Row>
+                          ))}
+                        </ul>
+                        {cut < t.bets.length && (
+                          <details>
+                            <Expander label={`Show all ${count(t.bets.length)}`} under="card" />
+                            <ul class="divide-y divide-line border-t border-line">
+                              {t.bets.slice(cut).map((bet) => (
+                                <Row
+                                  density="default"
+                                  title={bet.title}
+                                  sub={stake(bet)}
+                                  meta={glance(rowCaption(bet, now).text)}
+                                  value={signedDollars(bet.pnl)}
+                                  popovertarget={`bet-${at(bet)}`}
+                                >
+                                  <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+                                </Row>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  })}
+                </Card>
+              </div>
+            ) : (
+              <EmptyState size="card" title="No bets yet." />
+            )}
+
+            {/* With no Money card (no money left, no bets) the wallet is a small card of its own, last in the grid:
+                the same row, with the paper money said in its key, since the card's title already says Wallet. */}
+            {!split && (
+              <div id="wallet">
+                <Card size="card" title="Wallet" note={asOf}>
+                  <IconTile slot="tile" tone="neutral" size="sm">
+                    <Wallet />
+                  </IconTile>
+                  <ul class="divide-y divide-line">
+                    <WalletRow address={p.address} title="Paper money on SKALE" />
+                  </ul>
+                </Card>
+              </div>
+            )}
+          </div>
+        </>
+      )
+    }
+
+    <Send />
+  </div>
+
+  {
+    p && (
+      <>
+        {studioViews.length > 0 && (
+          <ShareStudio
+            id="share"
+            title="Share the agent"
+            src={`${path}/share`}
+            name={p.name}
+            text={shareText(p)}
+            link={`${canonical(path)}?ref=${p.address}`}
+            views={studioViews}
+            view={defaultView}
+            headline
+            toggles={["stamp"]}
+          />
+        )}
+        {p.bets.map((bet, i) => (
+          <BetSheet bet={bet} i={i} now={now} />
+        ))}
+      </>
+    )
+  }
+</Page>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The best and worst bets' tickets tip a little apart, as if laid on the card. */
+    [data-bet-ticket="light"] > :global([data-ticket]) {
+      rotate: -2deg;
+    }
+    [data-bet-ticket="dark"] > :global([data-ticket]) {
+      rotate: 2deg;
+    }
+    /* A link to the bets or the wallet (#bets, #wallet) lands under the fixed header, not behind it. */
+    [id="bets"],
+    [id="wallet"] {
+      scroll-margin-top: calc(var(--height-header) + var(--spacing-4));
+    }
+  }
+</style>

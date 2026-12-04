@@ -1,0 +1,332 @@
+---
+/**
+ * TrendChart: one series over time under a Card's figure, by the chart rules in DESIGN.md. A 2px line over an area
+ * that fades from the series' tint to nothing; signed money splits at a solid zero rule (positive above, negative below
+ * on a flat negative tint); an optional dashed reference ("00:00 UTC · +$21,521") labelled on a paper halo; an end dot
+ * on a tint halo that dips in opacity while the data is live; the days under it. With tips, hovering marks the nearest
+ * point (a guide and its dot) and shows its tooltip. No gridlines, no dimming.
+ * 144px tall, 176px from sm, and it grows to fill a Card that a taller neighbour stretches. Fewer than two points draw
+ * nothing: the Card's figure stands alone.
+ *
+ *   <Card size="panel" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
+ *     <ChartLine slot="icon" class="size-4" />
+ *     <TrendChart id="earned" tone="signed" points={series} reference={{ at: midnight, label: "00:00 UTC · +$21,521" }} axis={["Nov 16", "Nov 17", "Now"]} label="…" live />
+ *   </Card>
+ */
+import Sheet from "../system/Sheet.astro";
+
+type Tone = "signed" | "ink" | "accent" | "amber" | "orange" | "violet" | "pink" | "teal";
+
+interface Props {
+  /** The series, oldest first: `at` is any increasing number (a timestamp), `value` what is plotted. */
+  points: readonly { at: number; value: number }[];
+  /** The chart in words, for screen readers ("Earned from $0 on Nov 16 to +$16,407 now"). */
+  label: string;
+  /** Unique on the page: it prefixes the clip and gradient ids (the kit shows a chart per scheme on one page). */
+  id: string;
+  /**
+   * signed: money, positive above zero and negative below, zero always in range. ink: a neutral single series (a price).
+   * A palette hue: the series of a category or a ranked agent (DESIGN.md, Charts: accent, violet, pink, orange, teal).
+   */
+  tone: Tone;
+  /**
+   * A dashed muted guide from `at` to the right edge, with its label: at the value the series had then, or at `value`
+   * (a bet's average buy price), which the plot then always spans.
+   */
+  reference?: { at: number; label: string; value?: number };
+  /** The end dot's halo dips in opacity on the live rhythm (motion-safe only). */
+  live?: boolean;
+  /** The least value range the plot spans, so a move of cents never fills the height (for example 1% of what was deposited). */
+  floor?: number;
+  /** Labels spread evenly under the plot: the first day, the days between, "Now". */
+  axis?: readonly string[];
+  /**
+   * One tooltip per point, oldest first ("Nov 21 · +$43,374"). Hovering the plot then picks the nearest point: a guide
+   * down the plot and a dot on the line mark it, and its tooltip shows over the chart (DESIGN.md, Charts).
+   */
+  tips?: readonly string[];
+}
+
+const { points, label, id, tone, reference: asked, live = false, floor = 0, axis = [], tips } = Astro.props;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const signedTone = tone === "signed";
+const values = points.map((p) => p.value);
+const ats = points.map((p) => p.at);
+const [from, to] = [Math.min(...ats), Math.max(...ats)];
+// A reference outside the series is dropped: it would run the dashed line backwards or start its label off the plot.
+const reference = asked && asked.at >= from && asked.at <= to ? asked : undefined;
+// 8% of air above and below the series; with a reference, 16% above, so its label can clear the highest point under it.
+const PAD = 0.08;
+const HEAD = reference ? 0.16 : PAD;
+const spanned = reference?.value === undefined ? values : [...values, reference.value];
+let [top, bottom] = signedTone ? [Math.max(0, ...spanned), Math.min(0, ...spanned)] : [Math.max(...spanned), Math.min(...spanned)];
+const last = values.at(-1) ?? 0;
+if (top - bottom < floor) {
+  const extra = floor - (top - bottom);
+  if (signedTone) {
+    if (last >= 0) top += extra;
+    else bottom -= extra;
+  } else {
+    top += extra / 2;
+    bottom -= extra / 2;
+  }
+}
+const y = (v: number) => (top === bottom ? 500 : r1(1000 * (HEAD + ((1 - HEAD - PAD) * (top - v)) / (top - bottom))));
+const x = (at: number) => r1((1000 * (at - from)) / Math.max(1, to - from));
+const plotted = points.map((p) => ({ x: x(p.at), y: y(p.value) }));
+const line = plotted.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("");
+const flat = signedTone && values.every((v) => v === 0);
+// Money that never crosses zero keeps one colour: a line lying on the zero rule would otherwise split in two.
+const side = !signedTone || flat ? null : values.every((v) => v >= 0) ? "up" : values.every((v) => v <= 0) ? "down" : "both";
+const zero = signedTone ? y(0) : 1000;
+const area = `${line}V${zero}H${plotted[0]?.x ?? 0}Z`;
+const end = plotted.at(-1);
+
+// The value at the reference moment, read off the line between the points either side of it.
+const refValue = (() => {
+  if (!reference) return null;
+  if (reference.value !== undefined) return reference.value;
+  const after = points.findIndex((p) => p.at >= reference.at);
+  if (after <= 0) return points[0]?.value ?? null;
+  const [a, b] = [points[after - 1], points[after]];
+  if (!a || !b) return null;
+  return a.value + ((b.value - a.value) * (reference.at - a.at)) / Math.max(1, b.at - a.at);
+})();
+// The label sits over the dashed line: from the reference rightwards when it starts in the left half, else ending at the
+// right edge. Its width is not known on the server, so it assumes the label may cover half the plot (a 250px chart in a
+// third-width Card) and lifts the label over the highest point of the line in that span.
+const ref = (() => {
+  if (!reference || refValue === null) return null;
+  const at = x(reference.at);
+  const left = at < 550;
+  const [from, to] = left ? [at, at + 500] : [500, 1000];
+  const high = Math.min(y(refValue), ...plotted.filter((p) => p.x >= from && p.x <= to).map((p) => p.y));
+  return { x: at / 10, y: y(refValue) / 10, labelY: high / 10, left, label: reference.label };
+})();
+
+// Whole classes per tone, so Tailwind and the class gate see each one.
+const strokes = { ink: "stroke-ink", accent: "stroke-accent", amber: "stroke-amber", orange: "stroke-orange", violet: "stroke-violet", pink: "stroke-pink", teal: "stroke-teal" } as const;
+const tints = {
+  ink: "text-line",
+  accent: "text-accent-tint",
+  amber: "text-amber-tint",
+  orange: "text-orange-tint",
+  violet: "text-violet-tint",
+  pink: "text-pink-tint",
+  teal: "text-teal-tint",
+} as const;
+const dots = {
+  ink: "fill-ink stroke-paper",
+  accent: "fill-accent stroke-paper",
+  amber: "fill-amber stroke-paper",
+  orange: "fill-orange stroke-paper",
+  violet: "fill-violet stroke-paper",
+  pink: "fill-pink stroke-paper",
+  teal: "fill-teal stroke-paper",
+  up: "fill-positive stroke-paper",
+  down: "fill-negative stroke-paper",
+  flat: "fill-muted stroke-paper",
+} as const;
+const halos = {
+  ink: "fill-line",
+  accent: "fill-accent-tint",
+  amber: "fill-amber-tint",
+  orange: "fill-orange-tint",
+  violet: "fill-violet-tint",
+  pink: "fill-pink-tint",
+  teal: "fill-teal-tint",
+  up: "fill-positive-tint",
+  down: "fill-negative-tint",
+  flat: "fill-line",
+} as const;
+const endKey = signedTone ? (last > 0 ? "up" : last < 0 ? "down" : "flat") : tone;
+// The hover columns: one per point, the first and last half as wide, so on evenly spaced days each column is centred on
+// its point; each draws its guide and dot where its point really is, as a share of the column.
+const step = 1 / Math.max(1, plotted.length - 1);
+const hits = tips
+  ? plotted.map((p, i) => {
+      const left = Math.max(0, (i - 0.5) * step);
+      const right = Math.min(1, (i + 0.5) * step);
+      const key = signedTone ? ((points[i]?.value ?? 0) > 0 ? "up" : (points[i]?.value ?? 0) < 0 ? "down" : "flat") : tone;
+      // A column in the outer quarter of the plot hangs its tooltip inward (Sheet's align: start from its left edge, end
+      // to its right), so a tooltip never reaches past the chart (and never makes a dialog's body scroll sideways). By
+      // the column's place, not the point's: the tooltip hangs off the column.
+      const align: "start" | "end" | undefined = i * step < 0.25 ? "start" : i * step > 0.75 ? "end" : undefined;
+      return { cx: r1((100 * (p.x / 1000 - left)) / Math.max(1e-6, right - left)), cy: r1(p.y / 10), key, tip: tips[i] ?? "", edge: i === 0 || i === plotted.length - 1, align };
+    })
+  : [];
+---
+
+{
+  plotted.length > 1 && (
+    <div class="flex grow flex-col gap-2">
+      <div class="relative grow" role="img" aria-label={label} data-trend>
+        <svg class="absolute inset-0 size-full overflow-visible" aria-hidden="true">
+          {signedTone && <line x1="0" x2="100%" y1={`${zero / 10}%`} y2={`${zero / 10}%`} class="stroke-line" stroke-width="1" />}
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" width="100%" height="100%" overflow="visible">
+            <defs>
+              <linearGradient id={`${id}-fade`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="currentColor" class={signedTone ? "text-positive-tint" : tints[tone as keyof typeof tints]} />
+                <stop offset="1" stop-color="currentColor" stop-opacity="0" class={signedTone ? "text-positive-tint" : tints[tone as keyof typeof tints]} />
+              </linearGradient>
+              <clipPath id={`${id}-up`}>
+                <rect x="-50" y="-200" width="1100" height={zero + 200} />
+              </clipPath>
+              <clipPath id={`${id}-down`}>
+                <rect x="-50" y={zero} width="1100" height={1200 - zero} />
+              </clipPath>
+            </defs>
+            {!flat && side !== "down" && <path d={area} fill={`url(#${id}-fade)`} clip-path={`url(#${id}-up)`} />}
+            {side !== null && side !== "up" && <path d={area} class="fill-negative-tint" clip-path={`url(#${id}-down)`} />}
+            {signedTone ? (
+              flat ? (
+                <path d={line} class="stroke-muted" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+              ) : (
+                <>
+                  {side !== "down" && (
+                    <path
+                      d={line}
+                      class="stroke-positive"
+                      fill="none"
+                      stroke-width="2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                      vector-effect="non-scaling-stroke"
+                      clip-path={side === "both" ? `url(#${id}-up)` : undefined}
+                    />
+                  )}
+                  {side !== "up" && (
+                    <path
+                      d={line}
+                      class="stroke-negative"
+                      fill="none"
+                      stroke-width="2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                      vector-effect="non-scaling-stroke"
+                      clip-path={side === "both" ? `url(#${id}-down)` : undefined}
+                    />
+                  )}
+                </>
+              )
+            ) : (
+              <path
+                d={line}
+                class={strokes[tone as keyof typeof strokes]}
+                fill="none"
+                stroke-width="2"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+              />
+            )}
+          </svg>
+          {ref && (
+            <>
+              <line x1={`${ref.x}%`} x2="100%" y1={`${ref.y}%`} y2={`${ref.y}%`} class="stroke-muted" stroke-width="1" stroke-dasharray="3 3" />
+              <text
+                x={ref.left ? `${ref.x}%` : "100%"}
+                y={`${ref.labelY}%`}
+                dy="-8"
+                text-anchor={ref.left ? "start" : "end"}
+                class="text-fine tabular-nums fill-muted stroke-paper"
+                stroke-width="4"
+                stroke-linejoin="round"
+                paint-order="stroke"
+              >
+                {ref.label}
+              </text>
+            </>
+          )}
+          {end && (
+            <>
+              <circle cx="100%" cy={`${end.y / 10}%`} r="8" class={halos[endKey]} data-halo={live ? "live" : undefined} />
+              <circle cx="100%" cy={`${end.y / 10}%`} r="3.5" class={dots[endKey]} stroke-width="2" paint-order="stroke" />
+            </>
+          )}
+        </svg>
+        {hits.length > 0 && (
+          <div class="absolute inset-0 flex">
+            {hits.map((h) => (
+              <span class="relative h-full" data-hit data-edge={h.edge || undefined}>
+                <svg class="absolute inset-0 size-full overflow-visible" aria-hidden="true" data-mark>
+                  <line x1={`${h.cx}%`} x2={`${h.cx}%`} y1="0" y2="100%" class="stroke-line" stroke-width="1" />
+                  <circle cx={`${h.cx}%`} cy={`${h.cy}%`} r="8" class={halos[h.key as keyof typeof halos]} />
+                  <circle cx={`${h.cx}%`} cy={`${h.cy}%`} r="3.5" class={dots[h.key as keyof typeof dots]} stroke-width="2" paint-order="stroke" />
+                </svg>
+                {h.tip && (
+                  <Sheet kind="tooltip" above align={h.align}>
+                    {h.tip}
+                  </Sheet>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {
+        axis.length > 0 && (
+          <p class="flex justify-between gap-2 text-fine tabular-nums text-muted" aria-hidden="true">
+            {axis.map((a) => (
+              <span>{a}</span>
+            ))}
+          </p>
+        )
+      }
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* 144px on a phone, 176px from sm: a minimum, so the chart fills a Card that a taller neighbour stretches. */
+    [data-trend] {
+      min-height: calc(var(--spacing-12) * 3);
+    }
+    @media (width >= 40rem) {
+      [data-trend] {
+        min-height: calc(var(--spacing-16) * 2.75);
+      }
+    }
+    /* In a dialog the chart stands on the overlay's surface, not paper: its dot rings and label halos take the surface,
+       or they would show as darker holes in dark. */
+    :global([role="dialog"]) [data-trend] :global(.stroke-paper) {
+      stroke: var(--color-surface);
+    }
+    /* Hover (DESIGN.md, Charts): the column nearest the pointer marks its point, a guide down the plot and the dot on
+       its halo, and shows its tooltip over the chart. Nothing else dims. */
+    [data-hit] {
+      flex: 1 1 0;
+    }
+    [data-hit][data-edge] {
+      flex-grow: 0.5;
+    }
+    [data-mark] {
+      opacity: 0;
+      transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    @media (hover: hover) {
+      [data-hit]:hover [data-mark] {
+        opacity: 1;
+      }
+    }
+    /* While live, the end dot's halo rests, dips once and comes back on Badge's live rhythm, in opacity only. Its own
+       keyframes: Badge's are scoped to Badge. */
+    @media (prefers-reduced-motion: no-preference) {
+      [data-halo="live"] {
+        animation: halo calc(var(--duration-slow) * 6) var(--ease-in-out) infinite;
+      }
+    }
+    @keyframes halo {
+      0%,
+      75%,
+      100% {
+        opacity: 1;
+      }
+      87.5% {
+        opacity: 0.35;
+      }
+    }
+  }
+</style>

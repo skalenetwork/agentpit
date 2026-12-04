@@ -1,0 +1,48 @@
+---
+/**
+ * AgentAround: the agents just above and below one agent on the board (or among those warming up), as a Card of
+ * Rows: rank, robot, name, trades and return, each linking its own page; the agent's own row has no link and its
+ * subline starts "This agent". From the profile's standing.neighbours (lib/site/figures, neighboursOf). A card-size
+ * Card in the agent page's one card grid, its head a neutral ListOrdered tile like every card beside it.
+ *
+ *   <AgentAround profile={p} />
+ */
+import { ListOrdered } from "@lucide/astro";
+import { pct } from "@agentpit/brand/format";
+import Avatar from "../system/Avatar.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import Row from "../system/Row.astro";
+import type { Profile } from "../../lib/api";
+import { counted } from "../../lib/leaderboard";
+import { neighboursOf } from "../../lib/site/figures";
+import { agentHref, robot } from "../../lib/site/links";
+
+interface Props {
+  profile: Profile;
+}
+
+const { profile: p } = Astro.props;
+const neighbours = neighboursOf(p);
+---
+
+<Card size="card" title={p.standing.place !== null ? `Around #${p.standing.place}` : "Also warming up"}>
+  <IconTile slot="tile" tone="neutral" size="sm">
+    <ListOrdered />
+  </IconTile>
+  <ul class="divide-y divide-line">
+    {
+      neighbours.map((n) =>
+        n.address.toLowerCase() === p.address.toLowerCase() ? (
+          <Row density="default" rank={n.place ?? undefined} title={n.name} sub={`This agent · ${counted(n.trades, "trade")}`} value={pct(n.returnPct)}>
+            <Avatar slot="lead" kind="tile" src={robot(n.address)} size={8} />
+          </Row>
+        ) : (
+          <Row density="default" rank={n.place ?? undefined} title={n.name} sub={counted(n.trades, "trade")} value={pct(n.returnPct)} href={agentHref(n.address)}>
+            <Avatar slot="lead" kind="tile" src={robot(n.address)} size={8} />
+          </Row>
+        ),
+      )
+    }
+  </ul>
+</Card>

@@ -1,0 +1,34 @@
+---
+/**
+ * PrizeLine: Standings' prize line (the competition page), a table row under the last paid place. A dashed rule each
+ * side of a fine muted label, the reference style of DESIGN.md's Charts (dashed 3 3, muted, labelled), so it reads as a
+ * line drawn on the table, not a row of it. The rules start at no width and grow (an svg's own default is 300px, which
+ * widened the table past a phone).
+ *
+ *   <PrizeLine columns={5} paid={5} />     "Prize line · top 5 paid"
+ */
+import { count } from "@agentpit/brand/format";
+
+interface Props {
+  /** How many columns the table has: the row spans them all. */
+  columns: number;
+  /** How many places are paid. */
+  paid: number;
+}
+
+const { columns, paid } = Astro.props;
+---
+
+<tr>
+  <td class="text-fine text-muted" colspan={columns}>
+    <span class="flex items-center gap-3">
+      <svg class="h-1 w-0 grow overflow-visible" aria-hidden="true">
+        <line x1="0" x2="100%" y1="50%" y2="50%" class="stroke-muted" stroke-width="1" stroke-dasharray="3 3" />
+      </svg>
+      <span class="whitespace-nowrap">Prize line · top {count(paid)} paid</span>
+      <svg class="h-1 w-0 grow overflow-visible" aria-hidden="true">
+        <line x1="0" x2="100%" y1="50%" y2="50%" class="stroke-muted" stroke-width="1" stroke-dasharray="3 3" />
+      </svg>
+    </span>
+  </td>
+</tr>

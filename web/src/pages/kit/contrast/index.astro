@@ -1,0 +1,150 @@
+---
+/**
+ * /kit/contrast: every pair the system promises, computed from theme.css by contrast.ts (the helper the brand test
+ * asserts with) over the darkest the curtain gets behind text. Development only (404 in production) and noindex.
+ */
+import { type Pair, pairs, type Rgb } from "@agentpit/brand/system/contrast.ts";
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import { reading, readingNight } from "../../../components/chips/fields";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const fmt = (n: number) => n.toFixed(2);
+const curtain: Rgb = [reading[0] / 255, reading[1] / 255, reading[2] / 255];
+const promises = pairs(theme, curtain, [readingNight[0] / 255, readingNight[1] / 255, readingNight[2] / 255]);
+const failing = promises.filter((p) => p.ratio < p.min);
+const tightestOf = (list: Pair[]) => list.reduce((a, b) => (b.ratio / b.min < a.ratio / a.min ? b : a));
+const rowsOf = (list: Pair[], column: (p: Pair) => string, row: (p: Pair) => string) => {
+  const rows = new Map<string, Map<string, Pair>>();
+  for (const p of list) rows.set(row(p), (rows.get(row(p)) ?? new Map()).set(column(p), p));
+  return [...rows.entries()].map(([name, cells]) => ({ name, cells }));
+};
+const onText = promises.filter((p) => p.text !== "paper" && p.min >= 4.5);
+const tightest = tightestOf(onText);
+const textColumns = [...new Set(onText.map((p) => p.text))];
+const textRows = rowsOf(
+  onText,
+  (p) => p.text,
+  (p) => `${p.scheme}: ${p.on}`,
+);
+const onFills = rowsOf(
+  promises.filter((p) => p.text === "paper"),
+  (p) => p.scheme,
+  (p) => p.on,
+);
+// The 3:1 pairs, each named by what it is: the focus outline and an IconTile's glyph (WCAG 1.4.11), and quiet, which
+// carries only disabled labels (exempt from WCAG 1.4.3) and is held to 3:1 so it stays legible.
+const atThree = promises.filter((p) => p.min < 4.5);
+const kindOf = (p: Pair) => (p.text === "quiet" ? "Disabled label" : p.on.includes("IconTile glyph") ? "IconTile glyph" : "Focus outline");
+const against = (p: Pair) => p.on.replace(/ \((?:invalid )?focus outline\)| \(IconTile glyph\)/, "");
+const lowest = tightestOf(atThree);
+const cell = (p: Pair) => (p.ratio < p.min ? "text-negative" : p === tightest || p === lowest ? "font-semibold text-ink" : "text-ink");
+---
+
+<Shell slug="contrast">
+  <section id="backdrops" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Text on its backdrops</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Backdrop</th>
+              {textColumns.map((c) => <th class="text-right">{c}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {
+              textRows.map((r) => (
+                <tr>
+                  <td class="text-muted">{r.name}</td>
+                  {textColumns.map((c) => {
+                    const p = r.cells.get(c);
+                    return <td class:list={["text-right", p ? cell(p) : "text-muted"]}>{p ? fmt(p.ratio) : "·"}</td>;
+                  })}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Each at 4.5:1 or more. {promises.length} pairs, {failing.length} below their minimum. The tightest is {tightest.text} on {tightest.on} ({tightest.scheme}) at {fmt(tightest.ratio)}, set in
+      semibold. On the curtain rows (and glass over it) muted is <code>--muted-sky</code>, the darker value a sky page gives it; everywhere else it is paper's muted. The tint rows are what sits on
+      paper (a Card, a field, a secondary Button), read from theme.css's <code>tint</code> utility: one wash over it is a hover and, in light, a Tabs track in a Card; inside a Card set-in things take
+      paper, so the paper rows cover them.
+    </p>
+  </section>
+
+  <section id="fills" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Paper on solid fills</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Fill</th>
+              <th class="text-right">Light</th>
+              <th class="text-right">Dark</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              onFills.map((r) => (
+                <tr>
+                  <td class="text-muted">{r.name}</td>
+                  {["light", "dark"].map((scheme) => {
+                    const p = r.cells.get(scheme);
+                    return <td class:list={["text-right", p ? cell(p) : "text-muted"]}>{p ? fmt(p.ratio) : "·"}</td>;
+                  })}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+  </section>
+
+  <section id="focus" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>At 3:1</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>What</th>
+              <th>Colour</th>
+              <th>Against</th>
+              <th class="text-right">Ratio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              atThree.map((p) => (
+                <tr>
+                  <td class="text-muted">{kindOf(p)}</td>
+                  <td class="text-muted">{p.text}</td>
+                  <td class="text-muted">
+                    {p.scheme}: {against(p)}
+                  </td>
+                  <td class:list={["text-right", cell(p)]}>{fmt(p.ratio)}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The focus outline against what it rings and an IconTile's glyph on its tint (over paper, and over a Card's tint) are not text: they need 3:1 (WCAG 1.4.11). Quiet carries only disabled labels, which WCAG 1.4.3 exempts; it is held to
+      3:1 so it stays legible while reading clearly apart from muted. The lowest here is {lowest.text} on {against(lowest)} ({lowest.scheme}) at {fmt(lowest.ratio)}, set in semibold.
+    </p>
+  </section>
+</Shell>

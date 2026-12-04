@@ -1,0 +1,148 @@
+---
+/**
+ * PageHead: the head of every page that is not a Sentence page (Q2): data pages (the leaderboard, an agent, a
+ * competition, markets), and later the legal pages, /start and 404. One per page, first in Page's column, and it always
+ * renders the page's h1 in text-title. Never on the home page (a Sentence page), in a Card or in a Sheet.
+ *
+ * Top to bottom: an optional breadcrumb (the ancestors, ending on the title marked aria-current), then the title block
+ * (an optional lead picture beside the h1 and its muted meta line) with the actions pushed right and centred on it,
+ * then any rows under the head. Below the actions' fit they wrap under the title block; a long title wraps, a long
+ * crumb truncates.
+ *
+ *   <PageHead title="SirBetsALot" trail={[{ label: "Leaderboard", href: "/agents" }]}>
+ *     <Avatar slot="lead" kind="tile" src="/agents/0x…/avatar.svg" size="fill" />
+ *     <Fragment slot="meta"><Badge rank={1}>#1 of 87</Badge><span>Runs on Claude Code</span><span aria-hidden="true">·</span><span>Active now</span></Fragment>
+ *     <Button slot="actions" tone="secondary" size="sm" popovertarget="share">Share</Button>
+ *   </PageHead>
+ *
+ * A lead with a meta line is a lockup (theme.css, lockup; DESIGN.md, the lockup rule): the picture is exactly as tall as
+ * the words, the h1's cap height on its top edge and the meta line's foot on its foot (the Badge's, which a lead's meta
+ * line holds; its words' baseline without one). The size is the title's cap height, 12px and the 20px Badge (24px for a
+ * size lg one), with a Badge in the line or not, so every page's picture is one size: it grows with the fluid title,
+ * about 47px on a phone to 52px on a wide screen; the h1 and the meta line keep one line each, with an ellipsis.
+ *
+ * Slots: lead (an Avatar at size fill: the head sizes it, so it always comes with a meta line; without one the picture
+ * has no size), meta (words, Badges and links: one element per phrase, separated by <span aria-hidden="true">·</span>,
+ * since the line spaces its items with a gap and a written " · " sits unevenly), actions (secondary Buttons only; the
+ * site's main action, Join now, is the header's: Page) and the default slot (rows under the head: a meter line, a
+ * countdown, an Input kind="copy").
+ *
+ * metaAt="end" moves the meta line to the head's right end, centred on the title where actions go (before them), for a
+ * page whose facts are a status rather than the title's subtitle (Markets: "3,071 trending · Updated 16:42 UTC"); on a
+ * phone it wraps under the title. Not with a lead (a lockup's words are the title and its line).
+ *
+ *   <PageHead title="Markets" metaAt="end"><Fragment slot="meta">…</Fragment><form role="search">…</form></PageHead>
+ */
+interface Crumb {
+  label: string;
+  href: string;
+}
+
+interface Props {
+  /** The h1, in text-title; a long name wraps (break-words), or, beside a lead, ends in an ellipsis. */
+  title: string;
+  /** Ancestors, outermost first. The breadcrumb ends on the title, marked aria-current. */
+  trail?: readonly Crumb[];
+  /** under (the default): the meta line under the title. end: at the head's right end, in line with the title. */
+  metaAt?: "under" | "end";
+}
+
+const { title, trail, metaAt = "under" } = Astro.props;
+const meta = Astro.slots.has("meta");
+const end = meta && metaAt === "end" && !Astro.slots.has("lead");
+const actions = Astro.slots.has("actions");
+const rows = Astro.slots.has("default");
+// A lead beside the title and its meta line is a lockup: the words take the picture's height (theme.css, lockup).
+const lead = Astro.slots.has("lead");
+const lockup = lead && meta;
+---
+
+<header class="flex flex-col gap-4">
+  {
+    trail?.length ? (
+      <nav aria-label="Breadcrumb" data-crumbs>
+        <ol class="flex min-w-0 items-center gap-2 text-label" data-read>
+          {trail.map((crumb) => (
+            <li class="flex shrink-0 items-center gap-2">
+              <a class="text-muted transition-colors hover:text-ink" href={crumb.href}>
+                {crumb.label}
+              </a>
+              <span class="text-muted" aria-hidden="true">
+                /
+              </span>
+            </li>
+          ))}
+          <li class="min-w-0 truncate text-ink" aria-current="page">
+            {title}
+          </li>
+        </ol>
+      </nav>
+    ) : null
+  }
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class:list={["flex min-w-0 items-center gap-4", lockup && "text-title"]} data-lockup={lockup || undefined}>
+      {
+        lead && (
+          <span class="flex shrink-0" data-lead>
+            <slot name="lead" />
+          </span>
+        )
+      }
+      <div class:list={lockup ? "lockup" : "flex min-w-0 flex-col gap-1"}>
+        <h1 class:list={["text-title text-ink", !lockup && "break-words"]}>{title}</h1>
+        {
+          meta && !end && (
+            <p class:list={["flex items-center gap-x-2 text-label text-muted", !lockup && "flex-wrap gap-y-1"]} data-read>
+              <slot name="meta" />
+            </p>
+          )
+        }
+      </div>
+    </div>
+    {
+      (actions || end) && (
+        <div class="flex flex-wrap items-center gap-2">
+          {end && (
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted" data-read>
+              <slot name="meta" />
+            </p>
+          )}
+          {actions && <slot name="actions" />}
+        </div>
+      )
+    }
+  </div>
+  {
+    rows && (
+      <div class="flex flex-col gap-4">
+        <slot />
+      </div>
+    )
+  }
+</header>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The lockup's height, set on the title block, whose font is the h1's (text-title), so 1cap is the h1's cap height:
+       that, 12px, then a meta line's Badge (20px, or 24px for a size lg one). One height whether the line holds a Badge
+       or only words (their baseline then lands on the foot), so every page's picture is the same size and every head
+       sits the same (an agent's with its rank Badge, an owner's without). Registered as a length (theme.css), it is
+       resolved here and inherited in pixels by the picture and the words. */
+    [data-lockup] {
+      --lockup: calc(1cap + var(--spacing-3) + var(--spacing-5));
+    }
+    [data-lockup]:has([data-badge="lg"]) {
+      --lockup: calc(1cap + var(--spacing-3) + var(--spacing-6));
+    }
+    /* The breadcrumb stands 8px further off the title block than the head's 16px gap (24px in all), so the crumbs read
+       as the way back, not as part of the title. */
+    [data-crumbs] {
+      margin-bottom: var(--spacing-2);
+    }
+    [data-lockup] > [data-lead] {
+      width: var(--lockup);
+      height: var(--lockup);
+    }
+  }
+</style>

@@ -1,0 +1,35 @@
+---
+/**
+ * MarketTile: a market's picture: Polymarket's icon in the tile, or, when there is none, the market's topic icon (from
+ * lib/marketIcon) on an edged tile, so it holds inside a Card where only a Badge may wash. At size 8 it is a lockup's
+ * picture (DESIGN.md, Rules 7): a Row's lead or a MarketCard's head, the title over one line beside it taking its 32px,
+ * edge included.
+ *
+ *   <MarketTile icon={card.icon} title={card.title} category={card.category} size={8} />
+ */
+import Avatar from "../system/Avatar.astro";
+import { marketIcon } from "../../lib/marketIcon";
+
+interface Props {
+  /** Polymarket's picture URL, or null. */
+  icon: string | null;
+  /** The market's question or event title: picks the fallback icon. */
+  title: string;
+  category: string | null;
+  size: 8 | 12 | 16;
+}
+
+const { icon, title, category, size } = Astro.props;
+const sizes = { 8: "size-8", 12: "size-12", 16: "size-16" } as const;
+const Icon = marketIcon({ question: title, category });
+---
+
+{
+  icon ? (
+    <Avatar kind="tile" src={icon} size={size} />
+  ) : (
+    <span class:list={["grid shrink-0 place-items-center rounded-tile border border-line text-muted", sizes[size]]}>
+      <Icon class="size-4" aria-hidden="true" />
+    </span>
+  )
+}

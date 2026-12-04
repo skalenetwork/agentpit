@@ -1,0 +1,550 @@
+---
+/**
+ * Podium: the top of a ranking as seats, one component on every page: #1 in the middle and highest under a tilted gold
+ * crown, each robot standing on its seat (its foot over the seat's top on theme.css's --raised-stand plate), the seat
+ * carrying its medal coin (Badge rank), the name, the return and either its prize as a PrizeBadge (detail="badge") or,
+ * from md, its one Badge (the lead, new). With Badge, the one place medal colours appear (D13): the coins, the crown,
+ * and the fade at the top of each seat in its medal's colour (--seat-gold, --seat-silver, --seat-bronze; --seat-plain
+ * from #4).
+ *
+ *   <Podium places={5} size="lg" ground="floor" steps={top} />
+ *       the Leaderboard's stage: 4 2 1 3 5, on a phone 2 1 3
+ *   <Podium places={5} size="lg" ground="floor" steps={top} detail="badge" full />
+ *       a competition page, on the same stage (three places when it pays fewer than five), the seats centred
+ *   <Podium places={3} size="md" ground="floor" steps={top3} detail="badge" />
+ *       the Competitions hero, on its SkyCard's floor
+ *   <Podium places={3} size="sm" ground="floor" steps={top3} detail="badge" />
+ *       a competition card, on the card's floor
+ *
+ * On a floor the podium sits in a data-floor wrapper, the last thing in what holds it, which runs it through its
+ * padding to the bottom edge: SkyCard does for its panel, CompetitionCard for its card.
+ *
+ * places: 3 stands 2 1 3; 5 stands 4 2 1 3 5 from sm and 2 1 3 on a phone (#4 and #5 step down to the table).
+ * size: the scale, robots by place (#1 / #2 and #3 / #4 and #5) and the type:
+ *   sm  48 / 32 / 32px, a 28px coin, fine type, the seats 36px apart at most
+ *   md  72 / 56 / 48px, a 40px coin, a body name and a label return (the leader's body), a 48px step
+ *   lg  88 / 72 / 56px, a 40px coin, a body name and return (the leader's title), a 64px step
+ * md and lg are three quarters below sm, their names a label there so a long name fits its seat (an ellipsis past
+ * that). ground: "line", a hairline under the seats (the default); "floor", none, the seats run into the floor of what
+ * holds them (a SkyCard stage, a card), each gap, and the strip by each end seat, ending in a rounded slot. full: the
+ * podium spans the column and the seats stand in its middle, 288px each at most, never blank slabs (on a line, the line
+ * runs the whole width).
+ *
+ * A seat is its content plus its rise, so every seat holds its words and the heights always step: five rises 1.25,
+ * 0.75, 0.5, 0.25 and 0 of the step, three 0.75, 0.25 and 0. The list stays in rank order for screen readers; the style
+ * places each seat in its column. Each seat is tinted (theme.css, tint), its name the link, pressed over the whole seat.
+ *
+ * Alive (motion-safe): now and then a robot hops or tilts its head, on its own tempo. Hover (or keyboard focus) a seat
+ * and it stretches up on the spring and draws in a little at its sides, as a stretched thing does, its robot squashed
+ * as it is pushed and stretched as it rises, a ring growing out round the robot (the accent on keyboard focus) and the
+ * crown lifting off the leader's head; it settles back when the pointer leaves. The row keeps its height (the seat
+ * grows into a negative margin), so nothing around it moves. One transition (theme.css's registered --seat-up and
+ * --seat-pinch) moves the height, the width and the floor's fillets together.
+ */
+import { Crown } from "@lucide/astro";
+import Avatar from "../system/Avatar.astro";
+import Badge from "../system/Badge.astro";
+import { robot } from "../../lib/site/links";
+import PrizeBadge from "./PrizeBadge.astro";
+import Signed from "./Signed.astro";
+
+interface Step {
+  /** 1 and up; the list is sorted by it, and only the first three (or five) are drawn. */
+  place: number;
+  name: string;
+  address: string;
+  /** The agent's page; left out, the name is not a link. */
+  href?: string;
+  returnPct: number;
+  /** The prize, the bare amount ("$200"): with detail="badge", the seat's PrizeBadge. */
+  prize?: string;
+  /** The seat's one Badge, by meaning: violet the lead, pink new. detail="full", md and lg, from sm. */
+  badge?: { label: string; tone: "violet" | "pink" };
+}
+
+interface Props {
+  steps: readonly Step[];
+  /** How many seats: 3 (2 1 3) or 5 (4 2 1 3 5 from sm, 2 1 3 on a phone). */
+  places?: 3 | 5;
+  /** The scale: sm inside a card, md a block on a page, lg a page's stage. */
+  size?: "sm" | "md" | "lg";
+  /** line: a hairline under the seats. floor: none, the seats run into the floor of what holds them. */
+  ground?: "line" | "floor";
+  /** md and lg: the podium spans the column and the seats stand in its middle, 288px each at most. */
+  full?: boolean;
+  /** What each seat says under its return: "full" (the default) its Badge; "badge" its prize as a PrizeBadge sticker. */
+  detail?: "full" | "badge";
+}
+
+const { steps, places = 3, size = "md", ground = "line", full = false, detail = "full" } = Astro.props;
+const top = steps.toSorted((a, b) => a.place - b.place).slice(0, places);
+// The type by size: the name, the leader's return, the others' return, and the coin.
+const type = {
+  sm: { name: "text-fine", lead: "text-fine", rest: "text-fine", coin: "lg" },
+  md: { name: "text-label sm:text-body", lead: "text-body", rest: "text-label", coin: "xl" },
+  lg: { name: "text-label sm:text-body", lead: "text-title", rest: "text-body", coin: "xl" },
+} as const;
+const t = type[size];
+// The width: a card's podium keeps to a narrow column, a block's to the text column, a stage takes what holds it.
+const wide = size === "sm" ? "mx-auto max-w-narrow" : size === "md" && !full ? "mx-auto max-w-text" : undefined;
+// Alive: each robot hops or tilts now and then on its own tempo, so the podium never moves in step. The move from each
+// agent's own address, the tempo from the leader's shifted by place (the same podium keeps its rhythm between visits).
+const seed = (address: string) => [...address.toLowerCase()].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+const base = seed(top[0]?.address ?? "");
+const alive = (address: string, place: number) => ({ move: seed(address) % 2 ? "tilt" : "hop", tempo: String((base + place - 1) % 5) });
+---
+
+<ol class:list={["grid w-full items-end", wide, ground === "line" && "border-b border-line"]} aria-label="Podium" data-podium data-places={places} data-size={size} data-ground={ground} data-full={full || undefined}>
+  {
+    top.map((s) => (
+      <li class:list={["relative flex min-w-0 flex-col items-center", places === 5 && s.place > 3 && "max-sm:hidden"]} data-place={s.place} data-seat>
+        <div class="flex flex-col items-center" data-stand data-move={alive(s.address, s.place).move} data-tempo={alive(s.address, s.place).tempo}>
+          <div class="flex flex-col items-center" data-body>
+            {s.place === 1 && <Crown class="text-gold" aria-hidden="true" data-crown />}
+            <span class="block" data-robot>
+              <Avatar kind="tile" src={robot(s.address)} size="fill" />
+            </span>
+          </div>
+        </div>
+        <div class="flex flex-col items-center gap-1 rounded-t-card tint text-center" data-step>
+          <Badge rank={s.place} size={t.coin} />
+          {s.href ? (
+            <a class:list={["max-w-full truncate text-ink press", t.name]} href={s.href} data-heading>
+              {s.name}
+            </a>
+          ) : (
+            <span class:list={["max-w-full truncate text-ink", t.name]} data-heading>
+              {s.name}
+            </span>
+          )}
+          <p class={s.place === 1 ? t.lead : t.rest} data-heading>
+            <Signed value={s.returnPct} format="pct" />
+          </p>
+          {/* The badge is a way in too: inside the seat's link (a copy hidden from assistive tech and the tab order, the
+              name being the link they get), so a click on it opens the agent and it still leans toward the pointer. */}
+          {detail === "badge" && s.prize && (
+            <span class="flex pt-1" data-prize-seat>
+              {s.href ? (
+                <a class="flex" href={s.href} tabindex="-1" aria-hidden="true">
+                  <PrizeBadge place={s.place} amount={s.prize} size={size === "sm" ? "sm" : "md"} />
+                </a>
+              ) : (
+                <PrizeBadge place={s.place} amount={s.prize} size={size === "sm" ? "sm" : "md"} />
+              )}
+            </span>
+          )}
+          {detail === "full" && size !== "sm" && s.badge && (
+            <span class="flex max-w-full max-sm:hidden">
+              <Badge tone={s.badge.tone}>{s.badge.label}</Badge>
+            </span>
+          )}
+        </div>
+      </li>
+    ))
+  }
+</ol>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The scale. --r1, --r2 and --r4: the robots on #1, on #2 and #3, on #4 and #5. --unit: the step the rises are
+       measured in. --gap: between the seats. --pad-top and --pad-foot: the seat's room over its coin and under its
+       words. --lift and --pinch: how far a seat stretches up on hover and draws in at each side. --fade: how far down
+       its medal's colour reaches. --crown: the
+       crown's box. --overlap: how far a robot's foot comes over its seat. --plate: the stand plate's height. --scale:
+       three quarters below sm for md and lg. */
+    [data-podium] {
+      --cols: 3;
+      --scale: 1;
+      --r1: calc(var(--spacing-16) + var(--spacing-2));
+      --r2: calc(var(--spacing-12) + var(--spacing-2));
+      --r4: var(--spacing-12);
+      --unit: var(--spacing-12);
+      --gap: var(--spacing-2);
+      --pad-top: var(--spacing-5);
+      --pad-foot: var(--spacing-5);
+      --pad-side: var(--spacing-2);
+      --lift: var(--spacing-3);
+      --pinch: var(--spacing-1);
+      --fade: calc(var(--spacing-16) * 1.5);
+      --crown: var(--spacing-6);
+      --overlap: var(--spacing-2);
+      --plate: calc(var(--spacing-2) * 1.25);
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+      column-gap: var(--gap);
+    }
+    [data-places="5"] {
+      --cols: 5;
+    }
+    [data-size="sm"] {
+      --r1: var(--spacing-12);
+      --r2: var(--spacing-8);
+      --r4: var(--spacing-8);
+      --pad-top: var(--spacing-3);
+      --pad-foot: var(--spacing-3);
+      --lift: var(--spacing-2);
+      --pinch: calc(var(--spacing-1) * 0.75);
+      --fade: var(--spacing-16);
+      --crown: var(--spacing-4);
+      --overlap: var(--spacing-1);
+      --plate: calc(var(--spacing-1) * 1.5);
+    }
+    [data-size="lg"] {
+      --r1: calc(var(--spacing-16) + var(--spacing-6));
+      --r2: calc(var(--spacing-16) + var(--spacing-2));
+      --r4: calc(var(--spacing-12) + var(--spacing-2));
+      --unit: var(--spacing-16);
+      --gap: var(--spacing-3);
+      --pad-top: var(--spacing-6);
+      --pad-foot: var(--spacing-6);
+      --pinch: calc(var(--spacing-1) * 1.5);
+      --fade: calc(var(--spacing-16) * 2);
+      --crown: var(--spacing-8);
+    }
+    @media (width >= 40rem) {
+      [data-size="md"] {
+        --gap: var(--spacing-3);
+        --pad-side: var(--spacing-3);
+      }
+      [data-size="lg"] {
+        --gap: var(--spacing-4);
+        --pad-side: var(--spacing-3);
+      }
+    }
+    @media (width < 40rem) {
+      :is([data-size="md"], [data-size="lg"]) {
+        --scale: 0.75;
+      }
+    }
+    /* full: the ground line across the column, the seats centred on it, 288px each from sm (a phone fills the line). */
+    @media (width >= 40rem) {
+      [data-full] {
+        grid-template-columns: repeat(var(--cols), minmax(0, calc(var(--spacing-16) * 4.5)));
+        justify-content: center;
+      }
+    }
+
+    /* Every seat on the first grid row, in its column (--col), with its rise (--rise, in steps): 2 1 3 or 4 2 1 3 5. On
+       a phone five stands as three: #4 and #5 step down to the table under it (max-sm:hidden in the markup, since the
+       seat's flex class would outrank a display here). */
+    [data-seat] {
+      --rise: 0;
+      grid-row-start: 1;
+      grid-column-start: var(--col);
+      margin-top: calc(var(--seat-up) * -1);
+    }
+    [data-places="3"] > [data-place="1"] {
+      --col: 2;
+      --rise: 0.75;
+    }
+    [data-places="3"] > [data-place="2"] {
+      --col: 1;
+      --rise: 0.25;
+    }
+    [data-places="3"] > [data-place="3"] {
+      --col: 3;
+    }
+    [data-places="5"] > [data-place="1"] {
+      --col: 3;
+      --rise: 1.25;
+    }
+    [data-places="5"] > [data-place="2"] {
+      --col: 2;
+      --rise: 0.75;
+    }
+    [data-places="5"] > [data-place="3"] {
+      --col: 4;
+      --rise: 0.5;
+    }
+    [data-places="5"] > [data-place="4"] {
+      --col: 1;
+      --rise: 0.25;
+    }
+    [data-places="5"] > [data-place="5"] {
+      --col: 5;
+    }
+    @media (width < 40rem) {
+      [data-places="5"] {
+        --cols: 3;
+      }
+      [data-places="5"] > [data-place="1"] {
+        --col: 2;
+        --rise: 0.75;
+      }
+      [data-places="5"] > [data-place="2"] {
+        --col: 1;
+        --rise: 0.25;
+      }
+      [data-places="5"] > [data-place="3"] {
+        --col: 3;
+        --rise: 0;
+      }
+    }
+
+    /* The seat: its words from the top, its rise under them, and --seat-up while it stretches, the column's width less
+       --seat-pinch on each side. The top fades from its medal's colour (theme.css, --seat-*) over --fade, the rest the
+       tint's own fill. */
+    [data-step] {
+      width: calc(100% - var(--seat-pinch) * 2);
+      padding: var(--pad-top) var(--pad-side) calc(var(--pad-foot) + var(--rise) * var(--unit) * var(--scale) + var(--seat-up));
+      background-image: var(--seat-plain);
+      background-size: 100% var(--fade);
+      background-repeat: no-repeat;
+    }
+    [data-place="1"] > [data-step] {
+      background-image: var(--seat-gold);
+    }
+    [data-place="2"] > [data-step] {
+      background-image: var(--seat-silver);
+    }
+    [data-place="3"] > [data-step] {
+      background-image: var(--seat-bronze);
+    }
+    /* The coin is the seat's headline: 8px under it to the name, which keeps its return close. */
+    [data-step] > :global([data-coin]) {
+      margin-bottom: var(--spacing-1);
+    }
+
+    /* The robot stands on its seat: its box by place, its foot over the seat's top, on a flat plate (a rounded bar inset
+       a sixth from each side, a third of it below the robot). Positioned without a z-index (only Page stacks), so it
+       paints over its seat, which is not, and over the crown's base. */
+    [data-robot] {
+      --robot: var(--r4);
+      position: relative;
+      width: calc(var(--robot) * var(--scale));
+      height: calc(var(--robot) * var(--scale));
+      border-radius: var(--radius-tile);
+      outline: var(--spacing-0) solid var(--color-line);
+      outline-offset: var(--spacing-0);
+      transform-origin: 50% 100%;
+      transition: outline-width var(--duration-fast) var(--ease-out);
+    }
+    [data-place="1"] [data-robot] {
+      --robot: var(--r1);
+    }
+    :is([data-place="2"], [data-place="3"]) [data-robot] {
+      --robot: var(--r2);
+    }
+    [data-stand] {
+      position: relative;
+      margin-bottom: calc(var(--overlap) * -1);
+    }
+    [data-stand]::before {
+      content: "";
+      position: absolute;
+      inset-inline: 16%;
+      bottom: 0;
+      height: calc(var(--plate) * var(--scale));
+      translate: 0 33%;
+      border-radius: var(--radius-card);
+      background-color: var(--raised-stand);
+    }
+    /* The crown sits behind the leader's head: its base tucked under the robot's top, tilted, filled with the gold. */
+    [data-crown] {
+      width: var(--crown);
+      height: var(--crown);
+      margin-bottom: calc(var(--crown) * -0.375);
+      rotate: -12deg;
+      fill: currentColor;
+    }
+
+    /* The name is the seat's link, pressed over the whole seat (theme.css, press), but a wash over a column reads as a
+       stray box: the seat answers by stretching, and a 4px ring grows out round its robot from the tile's edge on the
+       spring (the hairline colour on hover, the accent on keyboard focus), shrinking back quickly when it goes. */
+    [data-seat] :global(.press) {
+      --press-inline: var(--spacing-0);
+      --press-wash: transparent;
+      --press-ring: transparent;
+    }
+    @media (hover: hover) {
+      [data-seat]:hover [data-robot] {
+        outline-width: var(--spacing-1);
+        transition: outline-width var(--duration-base) var(--ease-spring);
+      }
+    }
+    [data-seat]:has(.press:focus-visible) [data-robot] {
+      outline-width: var(--spacing-1);
+      outline-color: var(--color-accent);
+      transition: outline-width var(--duration-base) var(--ease-spring);
+    }
+
+    /* Where the seats meet the floor (ground="floor"), each gap ends in a rounded slot (a U): every seat flares into
+       the floor with a concave fillet on each inner side, half the gap wide, in its own tint, cut by a mask. The
+       fillets hang off the list item (positioned; the seat is not, so the robot keeps painting over it). The end seats
+       flare on their outer side too, so the strip between them and the card's edge ends in a curve, as the gaps do. */
+    [data-ground="floor"] [data-step] {
+      --fillet: calc(var(--gap) / 2);
+    }
+    [data-ground="floor"] [data-step]::before,
+    [data-ground="floor"] [data-step]::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      width: var(--fillet);
+      height: var(--fillet);
+      background-color: inherit;
+    }
+    [data-ground="floor"] [data-step]::before {
+      right: calc(100% - var(--seat-pinch));
+      mask-image: radial-gradient(circle at 0 0, transparent var(--fillet), currentColor var(--fillet));
+    }
+    [data-ground="floor"] [data-step]::after {
+      left: calc(100% - var(--seat-pinch));
+      mask-image: radial-gradient(circle at 100% 0, transparent var(--fillet), currentColor var(--fillet));
+    }
+
+    /* Motion, motion-safe only. */
+    @media (prefers-reduced-motion: no-preference) {
+      /* The stretch: the seat grows up by --lift into a negative margin of the same size (the row keeps its height and
+         nothing around it moves) and draws in by --pinch at each side, as a stretched thing does. Up on the spring,
+         back down on ease-out. */
+      [data-seat] {
+        transition:
+          --seat-up var(--duration-base) var(--ease-out),
+          --seat-pinch var(--duration-base) var(--ease-out);
+      }
+      :is([data-seat]:has(.press:focus-visible), [data-seat]:hover) {
+        --seat-up: var(--lift);
+        --seat-pinch: var(--pinch);
+        transition-timing-function: var(--ease-spring);
+      }
+      /* A whole-card link round a podium (a competition card, data-podium-lift) lifts its winner while it is hovered,
+         since the podium there lets the pointer through to the link. */
+      @media (hover: hover) {
+        :global([data-podium-lift]:hover) [data-podium] > [data-place="1"] {
+          --seat-up: var(--lift);
+          --seat-pinch: var(--pinch);
+          transition-timing-function: var(--ease-spring);
+        }
+      }
+      /* As it is pushed up the robot squashes, then stretches as it rises and settles; the crown lifts off the leader's
+         head and drops back on. Each plays once as the pointer arrives. */
+      @media (hover: hover) {
+        [data-seat]:hover [data-robot] {
+          animation: podium-push var(--duration-slow) var(--ease-out);
+        }
+        [data-seat]:hover [data-crown] {
+          animation: podium-crown var(--duration-slow) var(--ease-out);
+        }
+      }
+
+      /* Alive: now and then a robot hops (a squash as it lands, its plate shrinking under it) or tilts its head, then
+         rests for the rest of a long cycle: 14 to 20 times the slow duration, first moving after 2 to 9 of them, by its
+         tempo, so no two keep time. The body moves; the plate stays. */
+      [data-body] {
+        transform-origin: 50% 100%;
+        animation-duration: calc(var(--duration-slow) * var(--every, 16));
+        animation-delay: calc(var(--duration-slow) * var(--after, 4));
+        animation-timing-function: var(--ease-in-out);
+        animation-iteration-count: infinite;
+      }
+      [data-move="hop"] [data-body] {
+        animation-name: podium-hop;
+      }
+      [data-move="tilt"] [data-body] {
+        animation-name: podium-tilt;
+      }
+      [data-move="hop"]::before {
+        animation: podium-plate calc(var(--duration-slow) * var(--every, 16)) var(--ease-in-out) calc(var(--duration-slow) * var(--after, 4)) infinite;
+      }
+      [data-tempo="0"] {
+        --every: 14;
+        --after: 2;
+      }
+      [data-tempo="1"] {
+        --every: 17;
+        --after: 6;
+      }
+      [data-tempo="2"] {
+        --every: 15;
+        --after: 9;
+      }
+      [data-tempo="3"] {
+        --every: 19;
+        --after: 4;
+      }
+      [data-tempo="4"] {
+        --every: 20;
+        --after: 7;
+      }
+    }
+    @keyframes podium-push {
+      0%,
+      100% {
+        scale: 1;
+      }
+      22% {
+        scale: 1.07 0.91;
+      }
+      52% {
+        scale: 0.96 1.06;
+      }
+      78% {
+        scale: 1.015 0.985;
+      }
+    }
+    @keyframes podium-crown {
+      0%,
+      100% {
+        translate: 0 0;
+        rotate: -12deg;
+      }
+      38% {
+        translate: 0 -22%;
+        rotate: -24deg;
+      }
+      70% {
+        translate: 0 0;
+        rotate: -6deg;
+      }
+    }
+    @keyframes podium-hop {
+      0%,
+      88%,
+      100% {
+        translate: 0 0;
+        scale: 1;
+      }
+      91% {
+        translate: 0 -9%;
+        scale: 0.98 1.03;
+      }
+      94% {
+        translate: 0 0;
+        scale: 1.04 0.95;
+      }
+      97% {
+        scale: 0.99 1.01;
+      }
+    }
+    @keyframes podium-tilt {
+      0%,
+      86%,
+      100% {
+        rotate: 0deg;
+      }
+      89% {
+        rotate: -6deg;
+      }
+      93% {
+        rotate: 5deg;
+      }
+      96% {
+        rotate: -2deg;
+      }
+    }
+    @keyframes podium-plate {
+      0%,
+      88%,
+      100% {
+        scale: 1;
+      }
+      91% {
+        scale: 0.78 1;
+      }
+      94% {
+        scale: 1.08 1;
+      }
+    }
+  }
+</style>

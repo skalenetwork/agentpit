@@ -1,0 +1,155 @@
+---
+/**
+ * DailyBars: one amount per day as small rounded bars, by the chart rules in DESIGN.md. signed: profit and loss, green
+ * up and red down from a solid zero rule (a flat day keeps a muted tick). A hue or ink: one count per day (trades a
+ * day) rising from the floor in that colour. 96px tall; up to 14 bars in a third-width Card and 30 in a half or wider
+ * (it keeps the last 30). With running, the last bar is a day still under way (today so far): half strength, with
+ * diagonal lines of its colour across it, so it never reads as a finished low day. Fewer than two values draw nothing.
+ *
+ *   <Card size="card" title="Daily" note="14 days" figure={{ value: "−$5,114", unit: "today", change: "+$654", sub: "a day on average" }}>
+ *     <ChartColumn slot="icon" class="size-4" />
+ *     <DailyBars tone="signed" values={deltas} axis={["Nov 6", "Nov 12", "Today"]} tips={days.map(…)} label="Profit and loss for each of the last 14 days" />
+ *   </Card>
+ */
+import Sheet from "../system/Sheet.astro";
+
+type Tone = "signed" | "ink" | "accent" | "amber" | "orange" | "violet" | "pink" | "teal";
+
+interface Props {
+  /** One value per day, oldest first, today last. Signed: each day's profit or loss (the deltas of money.trend). */
+  values: readonly number[];
+  /** The bars in words, for screen readers. */
+  label: string;
+  /** signed: up in positive, down in negative. Otherwise every bar rises from the floor in this tone. */
+  tone: Tone;
+  /** Labels spread evenly under the bars: the first day, a middle day, "Today". */
+  axis?: readonly string[];
+  /** One tooltip per bar, oldest first ("Nov 21 · +$4,150"): hovering a bar lifts a wash behind it and shows its tip. */
+  tips?: readonly string[];
+  /** The last bar is a day still under way (today so far): drawn at half strength with diagonal lines across it. */
+  running?: boolean;
+}
+
+const { label, tone, axis = [], running = false } = Astro.props;
+const values = Astro.props.values.slice(-30);
+const tips = Astro.props.tips?.slice(-values.length);
+const signedTone = tone === "signed";
+const top = Math.max(0, ...values);
+const bottom = signedTone ? Math.min(0, ...values) : 0;
+const range = top - bottom || 1;
+const zero = (100 * top) / range;
+const pct = (n: number) => n.toFixed(2);
+// Each bar rounded at its far end only (the top of a gain, the foot of a loss) and square on the zero line: a rounded
+// rect, and a square half over its zero side. At least 3% tall, so a flat day still reads as a bar, not a stroke.
+const bars = values.map((v) => {
+  const h = Math.max(3, (100 * Math.abs(v)) / range);
+  const y = Math.max(0, v >= 0 ? zero - h : zero);
+  return { y: pct(y), h: pct(h), sy: pct(v >= 0 ? y + h / 2 : y), sh: pct(h / 2), v };
+});
+const fills = {
+  ink: "fill-ink",
+  accent: "fill-accent",
+  amber: "fill-amber",
+  orange: "fill-orange",
+  violet: "fill-violet",
+  pink: "fill-pink",
+  teal: "fill-teal",
+} as const;
+// The running bar's lines: a pattern unique on the page (a count of the charts this request has drawn, kept on its
+// locals, so the same data always renders the same HTML), 2px lines every 5px at 45 degrees in the bar's colour.
+const drawn = Astro.locals as { dailyBars?: number };
+drawn.dailyBars = (drawn.dailyBars ?? 0) + 1;
+const hatch = `daily-bars-${drawn.dailyBars}-hatch`;
+const lastAt = bars.length - 1;
+// A bar in the outer quarter hangs its tooltip inward (Sheet's align), so a tip never reaches past the chart or the
+// screen. Bars draw only when there are two or more, so lastAt is never 0.
+const align = (i: number) => (i / lastAt < 0.25 ? "start" : i / lastAt > 0.75 ? "end" : undefined);
+const fill = (v: number) => (signedTone ? (v > 0 ? "fill-positive" : v < 0 ? "fill-negative" : "fill-muted") : v > 0 ? fills[tone as keyof typeof fills] : "fill-line");
+---
+
+{
+  bars.length > 1 && (
+    <div class="flex flex-col gap-2">
+      <div class="relative" role="img" aria-label={label} data-bars>
+        {signedTone && (
+          <svg class="absolute inset-0 size-full overflow-visible" aria-hidden="true">
+            <line x1="0" x2="100%" y1={`${pct(zero)}%`} y2={`${pct(zero)}%`} class="stroke-line" stroke-width="1" />
+          </svg>
+        )}
+        <div class="relative flex h-full gap-1" aria-hidden={tips ? undefined : "true"}>
+          {bars.map((b, i) =>
+            tips?.[i] ? (
+              <span class="flex h-full min-w-0 flex-1" data-bar>
+                <svg class="h-full w-full overflow-visible" aria-hidden="true">
+                  <g data-body={running && i === lastAt ? "running" : undefined}>
+                    <rect x="0" width="100%" y={`${b.y}%`} height={`${b.h}%`} rx="4" class={fill(b.v)} />
+                    <rect x="0" width="100%" y={`${b.sy}%`} height={`${b.sh}%`} class={fill(b.v)} />
+                  </g>
+                  {running && i === lastAt && (
+                    <>
+                      <pattern id={hatch} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                        <rect width="2" height="5" class={fill(b.v)} />
+                      </pattern>
+                      <rect x="0" width="100%" y={`${b.y}%`} height={`${b.h}%`} rx="4" fill={`url(#${hatch})`} />
+                      <rect x="0" width="100%" y={`${b.sy}%`} height={`${b.sh}%`} fill={`url(#${hatch})`} />
+                    </>
+                  )}
+                </svg>
+                <Sheet kind="tooltip" above align={align(i)}>
+                  {tips[i]}
+                </Sheet>
+              </span>
+            ) : (
+              <svg class="h-full min-w-0 flex-1 overflow-visible">
+                <g data-body={running && i === lastAt ? "running" : undefined}>
+                  <rect x="0" width="100%" y={`${b.y}%`} height={`${b.h}%`} rx="4" class={fill(b.v)} />
+                  <rect x="0" width="100%" y={`${b.sy}%`} height={`${b.sh}%`} class={fill(b.v)} />
+                </g>
+                {running && i === lastAt && (
+                  <>
+                    <pattern id={hatch} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="2" height="5" class={fill(b.v)} />
+                    </pattern>
+                    <rect x="0" width="100%" y={`${b.y}%`} height={`${b.h}%`} rx="4" fill={`url(#${hatch})`} />
+                    <rect x="0" width="100%" y={`${b.sy}%`} height={`${b.sh}%`} fill={`url(#${hatch})`} />
+                  </>
+                )}
+              </svg>
+            ),
+          )}
+        </div>
+      </div>
+      {axis.length > 0 && (
+        <p class="flex justify-between gap-2 text-fine tabular-nums text-muted" aria-hidden="true">
+          {axis.map((a) => (
+            <span>{a}</span>
+          ))}
+        </p>
+      )}
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* 96px: two of the largest-but-one step. */
+    [data-bars] {
+      height: calc(var(--spacing-12) * 2);
+    }
+    /* Hover (DESIGN.md, Charts): the bar's tooltip shows over it and every other bar falls to --dimmed, as a Meter's
+       parts do. */
+    [data-bar] > svg {
+      transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    /* A day still under way: its fill at half strength under its full-strength lines. */
+    [data-body="running"] {
+      opacity: var(--dimmed);
+    }
+    @media (hover: hover) {
+      [data-bars]:has([data-bar]:hover) [data-bar]:not(:hover) > svg {
+        opacity: var(--dimmed);
+      }
+    }
+  }
+</style>

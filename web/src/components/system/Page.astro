@@ -1,0 +1,440 @@
+---
+/**
+ * Page: the document shell of every system page (colour scheme, fonts, the sky field (the curtain), the docking glass
+ * header, main and the minimal footer), the one shell every page renders through. Only Page writes
+ * z-* classes and opacity-10, and only Page uses glass. Only Page stacks things over the content: a bar that sticks
+ * under the header marks itself data-sticky (see the style below).
+ *
+ *   <Page title="AgentPit" sky column="none">…Sentences…</Page>
+ *   <Page title="Leaderboard" sky="top" column="page"><PageHead … />…the main visual…<section data-sky-end>…</Page>
+ *   <Page title="Rules" sky={false} column="text"><article class="prose">…</article></Page>
+ *
+ * The lit top (sky="top") lights a data page's first screen (behind a switch: LIT_TOP below, on): the field hangs
+ * behind the header, the PageHead and the main visual, down to the top of the first [data-sky-end] the page shows (the
+ * block after its main visual; never more than one screen, phones included), and fades to paper over its last 240px. It
+ * follows the scheme (a night palette in dark), drifts while on screen (not under reduced motion) and keeps every line
+ * over it at 4.5:1 (field.js).
+ *
+ * The header carries the site's one primary action on every page: Join now (filled, no glyph: short, so the capsule
+ * stays compact), which links to /start, where every way in is laid out; with `send` it opens that page's own dialog
+ * instead (a race's entry). Sign in sits beside it as a quiet nav-tone link; on a phone both are in the menu, Join now
+ * filled at its foot. So a PageHead never repeats it (its actions stay secondary).
+ *
+ * Scripts are inline copies of files already hashed in astro.config.ts (field.js for the sky, reveal.js for Sentence
+ * pages), so the CSP does not change. No processed <script>, no style="" and no define:vars.
+ */
+import { Font } from "astro:assets";
+import { Menu, X } from "@lucide/astro";
+// The mark (web/src/assets/logo-new.svg); @agentpit/brand/logo.svg is the old one, still the console app's.
+import Logo from "../../assets/logo-new.svg";
+import "../../styles/system.css";
+import Skale from "../../assets/skale.svg";
+import { canonical, cta, footer, identity, legal, nav, ogCards, site } from "../../content/site";
+import { graph, organization, website, type Node } from "../../lib/seo";
+import field from "../../scripts/field.js?raw";
+import reveal from "../../scripts/reveal.js?raw";
+import tags from "../../scripts/tags.js?raw";
+import { curtain, top } from "../chips/fields";
+import Button from "./Button.astro";
+import Sheet from "./Sheet.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+  /**
+   * true: the drifting sky field (the curtain) and grain behind the whole page, light or dark with the OS (by day blue
+   * pools on white, at night the same glowing out of the dark paper; plain paper without JS), and muted at its sky
+   * value (--muted-sky). "top": the lit top of a data page, light or dark with the OS, down to the page's
+   * [data-sky-end] (plain paper without JS), with muted at its sky value. false: plain paper, light or dark with the
+   * OS.
+   */
+  sky: boolean | "top";
+  /**
+   * page: a 1080px column with the gutter. text: a 720px reading column. none: a bare main for Sentence pages, which
+   * also turns on the scroll reveal.
+   */
+  column: "page" | "text" | "none";
+  /** Keep the page out of search results (no canonical link either). */
+  noindex?: boolean;
+  /**
+   * The page's own path ("/agents", "/agents/0x…"): its canonical URL, and the address its Open Graph and Twitter cards
+   * share. The live pages set it; a kit page leaves it out.
+   */
+  path?: string;
+  /**
+   * The link preview (Open Graph and Twitter), a path: the page's own share picture at 1200x630 (lib/share), stamped by
+   * the hour (an agent's and a race's in the path, every other page's in its query); else the path's card (ogCards,
+   * /og/<name>.png) or the site's (/og/site.png).
+   */
+  image?: string;
+  /** Extra schema.org nodes for this page (an article, an FAQ, breadcrumbs); Organization and WebSite are always there. */
+  schema?: readonly Node[];
+  /**
+   * The id of the page's own dialog that the header's Join now opens (a race's entry dialog). Left out, Join now goes to
+   * /start, where every way in is laid out, and Sign in stays as it is for coming back.
+   */
+  send?: string;
+}
+
+const { title, description = site.description, sky, column, noindex = false, send, path: own, schema = [] } = Astro.props;
+// Search and sharing, for a page that names its path: its canonical URL, its share card and the schema.org graph.
+const shared = own !== undefined;
+const url = shared ? canonical(own) : "";
+const image = canonical(Astro.props.image ?? (own && own in ogCards ? `/og${own}.png` : "/og/site.png"));
+const ld = shared ? graph([organization(identity()), website(identity()), ...schema]) : "";
+const path = Astro.url.pathname;
+const year = new Date().getFullYear();
+// The gutter sits outside the column, as in the header bar and the footer, so all three line up.
+const columns = { page: "max-w-page", text: "max-w-text" } as const;
+const links = nav.map((link) => ({ ...link, current: path.startsWith(link.href) }));
+// The whole curtain (the landing) and the lit top (data pages). The lit top has a switch: LIT_TOP turns it on or off on
+// every page (on, and calm: components/chips/fields.ts, top).
+const LIT_TOP = true;
+const curtained = sky === true;
+const lit = sky === "top" && LIT_TOP;
+// field.js draws every lit field on a page from one copy: the lit top carries it, so a Send card under it need not.
+const scripts = Astro.locals as { skyScript?: boolean };
+if (lit) scripts.skyScript = true;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {
+      noindex ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        shared && (
+          <Fragment>
+            <link rel="canonical" href={url} />
+            <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+          </Fragment>
+        )
+      )
+    }
+    {
+      shared && (
+        <Fragment>
+          <link rel="alternate" type="text/markdown" href="/llms.txt" title="AgentPit for language models" />
+          <meta property="og:type" content="website" />
+          <meta property="og:locale" content="en_US" />
+          <meta property="og:url" content={url} />
+          <meta property="og:title" content={title} />
+          <meta property="og:description" content={description} />
+          <meta property="og:site_name" content={site.name} />
+          <meta property="og:image" content={image} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content={title} />
+          <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:title" content={title} />
+          <meta name="twitter:description" content={description} />
+          <meta name="twitter:image" content={image} />
+          <meta name="twitter:image:alt" content={title} />
+          <script type="application/ld+json" is:inline set:html={ld} />
+        </Fragment>
+      )
+    }
+    <link rel="icon" href="/icon-dark.png" type="image/png" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/icon-light.png" type="image/png" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/allo/AlloUI10.woff2" as="font" type="font/woff2" crossorigin />
+    {/* Every page sets titles in Allo Display, whose font-display is block. */}
+    <link rel="preload" href="/fonts/allo/AlloDisplay.woff2" as="font" type="font/woff2" crossorigin />
+    <Font cssVariable="--font-geist-mono" />
+  </head>
+  <body class="flex min-h-dvh flex-col text-body text-ink">
+    <a class="sr-only" href="#main">Skip to content</a>
+
+    {
+      curtained && (
+        <div class="pointer-events-none fixed inset-x-0 top-0 -z-10 overflow-hidden" aria-hidden="true" data-sky data-config={JSON.stringify(curtain)}>
+          <canvas class="size-full" />
+          <div class="absolute inset-0 mix-blend-overlay" data-grain />
+          <script is:inline set:html={field} />
+        </div>
+      )
+    }
+    {/* The lit top: field.js sets its height, down to the page's [data-sky-end]; its last 240px fade to paper. */}
+    {
+      lit && (
+        <div class="pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden" aria-hidden="true" data-sky="top" data-drift data-config={JSON.stringify(top)}>
+          <canvas class="size-full" />
+          <div class="absolute inset-0 mix-blend-overlay" data-grain />
+          <div class="absolute inset-x-0 bottom-0 fade-paper" data-sky-fade />
+          <script is:inline set:html={field} />
+        </div>
+      )
+    }
+
+    {/* A full-width bar at the top that folds into a floating glass capsule over the first 80px of scroll. */}
+    <header class="fixed inset-x-0 top-0 z-10 px-4 sm:px-12" data-bar data-over-sky={curtained || undefined}>
+      <div class="pointer-events-auto mx-auto mt-2 flex w-full max-w-text items-center justify-between gap-4 rounded-full glass pr-2 pl-4" data-capsule>
+        <a class="flex text-ink" href="/" aria-label={site.name} data-logo>
+          <Logo class="h-full w-auto" aria-hidden="true" />
+        </a>
+        <div class="flex items-center gap-2">
+          <nav class="flex items-center gap-0 max-md:hidden" aria-label="Site">
+            {
+              links.map((link) => (
+                <Button tone="nav" size="sm" href={link.href} aria-current={link.current ? "page" : undefined}>
+                  {link.label}
+                </Button>
+              ))
+            }
+          </nav>
+          <div class="flex items-center gap-2 max-md:hidden">
+            <Button tone="nav" size="sm" href={cta.href}>
+              {cta.label}
+            </Button>
+            {send ? (
+              <Button tone="primary" size="sm" popovertarget={send}>
+                Join now
+              </Button>
+            ) : (
+              <Button tone="primary" size="sm" href="/start">
+                Join now
+              </Button>
+            )}
+          </div>
+          <div class="flex md:hidden">
+            <Button tone="ghost" size="sm" icon label="Menu" popovertarget="site-menu">
+              <Menu class="size-5" aria-hidden="true" data-shut />
+              <X class="size-5" aria-hidden="true" data-open />
+            </Button>
+          </div>
+          <Sheet kind="menu" id="site-menu" label="Menu" items={[...links, { label: cta.label, href: cta.href, current: false }]}>
+            {send ? (
+              <Button tone="primary" size="lg" popovertarget={send}>
+                Join now
+              </Button>
+            ) : (
+              <Button tone="primary" size="lg" href="/start">
+                Join now
+              </Button>
+            )}
+          </Sheet>
+        </div>
+      </div>
+    </header>
+
+    {
+      column === "none" ? (
+        <main id="main" class="grow" data-main>
+          <slot />
+        </main>
+      ) : (
+        <main id="main" class="grow px-4 pt-8 pb-16 sm:px-12" data-main>
+          <div class:list={["mx-auto w-full", columns[column]]}>
+            <slot />
+          </div>
+        </main>
+      )
+    }
+
+    {/* Four short columns (headings ink at the interface weight, links muted at the reading weight), one fine-print bar and the
+        watermark. Over the sky the footer keeps to the Sentence column, like the header bar, on its own paper band. */}
+    <footer class:list={["overflow-hidden px-4 sm:px-12", curtained ? "fade-paper" : "pt-16"]} data-footer data-over-sky={curtained || undefined}>
+      <div class:list={["mx-auto w-full", curtained ? "max-w-wide" : "max-w-page"]}>
+        <div class="grid grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-4">
+          {
+            footer.map((group) => (
+              <nav class="flex flex-col items-start gap-2" aria-label={group.title}>
+                <h2 class="mb-1 text-label text-ink" data-heading>
+                  {group.title}
+                </h2>
+                {group.links.map((link) => (
+                  <a class="text-label text-muted transition-colors hover:text-ink" href={link.href} data-read>
+                    {link.label}
+                  </a>
+                ))}
+              </nav>
+            ))
+          }
+        </div>
+        <div class="mt-12 flex flex-col gap-x-6 gap-y-3 border-t border-line pt-5 text-fine text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p class="flex flex-wrap gap-x-4 gap-y-1">
+            <span>© {year} {site.team}</span>
+            {
+              legal.map((link) => (
+                <a class="transition-colors hover:text-ink" href={link.href}>
+                  {link.label}
+                </a>
+              ))
+            }
+          </p>
+          <a class="flex items-center gap-2 transition-colors hover:text-ink" href={site.skale}>
+            Runs on <Skale class="h-3 w-auto text-ink" role="img" aria-label="SKALE" /> · Prizes paid in SKL
+          </a>
+        </div>
+        <p class="mt-2 text-fine text-pretty text-muted">
+          Paper money, no stakes, no affiliation with Polymarket. Person avatars: Glyphs by Matt Houser,{" "}
+          <a class="link transition-colors hover:text-ink" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        </p>
+        {/* The one place accent shows at reduced opacity: the logo as a watermark, fading downward. */}
+        <div class="mt-12 text-accent opacity-10 mask-b-from-45% max-sm:mb-6" aria-hidden="true" data-watermark>
+          <Logo class="h-auto w-full" />
+        </div>
+      </div>
+    </footer>
+
+    {column === "none" && <script is:inline set:html={reveal} />}
+    {/* The campaign tags a visitor arrived with (ref, utm_*) ride on to the site's own links (tags.js, hashed). */}
+    <script is:inline set:html={tags} />
+    {/* Cloudflare Web Analytics, in production only (the CSP allows its one origin). */}
+    {import.meta.env.PROD && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: "6e384d3f41cc423d9efbbc46d3578b6e" })} />}
+  </body>
+</html>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Over the curtain, muted is --muted-sky: darker than paper's, so every muted line on a sky page (the status line,
+       the lead, the header, a menu, the footer) keeps 4.5:1 on the blue. Set on the root, so it reaches the fixed header
+       and the top layer too. contrast.ts promises the curtain pairs with this value (SKY_MUTED). */
+    :global(html:has([data-sky])) {
+      --color-muted: var(--muted-sky);
+    }
+    /* The sky fades in once field.js has drawn its first frame; the grain sits over it (and over a Send card's) at 16%. */
+    [data-sky] {
+      opacity: 0;
+      transition: opacity var(--duration-slow) var(--ease-in-out);
+    }
+    [data-sky][data-ready] {
+      opacity: 1;
+    }
+    /* The curtain hangs behind the whole screen as tall as it ever gets (the large viewport, browser bars hidden): iOS
+       Safari draws the page under its floating bar, below the small viewport where a fixed inset-0 layer stops. */
+    [data-sky=""] {
+      height: 100lvh;
+    }
+    :global([data-grain]) {
+      background-size: 100px 100px;
+      opacity: 0.16;
+      image-rendering: pixelated;
+    }
+    /* The lit top: no height until field.js measures where it ends (--sky-end, which it also sets on the root); its
+       last 240px fade to paper, the footer's fade turned over. */
+    :global(html) {
+      --sky-end: 0px;
+    }
+    [data-sky="top"] {
+      height: 0;
+    }
+    [data-sky-fade] {
+      height: calc(var(--spacing-6) * 10);
+    }
+
+    /* Header geometry from the control height: the bar is a control plus 16px above and below (60px), the capsule a
+       control plus 8px (44px), the logo half a control (14px). */
+    [data-bar] {
+      height: var(--height-header);
+    }
+    /* Clicks pass through the empty band beside the capsule to the page under it (the capsule takes its own). Its
+       pointer events live here, not in a class, so the paper band below can take them back. */
+    [data-bar] {
+      pointer-events: none;
+    }
+    [data-capsule] {
+      height: calc(var(--height-control) + 2 * var(--spacing-2));
+    }
+    [data-logo] {
+      height: calc(var(--height-control) / 2);
+    }
+    /* The capsule is the resting state, so browsers without scroll timelines, and reduced motion, get it as is. The
+       80px range is Page's counted constant. */
+    @media (prefers-reduced-motion: no-preference) {
+      [data-capsule] {
+        animation-name: dock;
+        animation-fill-mode: both;
+        animation-timing-function: var(--ease-in-out);
+        animation-timeline: scroll();
+        animation-range: 0 80px;
+      }
+    }
+    /* Over the sky the text runs in the Sentence column, so the undocked bar keeps to it: the logo and Sign in sit over
+       the curtain's white middle, never its dark sides. Elsewhere it spans the page column. */
+    [data-bar] {
+      --bar: var(--container-page);
+    }
+    [data-bar][data-over-sky] {
+      --bar: var(--container-wide);
+    }
+    /* From a full-width bar flush with the page column, with no surface of its own. */
+    @keyframes dock {
+      from {
+        max-width: var(--bar);
+        height: var(--height-header);
+        margin-top: 0;
+        padding-inline: 0;
+        background-color: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+    }
+
+    [data-main] {
+      margin-top: var(--height-header);
+    }
+
+    /* A bar that sticks under the header (a Tabs track over a long grid) marks itself data-sticky, on paper with no
+       divider under it: Page sticks it under the header and stacks it over the content scrolling beneath (the
+       counted z-index, under the header's z-10), on opaque paper, never glass (D3). No ancestor of the bar may set
+       overflow, or it sticks to that ancestor instead. */
+    :global([data-sticky]) {
+      position: sticky;
+      top: var(--height-header);
+      z-index: 5;
+      background-color: var(--color-paper);
+    }
+    /* With a bar stuck under it, the header's band is paper too, so nothing scrolls through the 60px beside the
+       capsule, above the bar. At rest the band covers only the empty top of the page, so nothing changes there. The
+       band hides what scrolls under it, so it also takes the clicks that would reach that hidden content. */
+    :global(html:has([data-sticky])) [data-bar]:not([data-over-sky]) {
+      background-color: var(--color-paper);
+      pointer-events: auto;
+    }
+    /* Over a lit top the band stays clear while the colour is under it (so the sky runs up behind the header), and
+       turns to paper as the last 120px of the top's fade to paper pass under it: by the time the bar sticks, which is
+       below the top's end. Without scroll timelines the band is simply paper. */
+    :global(html:has([data-sticky]):has([data-sky="top"][data-ready])) [data-bar]:not([data-over-sky]) {
+      animation-name: band;
+      animation-fill-mode: both;
+      animation-timing-function: var(--ease-in-out);
+      animation-timeline: scroll();
+      animation-range: calc(var(--sky-end) - var(--height-header) - var(--spacing-6) * 5) calc(var(--sky-end) - var(--height-header));
+    }
+    @keyframes band {
+      from {
+        background-color: transparent;
+      }
+    }
+
+    /* The menu button turns into ✕ while its menu is open, without script. */
+    [data-capsule] :global([data-open]),
+    :global(html:has(#site-menu:popover-open)) [data-capsule] :global([data-shut]) {
+      display: none;
+    }
+    :global(html:has(#site-menu:popover-open)) [data-capsule] :global([data-open]) {
+      display: block;
+    }
+
+    /* Over the sky the footer sits on its own paper band (fade-paper): room for the 240px fade above its columns. */
+    [data-footer][data-over-sky] {
+      margin-top: var(--spacing-8);
+      padding-top: calc(var(--spacing-6) * 10);
+    }
+
+    /* The watermark's bottom is cropped by the page edge from sm (the counted crop). */
+    @media (width >= 40rem) {
+      [data-watermark] {
+        margin-bottom: -6%;
+      }
+    }
+  }
+</style>

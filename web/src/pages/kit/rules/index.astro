@@ -1,0 +1,173 @@
+---
+/**
+ * /kit/rules: DESIGN.md as written, for coding agents: how to use the system, the rules, Need X use Y, the closed
+ * vocabulary with the variants and built-ins, the gotchas, the files and the checks. Development only (404 in
+ * production) and noindex. Everything here is read from DESIGN.md and theme.css.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme, vocabulary } from "@agentpit/brand/system/tokens.ts";
+import Input from "../../../components/system/Input.astro";
+import { steps } from "../_data";
+import { fences, items, section, table } from "../_design";
+import Md from "../_Md.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const files = table(design.slice(0, design.indexOf("\n## "))).slice(1);
+const rules = items(section(design, "Rules"));
+const needs = table(section(design, "Need X, use Y")).slice(1);
+const notes = items(section(design, "Vocabulary"));
+const builtIns = fences(section(design, "Vocabulary"), "text")[0]?.code ?? "";
+const gotchas = items(section(design, "Gotchas"));
+const checks = fences(section(design, "Checks"), "sh")[0]?.code ?? "";
+const vocab = Object.entries(vocabulary(theme));
+---
+
+<Shell slug="rules">
+  <section id="how" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>How to use it</h2>
+    <Frame kind="list">
+      {
+        steps.map((s, i) => (
+          <li class="flex gap-3 px-6 py-4 text-body">
+            <span class="w-6 shrink-0 tabular-nums text-muted">{i + 1}</span>
+            <span>{s}</span>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Coding agents get one file, packages/brand/system/DESIGN.md, and two tests that fail with the fix. Everything on this page is read from DESIGN.md and theme.css.
+    </p>
+  </section>
+
+  <section id="rules" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Rules</h2>
+    <Frame kind="list">
+      {
+        rules.map((r, i) => (
+          <li class="flex gap-3 px-6 py-4 text-body">
+            <span class="w-6 shrink-0 tabular-nums text-muted">{i + 1}</span>
+            <span>
+              <Md text={r} />
+            </span>
+          </li>
+        ))
+      }
+    </Frame>
+  </section>
+
+  <section id="needs" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Need X, use Y</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Need</th>
+              <th>Use</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              needs.map(([need = "", use = ""]) => (
+                <tr>
+                  <td class="text-muted">
+                    <Md text={need} />
+                  </td>
+                  <td>
+                    <Md text={use} />
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+  </section>
+
+  <section id="vocabulary" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The closed vocabulary</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <tbody>
+            {
+              vocab.map(([kind, names]) => (
+                <tr>
+                  <th>{kind}</th>
+                  <td>
+                    <span class="flex flex-wrap gap-x-3 gap-y-1">
+                      {names.map((n) => (
+                        <code class="whitespace-nowrap">{n}</code>
+                      ))}
+                    </span>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <Input kind="block" label="Variants and built-ins (from DESIGN.md; the class gate reads this list)" value={builtIns} />
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Every name theme.css defines, by kind. The token test checks that DESIGN.md lists exactly these.</p>
+    <ul class="flex flex-col gap-2">
+      {
+        notes.map((n) => (
+          <li class="max-w-text text-label text-muted" data-read>
+            <Md text={n} />
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section id="gotchas" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Gotchas</h2>
+    <Frame kind="list">
+      {
+        gotchas.map((g) => (
+          <li class="px-6 py-4 text-body text-muted">
+            <Md text={g} />
+          </li>
+        ))
+      }
+    </Frame>
+  </section>
+
+  <section id="files" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Files</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <tbody>
+            {
+              files.map(([file = "", what = ""]) => (
+                <tr>
+                  <td>
+                    <Md text={file} />
+                  </td>
+                  <td class="text-muted">
+                    <Md text={what} />
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+  </section>
+
+  <section id="checks" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Checks</h2>
+    <Input kind="block" label="Run both gates (from DESIGN.md, Checks)" value={checks} />
+  </section>
+</Shell>

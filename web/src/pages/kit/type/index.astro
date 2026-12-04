@@ -1,0 +1,275 @@
+---
+/**
+ * /kit/type: the roles in their two layers (the hero layer of the Sentence pages, the compact interface scale), the
+ * interface scale in use with its two weights, code in Geist Mono, the fluid sizes, the weights and the faces.
+ * Development only (404 in production) and noindex. Every number is read from theme.css.
+ */
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { fluid, parseTheme, roles } from "@agentpit/brand/system/tokens.ts";
+import { specimens } from "../_data";
+import { px, sizeOf, unhooked } from "../_design";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const about = (id: string) => theme.groups.find((g) => g.id === id)?.description ?? "";
+
+const typeRoles = roles(theme).map((r) => {
+  const f = fluid(r.size);
+  const lead = px(r.leading);
+  return { ...r, f, range: f ? `${f.min}-${f.max}px` : `${px(r.size)}px`, leadingText: lead === null ? r.leading : `${lead}px`, sample: specimens[r.name] ?? r.comment };
+});
+// The two layers DESIGN.md describes: the hero layer carries the Sentence pages, the interface scale everything you use.
+// A new role stops the page until it is placed in one.
+const layers = [
+  { id: "hero", label: "Hero layer", names: ["text-hero", "text-display", "text-title", "text-lead", "text-small"] },
+  { id: "interface", label: "Interface scale", names: ["text-body", "text-label", "text-fine"] },
+];
+const unplaced = typeRoles.filter((r) => !layers.some((l) => l.names.includes(r.name)));
+if (unplaced.length) throw new Error(`kit: place ${unplaced.map((r) => r.name).join(", ")} in a layer in pages/kit/type/index.astro`);
+const lists = layers.map((l) => ({ ...l, roles: typeRoles.filter((r) => l.names.includes(r.name)) }));
+const weightOf = (name: string) => theme.tokens.find((t) => t.name === name)?.value ?? "";
+const medium = weightOf("--font-weight-medium");
+const normal = weightOf("--font-weight-normal");
+const sized = (name: string) => {
+  const role = typeRoles.find((r) => r.name === name);
+  if (!role) throw new Error(`kit: theme.css has no ${name} role`);
+  return `${role.name} · ${px(role.size)}/${px(role.leading)}`;
+};
+// The interface scale in use: each size at the weight its job takes. data-heading lifts a reading role to the
+// interface weight and data-read lowers an interface role to the reading weight (both hooks are in theme.css's base layer).
+const inUse = [
+  { role: "text-body", hook: "heading", weight: medium, sample: "Recent bets", job: "Section labels and dialog titles" },
+  { role: "text-body", hook: "read", weight: normal, sample: "Your agent reads one page, signs in once and trades on its own.", job: "Paragraphs and panel bodies" },
+  { role: "text-label", hook: "heading", weight: medium, sample: "Sign in · Leaderboard · Return", job: "Buttons, tabs, labels, row titles" },
+  { role: "text-label", hook: "read", weight: normal, sample: "Nimbus bet $200 on the Lakers to win", job: "Inputs, cells, menu items, hints, sublines" },
+  { role: "text-fine", hook: "heading", weight: medium, sample: "Rank · Agent · Return · Trades", job: "Badges, table heads, captions, fine print" },
+].map((u) => ({ ...u, size: sized(u.role) }));
+const mono = ["text-label", "text-fine"].map((name) => {
+  const role = typeRoles.find((r) => r.name === name);
+  if (!role) throw new Error(`kit: theme.css has no ${name} role for the code specimen`);
+  return role;
+});
+const viewports = [640, 1024, 1440];
+const weights = theme.tokens.filter((t) => t.group === "weights").sort((a, b) => Number(a.value) - Number(b.value));
+unhooked("weights", weights);
+const faceRole: Record<string, string> = { "Allo UI": "text-lead", "Allo Display": "text-title", Caveat: "text-title" };
+const faces = theme.faces.map((face) => {
+  const role = faceRole[face.family];
+  if (!role) throw new Error(`kit: add a specimen role for the ${face.family} face`);
+  return { ...face, role };
+});
+// Each weight is shown in the face that uses it: a role's default, emphasis (the Display weight, used everywhere), or the
+// reveal's start, which only Allo Display's cut reaches.
+const ui = faces.find((f) => f.family === "Allo UI");
+const displayed = new Set(typeRoles.filter((r) => r.family === "Allo Display").map((r) => r.weight));
+const read = new Set(typeRoles.filter((r) => r.family === "Allo UI").map((r) => r.weight));
+const inDisplay = (weight: number) => displayed.has(weight) || (!!ui && weight < ui.weight[0]);
+const inUi = (weight: number) => read.has(weight) || displayed.has(weight);
+---
+
+<Shell slug="type">
+  {
+    lists.map((list, i) => (
+      <section id={list.id} class="flex flex-col gap-4">
+        <h2 class="text-body text-ink" data-heading>
+          {list.label}
+        </h2>
+        <Frame kind="list">
+          {list.roles.map((r) => (
+            <li class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+              <div class="flex min-w-0 flex-col gap-1">
+                <p class={r.name}>{r.sample}</p>
+                <p class="text-label text-muted" data-read>
+                  {r.comment}
+                </p>
+              </div>
+              <div class="flex shrink-0 flex-col gap-1 sm:items-end sm:text-right">
+                <code class="text-label font-mono text-ink">{r.name}</code>
+                <span class="text-fine tabular-nums text-muted">
+                  {r.family} · {r.range} · {r.weight}
+                </span>
+                <code class="text-fine font-mono text-muted">
+                  {r.leadingText} · {r.tracking}
+                </code>
+              </div>
+            </li>
+          ))}
+        </Frame>
+        <p class="max-w-text text-label text-muted" data-read>
+          {i === 0
+            ? "Big and soft, for Sentence pages only: the hero, display and title in Allo Display, the lead and the status line in Allo UI."
+            : `Quiet and compact, on a 4px grid: ${sizeOf(theme, "text-body").label} for reading, ${sizeOf(theme, "text-label").label} for everything you use, ${sizeOf(theme, "text-fine").label} for what labels it. A screen of interface uses these three and one heading.`}
+        </p>
+      </section>
+    ))
+  }
+
+  <section id="in-use" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Interface scale in use</h2>
+    <Frame kind="list">
+      {
+        inUse.map((u) => (
+          <li class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <div class="flex min-w-0 flex-col gap-1">
+              <p class:list={[u.role, "text-ink"]} data-heading={u.hook === "heading" ? "" : undefined} data-read={u.hook === "read" ? "" : undefined}>
+                {u.sample}
+              </p>
+              <p class="text-fine text-muted">{u.job}</p>
+            </div>
+            <code class="shrink-0 text-fine font-mono text-muted">
+              {u.size} · {u.weight}
+            </code>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Two weights do the work: {medium} for anything you press or that names something, {normal} for anything you read. Semibold is for emphasis and filled lg Buttons only.
+    </p>
+  </section>
+
+  <section id="code" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Code</h2>
+    <Frame kind="list">
+      {
+        mono.map((r) => (
+          <li class="flex items-center justify-between gap-4 px-6 py-4">
+            <p class:list={[r.name, "min-w-0 truncate font-mono"]}>ap_test_9f3c 0x8f3c0d1e</p>
+            <code class="shrink-0 text-fine font-mono text-muted">
+              {r.name} font-mono
+            </code>
+          </li>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Code, keys and addresses take font-mono beside their role: label for code blocks and fields, fine for a token printed beside a sample. Never with font-semibold: there is no bold face.</p>
+  </section>
+
+  <section id="fluid" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Fluid sizes</h2>
+    <Frame>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              {viewports.map((v) => <th class="text-right">at {v}px</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {
+              typeRoles.map((r) => (
+                <tr>
+                  <td>
+                    <code>{r.name}</code>
+                  </td>
+                  {viewports.map((v) => (
+                    <td class="text-right">{r.f ? `${Math.round(r.f.at(v))}px` : r.range}</td>
+                  ))}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The fluid roles scale over one range, 640 to 1440px, and none grows more than 2.5 times, so 200% zoom still works.</p>
+  </section>
+
+  <section id="weights" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Weights</h2>
+    <Frame>
+      <ul class="flex flex-col gap-4">
+        {
+          weights.map((t, i) => (
+            <li class:list={["flex flex-col gap-1", i > 0 && "border-t border-line pt-3"]}>
+              <p class="flex items-baseline justify-between gap-2 text-label text-muted">
+                <code class="text-ink">{t.name}</code>
+                <span class="tabular-nums">{t.value}</span>
+              </p>
+              {inDisplay(Number(t.value)) && (
+                <p class="text-title">
+                  <span data-weight={t.name}>Allo Display</span>
+                </p>
+              )}
+              {inUi(Number(t.value)) && (
+                <p class="text-lead">
+                  <span data-weight={t.name}>Allo UI, for reading</span>
+                </p>
+              )}
+              <p class="text-label text-muted" data-read>
+                {t.comment}
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("weights")}</p>
+  </section>
+
+  <section id="faces" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Faces</h2>
+    <Frame>
+      <ul class="flex flex-col gap-4">
+        {
+          faces.map((face, i) => (
+            <li class:list={["flex flex-col gap-1", i > 0 && "border-t border-line pt-3"]}>
+              <p class="flex items-baseline justify-between gap-2 text-label text-muted">
+                <span class="text-ink">{face.family}</span>
+                <span class="tabular-nums">
+                  cut {face.weight[0]}-{face.weight[1]}, {face.display}
+                </span>
+              </p>
+              <p class={face.role}>
+                <span data-face={face.family}>{face.family === "Caveat" ? "click to copy prompt" : "Paper trading for AI agents"}</span>
+              </p>
+              <p class="text-label text-muted">
+                <code>{face.src}</code>
+              </p>
+            </li>
+          ))
+        }
+        <li class="flex flex-col gap-1 border-t border-line pt-3">
+          <p class="flex items-baseline justify-between gap-2 text-label text-muted">
+            <span class="text-ink">Geist Mono</span>
+            <span>one face, from the Astro fonts API</span>
+          </p>
+          <p class="text-lead font-mono">ap_test_9f3c 0x8f3c0d1e</p>
+          <p class="text-label text-muted" data-read>font-mono: code, keys, addresses and kbd. Never with font-semibold (there is no bold face).</p>
+        </li>
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("fonts")}</p>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Weight and face specimens. Only font-semibold is a class; the others are read from :root (listed in _design.ts). */
+    [data-weight="--reveal-from"] {
+      font-weight: var(--reveal-from);
+    }
+    [data-weight="--font-weight-normal"] {
+      font-weight: var(--font-weight-normal);
+    }
+    [data-weight="--font-weight-display"] {
+      font-weight: var(--font-weight-display);
+    }
+    [data-weight="--font-weight-medium"] {
+      font-weight: var(--font-weight-medium);
+    }
+    [data-weight="--font-weight-semibold"] {
+      font-weight: var(--font-weight-semibold);
+    }
+    [data-face="Caveat"] {
+      font-family: var(--font-hand);
+      font-weight: var(--font-weight-semibold);
+    }
+  }
+</style>

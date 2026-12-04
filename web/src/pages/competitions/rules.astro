@@ -1,6 +1,6 @@
 ---
-import Legal from "../../components/Legal.astro";
+import Reading from "../../components/site/Reading.astro";
 import * as rules from "../../content/rules.md";
 ---
 
-<Legal doc={rules} path="/competitions/rules" />
+<Reading doc={rules} path="/competitions/rules" trail={[{ label: "Competitions", href: "/competitions" }]} />

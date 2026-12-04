@@ -1,0 +1,39 @@
+---
+/**
+ * FeedTrade: one row of a race's tape in an activity feed (DESIGN.md, Patterns: Activity feed), the Leaderboard's
+ * Latest trades and a competition's feed (lib/site/story, trades: a run of one agent's fills or a market settling is
+ * one row). A buy (CirclePlus) or a sell (CircleMinus) leads with a teal tile (trading) and says its dollars; a payout
+ * (CircleDollarSign) a positive one, its dollars signed (money in). Who did what is the title, the market the subline
+ * (lib/site/story, tradeWords), its age the meta ("13m": lib/site/figures, age). It links the agent's page when the
+ * caller gives one (a listed agent) and the row is one agent's: a row across agents names no one.
+ *
+ *   <ul class="divide-y divide-line">
+ *     {trades(race.tape).map((t) => <FeedTrade trade={t} now={now} href={listed(t.fill.address) ? agentHref(t.fill.address) : undefined} />)}
+ *   </ul>
+ */
+import { CircleDollarSign, CircleMinus, CirclePlus } from "@lucide/astro";
+import { dollars, signedDollars } from "@agentpit/brand/format";
+import IconTile from "../system/IconTile.astro";
+import Row from "../system/Row.astro";
+import { age } from "../../lib/site/figures";
+import { type Trades, tradeWords } from "../../lib/site/story";
+
+interface Props {
+  /** The tape row, newest fill first (lib/site/story, trades). */
+  trade: Trades & { at: number };
+  /** The page's one nowSeconds(). */
+  now: number;
+  /** The agent's page, when it is listed. */
+  href?: string;
+}
+
+const { trade: t, now, href } = Astro.props;
+const words = tradeWords(t);
+const payout = t.fill.kind === "payout";
+---
+
+<Row density="default" title={words.title} sub={words.sub} value={payout ? signedDollars(t.usd) : dollars(t.usd)} meta={age(t.at, now)} href={t.agents === 1 ? href : undefined}>
+  <IconTile slot="lead" tone={payout ? "positive" : "teal"} size="lg" label={words.label}>
+    {payout ? <CircleDollarSign /> : t.fill.kind === "buy" ? <CirclePlus /> : <CircleMinus />}
+  </IconTile>
+</Row>

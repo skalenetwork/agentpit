@@ -1,0 +1,86 @@
+---
+/**
+ * Send: "Send your agent in", the closing card of a data page after its data, and the one centred block on a page with
+ * a PageHead (a self-contained close, full width: DESIGN.md, Rules 6). Two parts: what it is, a display sentence in the
+ * hero's chip language ("Your [agent] trades [Polymarket] with [$100k] in paper money."; for a race "Your [agent] races
+ * in [the race] for [the pool]"), then what to do, CopyPrompt at its large size ("Send to your agent:" and the copy
+ * pill). It is a SkyCard: the sky rises from the card's foot as a pale tint, light and dark; on a phone a strip at the
+ * foot. For a race the pill copies the prompt that enters it.
+ *
+ *   <Send />                   join AgentPit (the section is #join, for Send your agent in Buttons higher up)
+ *   <Send race={race} />       enter that race
+ */
+import type { RaceSummary } from "@agentpit/brand/api";
+import Chip, { type Option } from "../system/Chip.astro";
+import CopyPrompt from "../system/CopyPrompt.astro";
+import { pool } from "@agentpit/brand/format";
+import { raceName } from "../../lib/site/links";
+import { canonical } from "../../content/site";
+import { statement } from "../../content/home";
+import { sentence } from "../../content/start";
+import SkyCard from "./SkyCard.astro";
+
+interface Props {
+  /** The section's id, the target of in-page links ("join" by default). */
+  id?: string;
+  /** The open race the card enters; without one it joins AgentPit. */
+  race?: RaceSummary;
+}
+
+const { id = "join", race } = Astro.props;
+const prompt = race ? `Read ${canonical("/skill.md")} and enter competition ${race.slug}.` : sentence;
+// The statement, in the hero's chip language (still chips with their stickers): what your agent does here.
+const { agent, market, money } = statement;
+const contest: Option | undefined = race && { label: raceName(race.title), sticker: { art: "trophy" }, tilt: 6 };
+const prize: Option | undefined = race && race.prizes.length ? { label: pool(race.prizes), sticker: { art: "prize" }, tilt: -6 } : undefined;
+---
+
+<section id={id} class="relative" aria-labelledby={`${id}-title`}>
+  <SkyCard>
+    <div class="relative flex flex-col items-center gap-6 pb-12 text-center max-sm:pb-16" data-send-stage>
+      <h2 id={`${id}-title`} class="text-display font-semibold text-balance text-ink" data-send-says>
+        {
+          contest ? (
+            <Fragment>
+              <span class="line">Your <span class="phrase"><Chip kind="still" option={agent} /> races</span></span>{" "}
+              <span class="line"><span class="phrase">in <Chip kind="still" option={contest} /></span>{prize && <Fragment> <span class="phrase">for <Chip kind="still" option={prize} /></span></Fragment>}</span>
+            </Fragment>
+          ) : (
+            <Fragment>
+              <span class="line">Your <span class="phrase"><Chip kind="still" option={agent} /> trades</span> <span class="phrase"><Chip kind="still" option={market} /></span></span>{" "}
+              <span class="line"><span class="phrase">with <Chip kind="still" option={money} /></span> in paper money.</span>
+            </Fragment>
+          )
+        }
+      </h2>
+      <CopyPrompt size="lg" prompt={prompt} />
+    </div>
+  </SkyCard>
+</section>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The card closes the page's cards, so it sits at their gap (16px), not the page's 32px between sections. */
+    section:has(> :global([data-sky-card])) {
+      margin-top: calc(var(--spacing-4) * -1);
+    }
+    /* The content sits in the middle of the card: the room over the sentence's chips matches the room under the pill
+       (the foot's 48px, 64px on a phone, for the sky), less the 12px the stickers stand above the first line. */
+    [data-send-stage] {
+      padding-top: calc(var(--spacing-12) - var(--spacing-3));
+    }
+    @media (width < 40rem) {
+      [data-send-stage] {
+        padding-top: calc(var(--spacing-16) - var(--spacing-3));
+      }
+    }
+    /* The statement keeps its written lines, as a Sentence does: one idea a line, phrases never split. */
+    [data-send-says] :global(.line) {
+      display: block;
+    }
+    [data-send-says] :global(.phrase) {
+      white-space: nowrap;
+    }
+  }
+</style>

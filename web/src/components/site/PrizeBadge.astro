@@ -1,0 +1,193 @@
+---
+/**
+ * PrizeBadge: a paid place's prize as a soft holographic sticker that blends with the rest. One flat shape per place
+ * (lib/site/prizes: #1 a starburst, #2 a flower, #3 a squircle, #4 a zigzag stamp, #5 and on a circle), cut from the
+ * card's paper and lifted a hair (--raised-cut), filled with its tone's soft tint (amber, pink, teal, accent, orange:
+ * the Badge tints), the palette's rainbow soft-lit in at half strength and a band of light across it. The amount alone,
+ * centred, in the tone's own colour (Allo Display), as big as its shape allows. Tipped a few degrees, each place its
+ * own way; the winner's a fifth bigger. Under a mouse it leans toward the pointer and its foil and light follow it
+ * (tilt.js, as the landing's tickets: one copy a page, carried by the first PrizeBadge or Ticket to render); still
+ * under reduced motion. Its words are its label for screen readers.
+ *
+ *   <PrizeBadge place={1} amount="$200" />              md, 72px
+ *   <PrizeBadge place={4} amount="$55" size="sm" />      sm 48px (a small podium's seat), lg 96px
+ */
+import { prizeShape, shapes } from "../../lib/site/prizes";
+import { nth } from "../../lib/site/race";
+import tilt from "../../scripts/tilt.js?raw";
+
+interface Props {
+  /** The paid place, 1 and up: it picks the shape and the colour. */
+  place: number;
+  /** The amount as text, "$200" or "500 SKL". */
+  amount: string;
+  /** sm 48px across, md 72 (the default), lg 96. */
+  size?: "sm" | "md" | "lg";
+}
+
+const { place, amount, size = "md" } = Astro.props;
+const kind = prizeShape(place);
+const shape = shapes[kind];
+const id = `prize-${place}-${Math.random().toString(36).slice(2, 8)}`;
+// The amount alone, centred, as big as its shape allows: Allo Display runs about 0.6em a character, at most 28 units.
+const fit = Math.min(28, shape.room / (amount.length * 0.6));
+// tilt.js listens for the whole page, so one copy serves every PrizeBadge and Ticket on it: the first to render
+// carries it.
+const scripts = Astro.locals as { tiltScript?: boolean };
+const carry = !scripts.tiltScript;
+scripts.tiltScript = true;
+---
+
+<span class="relative inline-block shrink-0" data-prize={place > 5 ? 5 : place} data-size={size} data-lean>
+  <svg class="block size-full overflow-visible" viewBox="-8 -8 116 116" role="img" aria-label={`${nth(place)} place, ${amount}`}>
+    <defs>
+      <clipPath id={`${id}-c`}>
+        <path d={shape.d} />
+      </clipPath>
+      <linearGradient id={`${id}-f`} x1="0" y1="0" x2="1" y2="1" data-prize-band>
+        <stop offset="0" />
+        <stop offset="0.2" />
+        <stop offset="0.4" />
+        <stop offset="0.6" />
+        <stop offset="0.8" />
+        <stop offset="1" />
+      </linearGradient>
+      <linearGradient id={`${id}-s`} x1="0" y1="0" x2="1" y2="0.4" data-prize-light>
+        <stop offset="0.38" />
+        <stop offset="0.5" />
+        <stop offset="0.62" />
+      </linearGradient>
+    </defs>
+    {/* One clipped group holds the paper, the soft colour and the foil over it, so the foil's blend has them to blend into. */}
+    <g clip-path={`url(#${id}-c)`}>
+      <path d={shape.d} data-prize-base />
+      <path d={shape.d} data-prize-fill />
+      <rect x="-60" y="-60" width="220" height="220" fill={`url(#${id}-f)`} data-prize-foil />
+      <rect x="-60" y="-10" width="220" height="120" fill={`url(#${id}-s)`} data-prize-sheen />
+    </g>
+    <text x="50" y={(50 + fit * 0.36).toFixed(1)} text-anchor="middle" font-size={fit.toFixed(1)} data-prize-amount>
+      {amount}
+    </text>
+  </svg>
+</span>
+{carry && <script is:inline set:html={tilt} />}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The sticker: its size, its tip, and the lean toward the pointer (tilt.js sets --tilt-x and --tilt-y, 0 to 1). */
+    [data-prize] {
+      --tilt-x: 0.5;
+      --tilt-y: 0.5;
+      width: var(--prize-size);
+      height: var(--prize-size);
+      rotate: -4deg;
+      transition: transform var(--duration-base) var(--ease-spring);
+    }
+    [data-prize="2"],
+    [data-prize="4"] {
+      rotate: 3deg;
+    }
+    /* The winner's a fifth bigger, its starburst holding the biggest amount. */
+    [data-prize="1"] {
+      width: calc(var(--prize-size) * 1.2);
+      height: calc(var(--prize-size) * 1.2);
+    }
+    [data-size="sm"] {
+      --prize-size: var(--spacing-12);
+    }
+    [data-size="md"] {
+      --prize-size: calc(var(--spacing-16) + var(--spacing-2));
+    }
+    [data-size="lg"] {
+      --prize-size: calc(var(--spacing-16) + var(--spacing-8));
+    }
+
+    /* Soft, with no pop outline or hard shadow, which read too loud: the shape cut from the card's paper, lifted a hair
+       (--raised-cut, in em of the badge), filled with its tone's soft tint, the amount in the tone's own colour, as a
+       tone Badge reads. */
+    [data-prize] {
+      font-size: var(--prize-size);
+      filter: var(--raised-cut);
+    }
+    [data-prize-base] {
+      fill: var(--color-paper);
+    }
+    [data-prize="1"] {
+      --prize-tint: var(--color-amber-tint);
+      --prize-ink: var(--color-amber);
+    }
+    [data-prize="2"] {
+      --prize-tint: var(--color-pink-tint);
+      --prize-ink: var(--color-pink);
+    }
+    [data-prize="3"] {
+      --prize-tint: var(--color-teal-tint);
+      --prize-ink: var(--color-teal);
+    }
+    [data-prize="4"] {
+      --prize-tint: var(--color-accent-tint);
+      --prize-ink: var(--color-accent);
+    }
+    [data-prize="5"] {
+      --prize-tint: var(--color-orange-tint);
+      --prize-ink: var(--color-orange);
+    }
+    [data-prize-fill] {
+      fill: var(--prize-tint);
+    }
+    /* The foil: the palette's rainbow soft-lit into the colour; the light: a white band, soft-lit too. Both follow the
+       pointer across the badge. */
+    [data-prize-band] stop:nth-child(1),
+    [data-prize-band] stop:nth-child(6) {
+      stop-color: var(--color-accent);
+    }
+    [data-prize-band] stop:nth-child(2) {
+      stop-color: var(--color-violet);
+    }
+    [data-prize-band] stop:nth-child(3) {
+      stop-color: var(--color-pink);
+    }
+    [data-prize-band] stop:nth-child(4) {
+      stop-color: var(--color-amber);
+    }
+    [data-prize-band] stop:nth-child(5) {
+      stop-color: var(--color-teal);
+    }
+    [data-prize-light] stop {
+      stop-color: var(--navy-100);
+      stop-opacity: 0;
+    }
+    [data-prize-light] stop:nth-child(2) {
+      stop-opacity: var(--dimmed);
+    }
+    [data-prize-foil],
+    [data-prize-sheen] {
+      mix-blend-mode: soft-light;
+      transform-box: fill-box;
+    }
+    /* At half strength: the colour stays light, so the navy amount reads at a glance. */
+    [data-prize-foil] {
+      opacity: var(--dimmed);
+    }
+    [data-prize-foil] {
+      translate: calc((0.5 - var(--tilt-x)) * 40%) calc((0.5 - var(--tilt-y)) * 40%);
+    }
+    [data-prize-sheen] {
+      translate: calc((var(--tilt-x) - 0.5) * 60%) 0;
+    }
+    [data-prize-amount] {
+      font-family: var(--font-display);
+      font-weight: var(--font-weight-semibold);
+      font-variation-settings: "ROND" var(--rond-soft);
+      fill: var(--prize-ink);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      [data-prize][data-tilt] {
+        transform: perspective(calc(var(--spacing-16) * 8)) rotateX(calc((0.5 - var(--tilt-y)) * 22deg)) rotateY(calc((var(--tilt-x) - 0.5) * 22deg)) scale(1.06);
+        transition-duration: var(--duration-fast);
+      }
+    }
+  }
+</style>

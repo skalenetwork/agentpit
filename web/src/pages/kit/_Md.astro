@@ -1,0 +1,16 @@
+---
+/**
+ * One paragraph of DESIGN.md's inline Markdown on the /kit page: text, `code` and **strong**. Deliberately unstyled
+ * (no classes): code takes Geist Mono from the base layer and strong takes font-semibold, and both inherit the
+ * surrounding role and colour. Not a route (the leading underscore).
+ */
+import { inline } from "./_design";
+
+interface Props {
+  text: string;
+}
+
+const runs = inline(Astro.props.text);
+---
+
+{runs.map((run) => (run.kind === "code" ? <code>{run.text}</code> : run.kind === "strong" ? <strong>{run.text}</strong> : run.text))}

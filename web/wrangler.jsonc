@@ -4,11 +4,11 @@
   "account_id": "f4aa64409557b7a46e7081ecfa4f7b2d",
   "compatibility_date": "2026-09-21",
   "workers_dev": false,
-  "preview_urls": false,
+  "preview_urls": true,
   "assets": {
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash",
-    "run_worker_first": ["/", "/sitemap.xml", "/hero", "/agents", "/agents/*", "/stats", "/markets", "/markets/*", "/owners/*", "/competitions", "/competitions/*"]
+    "run_worker_first": ["/", "/sitemap.xml", "/share.svg", "/share.png", "/og/*", "/agents", "/agents/*", "/stats", "/stats/*", "/markets", "/markets/*", "/owners/*", "/competitions", "/competitions/*"]
   },
   "observability": { "enabled": true }
 }

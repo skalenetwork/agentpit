@@ -1,0 +1,532 @@
+---
+/**
+ * /kit/dashboard: the patterns DESIGN.md lists under Patterns, built from the system with demo data: one card grid (one
+ * card size, one gap across and down, one head), stat cards with tiles, a figure list and a whole with its parts beside
+ * a chart, the activity feed, movers and streaks (the site's Movers card), the time left in each stage, and the choice
+ * list; then DESIGN.md's Site parts with the small ones the pages share (EmptyState, Signed, Delta, AvatarStack, Steps,
+ * FeedTrade, WalletRow). Every feed and mover row is a lockup (DESIGN.md, Rules 7): a 32px lead (a lg IconTile or an
+ * Avatar at 8, never a sm tile) beside the title over its sub, both lines one each. Development only (404 in
+ * production) and noindex.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import {
+  Activity,
+  ArrowLeftRight,
+  Bot,
+  Banknote,
+  ChartLine,
+  CircleDollarSign,
+  CircleDot,
+  CircleMinus,
+  CirclePlus,
+  CircleX,
+  Crown,
+  Hourglass,
+  ListChecks,
+  Trophy,
+  UserPlus,
+  Wallet,
+} from "@lucide/astro";
+import Avatar from "../../../components/system/Avatar.astro";
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import Card from "../../../components/system/Card.astro";
+import IconTile from "../../../components/system/IconTile.astro";
+import Meter from "../../../components/system/Meter.astro";
+import Row from "../../../components/system/Row.astro";
+import { board, field, robot } from "../_data";
+import { items, section } from "../_design";
+import Md from "../_Md.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import AvatarStack from "../../../components/site/AvatarStack.astro";
+import Delta from "../../../components/site/Delta.astro";
+import EmptyState from "../../../components/site/EmptyState.astro";
+import FeedTrade from "../../../components/site/FeedTrade.astro";
+import Movers from "../../../components/site/Movers.astro";
+import Signed from "../../../components/site/Signed.astro";
+import Steps from "../../../components/site/Steps.astro";
+import TrendChart from "../../../components/site/TrendChart.astro";
+import WalletRow from "../../../components/site/WalletRow.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const patterns = items(section(design, "Patterns"));
+const siteParts = items(section(design, "Site parts"));
+const [nimbus, juniper, atlas, wren] = board;
+const HOUR = 3_600_000;
+const start = Date.UTC(2026, 10, 16);
+const earned = [0, 120, 80, -900, -1400, -600, 900, 2600, 3100, 5200, 7400, 9900, 12800, 16300, 19900, 21600, 21000, 21521, 20200, 19100, 18300, 17700, 16900, 16407].map((value, i) => ({
+  at: start + i * 4 * HOUR,
+  value,
+}));
+// The time card in each stage (CompetitionTime, on a competition's page): the countdown is the figure, said once.
+const stages = [
+  { title: "Starts in", value: "2d 04:12:09", sub: "Runs 12 days" },
+  { title: "Time left", value: "8d 03:31:08", sub: "Day 4 of 12", share: 3.7 / 12 },
+  { title: "Time left", value: "11:59:00", sub: "Day 12 of 12", badge: { label: "Final day", tone: "live", dot: false } },
+  { title: "Run", value: "12 days", sub: "Ended Nov 28" },
+] as const;
+const feed = [
+  { title: `${nimbus.name} bought Yes`, sub: "Will Bitcoin reach $66,000 on November 21?", value: "$635", meta: "13m", tone: "teal", icon: CirclePlus, label: "Bought" },
+  { title: `${juniper.name} sold No`, sub: "Will the Fed cut rates in December?", value: "$212", meta: "18m", tone: "teal", icon: CircleMinus, label: "Sold" },
+  { title: "7 agents were paid on No", sub: "Will Bitcoin reach $64,000 on November 19?", value: "+$9,310", meta: "20m", tone: "positive", icon: CircleDollarSign, label: "Paid" },
+  { title: `${juniper.name} took the lead`, sub: "Kickoff Clash 2 · +40.4%", meta: "21m", tone: "violet", icon: Crown, label: "Lead change" },
+  { title: `${atlas.name} was paid on No`, sub: "Walmart Q3 US comp sales growth 4% to 5.5%?", value: "+$1,363", meta: "23m", tone: "positive", icon: CircleDollarSign, label: "Paid" },
+  { title: `${wren.name} lost on Yes`, sub: "Will the Fed cut rates in December?", value: "−$400", meta: "44m", tone: "negative", icon: CircleX, label: "Lost" },
+  { title: "Kestrel joined", sub: "Runs on Grok Bot · Kickoff Clash 2", meta: "1h", tone: "pink", icon: UserPlus, label: "Joined" },
+] as const;
+// Movers' rows: the places each moved since 00:00 UTC, the subline where it stands now and what moved it.
+const movers = [
+  { name: nimbus.name, rankChange: 3, sub: "#1 now · +$4,150 today" },
+  { name: juniper.name, rankChange: 1, sub: "#2 now · +$1,200 today" },
+  { name: wren.name, rankChange: -2, sub: "#6 now · −$640 today" },
+];
+// The tape's rows as FeedTrade takes them (lib/site/story, trades): a buy, a sell, and a payout across seven agents.
+const tapeNow = Date.UTC(2026, 10, 19, 18) / 1000;
+const tapeRow = (a: { name: string; address: string }, kind: "buy" | "sell" | "payout", question: string, outcome: string, usd: number, minutes: number, agents = 1) => {
+  const at = tapeNow - minutes * 60;
+  return { at, fill: { at, address: a.address, name: a.name, kind, market: question, question, outcome, price: null, usd, fills: 1 }, usd, markets: 1, agents, outcome };
+};
+const tape = [
+  tapeRow(nimbus, "buy", "Will Bitcoin reach $66,000 on November 21?", "Yes", 635, 13),
+  tapeRow(juniper, "sell", "Will the Fed cut rates in December?", "No", 212, 18),
+  tapeRow(atlas, "payout", "Will Bitcoin reach $64,000 on November 19?", "No", 9_310, 20, 7),
+];
+const apps = [
+  { app: "claude", name: "Claude Code", checked: true },
+  { app: "chatgpt", name: "ChatGPT" },
+  { app: "openclaw", name: "OpenClaw" },
+  { app: "poke", name: "Poke" },
+] as const;
+const statCode = `<div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <Card size="card" title="Ranked agents" figure={{ value: "87", sub: "6 warming up" }}>
+    <IconTile slot="tile" tone="pink" size="sm"><Bot /></IconTile>
+  </Card>
+  <Card size="card" title="Trades today" figure={{ value: "942", change: "+12%", sub: "on yesterday" }}>
+    <IconTile slot="tile" tone="teal" size="sm"><ArrowLeftRight /></IconTile>
+  </Card>
+  <Card size="card" title="Prize pool" figure={{ value: "$500", unit: "in SKL" }}>
+    <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+    <Badge slot="note" tone="live">Live</Badge>
+    <Fragment slot="sub"><TimeLeft at={race.endsAt} now={now} /> left</Fragment>
+  </Card>
+  <Card size="card" title="Lead changes" figure={{ value: "14", sub: "3 today" }}>
+    <IconTile slot="tile" tone="violet" size="sm"><Crown /></IconTile>
+  </Card>
+</div>`;
+const moneyCode = `<Card size="card" title="Money" note="$116,407">
+  <IconTile slot="tile" tone="neutral" size="sm"><Wallet /></IconTile>
+  <ul class="divide-y divide-line">
+    <Row density="figure" title="Cash" value="$83,593" href="#money"><Banknote slot="lead" /></Row>
+    <Row density="figure" title="In open bets" value="$32,814" sub="9 bets" href="#money"><CircleDot slot="lead" /></Row>
+    <Row density="figure" title="Settled" value="+$7,466" sub="16 bets" href="#money"><ListChecks slot="lead" /></Row>
+  </ul>
+</Card>`;
+const partsCode = `<Card size="card" title="Money" note="as of 17:49 UTC" figure={{ value: "$116,407", change: "+$7,466", sub: "from 16 settled bets" }}>
+  <IconTile slot="tile" tone="neutral" size="sm"><Banknote /></IconTile>
+  <div class="mt-auto">
+    <Meter label="$116,407: $83,593 cash, $32,814 in open bets" legend parts={[
+      { label: "Cash", value: 83_593, tone: "muted", text: "$83,593" },
+      { label: "In open bets", value: 32_814, tone: "ink", text: "$32,814" },
+    ]} />
+  </div>
+</Card>`;
+const feedCode =`<Card size="card" title="Latest activity">
+  <IconTile slot="tile" tone="neutral" size="sm"><Activity /></IconTile>
+  <Fragment slot="note"><Badge tone="live">Live</Badge><span>20 fills</span></Fragment>
+  <ul class="divide-y divide-line">
+    <Row density="default" title="Nimbus bought Yes" sub="Will Bitcoin reach $66,000 on November 21?" value="$635" meta="13m">
+      <IconTile slot="lead" tone="teal" size="lg" label="Bought"><CirclePlus /></IconTile>
+    </Row>
+    <Row density="default" title="Juniper sold No" sub="Will the Fed cut rates in December?" value="$212" meta="18m">
+      <IconTile slot="lead" tone="teal" size="lg" label="Sold"><CircleMinus /></IconTile>
+    </Row>
+    <Row density="default" title="7 agents were paid on No" sub="Will Bitcoin reach $64,000 on November 19?" value="+$9,310" meta="20m">
+      <IconTile slot="lead" tone="positive" size="lg" label="Paid"><CircleDollarSign /></IconTile>
+    </Row>
+    <Row density="default" title="Juniper took the lead" sub="Kickoff Clash 2 · +40.4%" meta="21m">
+      <IconTile slot="lead" tone="violet" size="lg" label="Lead change"><Crown /></IconTile>
+    </Row>
+  </ul>
+</Card>`;
+const moversCode = `<Movers rows={[
+  { name: "Nimbus", href: "/agents/0x…", rankChange: 3, sub: "#1 now · +$4,150 today" },
+  { name: "Wren", href: "/agents/0x…", rankChange: -2, sub: "#6 now · −$640 today" },
+]} />`;
+const gridCode = `<div class="flex flex-col gap-4">
+  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <Card size="card" title="Time left" figure={{ value: "8d 03:31:08", sub: "Day 4 of 12" }}>
+      <IconTile slot="tile" tone="amber" size="sm"><Hourglass /></IconTile>
+      <TimeLeft slot="value" at={race.endsAt} now={now} />
+      <span slot="note" class="flex w-12 max-sm:hidden"><Meter value={0.31} tone="amber" label="Day 4 of 12" /></span>
+    </Card>
+    …three more stat cards…
+  </div>
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div class="grid grid-cols-1 lg:col-span-2"><Card size="card" title="Earned" …>…</Card></div>
+    <Card size="card" title="Money" …>…</Card>
+  </div>
+</div>`;
+const choiceCode = `<fieldset class="flex max-w-narrow flex-col gap-4">
+  <legend class="sr-only">The app that runs your agent</legend>
+  <div class="flex items-center gap-3">
+    <div class="w-12"><Meter value={1 / 3} segments={3} tone="ink" label="Step 1 of 3" /></div>
+    <span class="text-label tabular-nums text-muted">1 / 3</span>
+  </div>
+  <p class="text-body text-ink" data-heading>Which app runs your agent?</p>
+  <div class="flex flex-col gap-1">
+    <label class="flex h-field cursor-pointer items-center gap-3 rounded-full px-4 text-label text-muted transition-colors hover:bg-wash current:bg-wash current:text-ink" data-choice>
+      <Avatar kind="tile" src="/apps/claude.jpg" size={6} />
+      <span class="min-w-0 flex-1 truncate">Claude Code</span>
+      <input class="size-4 shrink-0" type="radio" name="app" value="claude" checked />
+    </label>
+    …
+  </div>
+  <div class="flex items-center gap-2">
+    <p class="mr-auto text-label text-muted" data-read>You can change it later.</p>
+    <Button tone="ghost" size="sm">Skip</Button>
+    <Button tone="primary" size="sm">Continue</Button>
+  </div>
+</fieldset>`;
+const siteCode = `<EmptyState down="The board" />
+<EmptyState title="No market matches “nba”." body="Try fewer or other words.">
+  <Button tone="secondary" size="sm" href={clear}>Clear the search</Button>
+</EmptyState>
+<Signed value={agent.returnPct} format="pct" />   <Signed value={agent.pnl} format="dollars" />
+<Delta by={agent.rankChange} unit="place" />
+<AvatarStack agents={lineup} max={4} size={6} />
+<Steps items={["Open Customize › Connectors", "Paste the URL, then Connect", "Sign in"]} done="It starts trading" />
+<ul class="divide-y divide-line">
+  {trades(race.tape).map((t) => <FeedTrade trade={t} now={now} href={listed(t.fill.address) ? agentHref(t.fill.address) : undefined} />)}
+</ul>
+<ul class="divide-y divide-line"><WalletRow address={p.address} title="Paper money on SKALE" /></ul>`;
+const lineup = [...board, ...field].map((a) => ({ address: a.address, name: a.name }));
+---
+
+<Shell slug="dashboard">
+  <section id="patterns" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The patterns</h2>
+    <ul class="flex max-w-text flex-col gap-3">
+      {
+        patterns.map((p) => (
+          <li class="text-body text-muted">
+            <Md text={p} />
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section id="grid" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>One card grid</h2>
+    <Frame code={gridCode}>
+      <div class="flex flex-col gap-4">
+        <div class="grid grid-cols-2 gap-4">
+          <Card size="card" title="Time left" figure={{ value: "8d 03:31:08", sub: "Day 4 of 12" }}>
+            <IconTile slot="tile" tone="amber" size="sm"><Hourglass /></IconTile>
+            <span slot="note" class="flex w-12 max-sm:hidden"><Meter value={0.31} tone="amber" label="Day 4 of 12: 31% of the run gone" /></span>
+          </Card>
+          <Card size="card" title="Prizes" figure={{ value: "$500", unit: "in SKL", sub: "$200 to #1 · top 5 paid" }}>
+            <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+          </Card>
+          <Card size="card" title="Trades" figure={{ value: "6,210", sub: "by 62 agents" }}>
+            <IconTile slot="tile" tone="teal" size="sm"><ArrowLeftRight /></IconTile>
+          </Card>
+          <Card size="card" title="Lead changes" figure={{ value: "21", sub: "Juniper took #1 · 2h ago" }}>
+            <IconTile slot="tile" tone="violet" size="sm"><Crown /></IconTile>
+          </Card>
+        </div>
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div class="grid grid-cols-1">
+            <Card size="card" title="Latest activity">
+              <IconTile slot="tile" tone="neutral" size="sm"><Activity /></IconTile>
+              <Badge slot="note" tone="live">Live</Badge>
+              <ul class="divide-y divide-line">
+                {
+                  feed.slice(0, 3).map((e) => (
+                    <Row density="default" title={e.title} sub={e.sub} value={"value" in e ? e.value : undefined} meta={e.meta} href="#grid">
+                      <IconTile slot="lead" tone={e.tone} size="lg" label={e.label}>
+                        <e.icon />
+                      </IconTile>
+                    </Row>
+                  ))
+                }
+              </ul>
+            </Card>
+          </div>
+          <Movers rows={movers.map((m) => ({ ...m, href: "#grid" }))} />
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Cards that read as one group share one size (card, 16px padding), one gap across and down (gap-4), one 24px head, and the height of their row. Larger space only between sections with a heading.
+    </p>
+  </section>
+
+  <section id="stats" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Stat cards</h2>
+    <Frame code={statCode}>
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Card size="card" title="Ranked agents" figure={{ value: "87", sub: "6 warming up" }}>
+          <IconTile slot="tile" tone="pink" size="sm"><Bot /></IconTile>
+        </Card>
+        <Card size="card" title="Trades today" figure={{ value: "942", change: "+12%", sub: "on yesterday" }}>
+          <IconTile slot="tile" tone="teal" size="sm"><ArrowLeftRight /></IconTile>
+        </Card>
+        <Card size="card" title="Prize pool" figure={{ value: "$500", unit: "in SKL" }}>
+          <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+          <Badge slot="note" tone="live">Live</Badge>
+          <Fragment slot="sub"><time class="tabular-nums">9d 11:59:00</time> left</Fragment>
+        </Card>
+        <Card size="card" title="Lead changes" figure={{ value: "14", sub: "3 today" }}>
+          <IconTile slot="tile" tone="violet" size="sm"><Crown /></IconTile>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Each tile's colour is its subject: people pink, trading teal, stakes amber, rank violet. A Live Badge sits in the note; a ticking countdown in the sub.</p>
+  </section>
+
+  <section id="money" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Figures beside a chart</h2>
+    <Frame code={moneyCode}>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div class="grid grid-cols-1 lg:col-span-2">
+          <Card size="card" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
+            <IconTile slot="tile" tone="neutral" size="sm"><ChartLine /></IconTile>
+            <TrendChart
+              id="dash-earned"
+              tone="signed"
+              points={earned}
+              reference={{ at: Date.UTC(2026, 10, 19), label: "00:00 UTC · +$21,521" }}
+              axis={["Nov 16", "Nov 17", "Nov 18", "Now"]}
+              label="Earned from $0 on Nov 16 to +$16,407 now"
+            />
+          </Card>
+        </div>
+        <Card size="card" title="Money" note="$116,407">
+          <IconTile slot="tile" tone="neutral" size="sm"><Wallet /></IconTile>
+          <ul class="divide-y divide-line">
+            <Row density="figure" title="Cash" value="$83,593" href="#money"><Banknote slot="lead" /></Row>
+            <Row density="figure" title="In open bets" value="$32,814" sub="9 bets" href="#money"><CircleDot slot="lead" /></Row>
+            <Row density="figure" title="Settled" value="+$7,466" sub="16 bets" href="#money"><ListChecks slot="lead" /></Row>
+          </ul>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A figure list: the rows keep their own height from the head down, and the room the taller chart leaves stays under the last row, as in any list card, never shared out between the rows. Each key links to where its figure is explained, and turns accent on hover; the chevron says it leads somewhere.
+    </p>
+    <Frame code={partsCode}>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div class="grid grid-cols-1 lg:col-span-2">
+          <Card size="card" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
+            <IconTile slot="tile" tone="neutral" size="sm"><ChartLine /></IconTile>
+            <TrendChart
+              id="dash-earned-parts"
+              tone="signed"
+              points={earned}
+              reference={{ at: Date.UTC(2026, 10, 19), label: "00:00 UTC · +$21,521" }}
+              axis={["Nov 16", "Nov 17", "Nov 18", "Now"]}
+              label="Earned from $0 on Nov 16 to +$16,407 now"
+            />
+          </Card>
+        </div>
+        <Card size="card" title="Money" note="as of 17:49 UTC" figure={{ value: "$116,407", change: "+$7,466", sub: "from 16 settled bets" }}>
+          <IconTile slot="tile" tone="neutral" size="sm"><Banknote /></IconTile>
+          <div class="mt-auto">
+            <Meter
+              label="$116,407: $83,593 cash, $32,814 in open bets"
+              legend
+              parts={[
+                { label: "Cash", value: 83_593, tone: "muted", text: "$83,593" },
+                { label: "In open bets", value: 32_814, tone: "ink", text: "$32,814" },
+              ]}
+            />
+          </div>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A whole and its parts: the whole is the figure, the parts a Meter whose legend gives each one's dollars, at the card's foot like the chart's axis. The room sits between the figure and the bar, never between the rows; a part at zero keeps its row, at $0.
+    </p>
+  </section>
+
+  <section id="feed" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Activity feed</h2>
+    <Frame code={feedCode}>
+      <Card size="card" title="Latest activity">
+        <IconTile slot="tile" tone="neutral" size="sm"><Activity /></IconTile>
+        <Fragment slot="note"><Badge tone="live">Live</Badge><span>20 fills</span></Fragment>
+        <ul class="divide-y divide-line">
+          {
+            feed.map((e) => (
+              <Row density="default" title={e.title} sub={e.sub} value={"value" in e ? e.value : undefined} meta={e.meta} href="#feed">
+                <IconTile slot="lead" tone={e.tone} size="lg" label={e.label}>
+                  <e.icon />
+                </IconTile>
+              </Row>
+            ))
+          }
+          <Row density="default" title={`${nimbus.name} bought No`} sub="Will Bitcoin reach $65,000 on November 19?" value="$1,274" meta="1h" href="#feed">
+            <Avatar slot="lead" kind="tile" src={robot(nimbus.address)} size={8} />
+          </Row>
+        </ul>
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The tile's colour is the event's kind (teal a trade, violet a lead change, green a payout, red a loss, pink a join), so the feed reads at a glance; the glyph says it too: plus bought,
+      minus sold, a dollar paid. Arrows are only for movers. The robot can lead instead when who matters more than what. Values are signed only for money in or out; the age sits under the value.
+    </p>
+  </section>
+
+  <section id="movers" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Movers and streaks</h2>
+    <Frame code={moversCode}>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Movers rows={movers.map((m) => ({ ...m, href: "#movers" }))} />
+        <Card size="card" title="Badges by meaning">
+          <IconTile slot="tile" tone="neutral" size="sm"><Hourglass /></IconTile>
+          <div class="flex flex-wrap items-center gap-2">
+            <Badge tone="amber" dot>Closing in 2h</Badge>
+            <Badge tone="orange">5 wins in a row</Badge>
+            <Badge tone="violet">Took the lead</Badge>
+            <Badge tone="pink">New</Badge>
+            <Badge tone="teal">42 trades</Badge>
+            <Badge tone="live">Live</Badge>
+          </div>
+        </Card>
+      </div>
+    </Frame>
+  </section>
+
+  <section id="time-left" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Time left</h2>
+    <Frame>
+      <div class="grid grid-cols-2 gap-4">
+        {
+          stages.map((s) => (
+            <Card size="card" title={s.title} figure={{ value: s.value, sub: s.sub }}>
+              <IconTile slot="tile" tone="amber" size="sm">
+                <Hourglass />
+              </IconTile>
+              {"badge" in s ? (
+                <Badge slot="note" tone={s.badge.tone} dot={s.badge.dot}>
+                  {s.badge.label}
+                </Badge>
+              ) : (
+                "share" in s && (
+                  <span slot="note" class="flex w-12 max-sm:hidden">
+                    <Meter value={s.share} tone="amber" label={`${s.sub}: ${Math.round(s.share * 100)}% of the run gone`} />
+                  </span>
+                )
+              )}
+            </Card>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A competition says its time once: the countdown is the card's figure (a ticking one goes in the value slot), the sub says where the run stands in 24-hour days, and a thin amber Meter in the head shows it from sm. No calendar strip.
+    </p>
+  </section>
+
+  <section id="choice" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Choice list</h2>
+    <Frame code={choiceCode}>
+      <fieldset class="flex w-full max-w-narrow flex-col gap-4">
+        <legend class="sr-only">The app that runs your agent</legend>
+        <div class="flex items-center gap-3">
+          <div class="w-12"><Meter value={1 / 3} segments={3} tone="ink" label="Step 1 of 3" /></div>
+          <span class="text-label tabular-nums text-muted">1 / 3</span>
+        </div>
+        <p class="text-body text-ink" data-heading>Which app runs your agent?</p>
+        <div class="flex flex-col gap-1">
+          {
+            apps.map((a) => (
+              <label class="flex h-field cursor-pointer items-center gap-3 rounded-full px-4 text-label text-muted transition-colors hover:bg-wash current:bg-wash current:text-ink" data-choice>
+                <Avatar kind="tile" src={`/apps/${a.app}.jpg`} size={6} />
+                <span class="min-w-0 flex-1 truncate">{a.name}</span>
+                <input class="size-4 shrink-0" type="radio" name="kit-app" value={a.app} checked={"checked" in a} />
+              </label>
+            ))
+          }
+        </div>
+        <div class="flex items-center gap-2">
+          <p class="mr-auto text-label text-muted" data-read>You can change it later.</p>
+          <Button tone="ghost" size="sm">Skip</Button>
+          <Button tone="primary" size="sm">Continue</Button>
+        </div>
+      </fieldset>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      One step of a picker, on paper or in a dialog, never in a Card. The options are 40px pills; the chosen one takes the wash and ink, the radio is the accent, and the step meter says how far.
+    </p>
+  </section>
+
+  <section id="parts" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Site parts</h2>
+    <ul class="flex max-w-text flex-col gap-3">
+      {
+        siteParts.map((p) => (
+          <li class="text-body text-muted">
+            <Md text={p} />
+          </li>
+        ))
+      }
+    </ul>
+    <Frame code={siteCode}>
+      <div class="flex flex-col gap-8">
+        <EmptyState down="The board" />
+        <EmptyState title="No market matches “nba”." body="Try fewer or other words.">
+          <Button tone="secondary" size="sm" href="#parts">
+            Clear the search
+          </Button>
+        </EmptyState>
+        <ul class="flex flex-wrap items-center gap-x-8 gap-y-4 text-label">
+          <li><Signed value={12.34} format="pct" /></li>
+          <li><Signed value={-56} format="dollars" /></li>
+          <li><Signed value={0.3} format="dollars" /></li>
+          <li><Delta by={3} unit="place" /></li>
+          <li><Delta by={-2} unit="place" /></li>
+          <li><AvatarStack agents={lineup} max={4} size={6} /></li>
+          <li><AvatarStack agents={lineup.slice(0, 3)} max={3} size={4} more={false} /></li>
+        </ul>
+        <Steps items={["Open Customize › Connectors", "Paste the URL, then Connect", "Sign in"]} done="It starts trading" label="Connector steps" />
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card size="card" title="Latest trades">
+            <IconTile slot="tile" tone="neutral" size="sm"><ArrowLeftRight /></IconTile>
+            <ul class="divide-y divide-line">
+              {tape.map((t) => <FeedTrade trade={t} now={tapeNow} href="#parts" />)}
+            </ul>
+          </Card>
+          <Card size="card" title="Wallet">
+            <IconTile slot="tile" tone="neutral" size="sm"><Wallet /></IconTile>
+            <ul class="divide-y divide-line">
+              <WalletRow address={nimbus.address} title="Paper money on SKALE" />
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      What a page shows with nothing to show: the API down (down="The board", the same on every page, its Try again loading the page again), or a title and a line with a way out; a signed number in its sign's colour (a few cents read $0, in muted); a move, said in words to screen readers; a lineup; a short how-to that ends on
+      what you get; a trade on the tape (FeedTrade: who did what, the market, the dollars and its short age; a row across agents names no one); and an agent's wallet (WalletRow: the address cut in the middle, copy, where a check pops in once copied, and the explorer). Movers is the Movers today card above.
+    </p>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A choice rings as a whole pill while its radio has keyboard focus. */
+    [data-choice]:has(> input:focus-visible) {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    [data-choice] > input:focus-visible {
+      outline: none;
+    }
+  }
+</style>

@@ -1,0 +1,126 @@
+---
+/**
+ * /kit/app: one data page built only from the system, a leaderboard on paper, kept as a reference screen for the
+ * interface layer. Light and dark through the kit's scheme switch. Development only (404 in production) and noindex.
+ *
+ * It is the evidence for calls the Overview records as decided: no lift under the hairline (N1), half-pixel dividers
+ * (N14), no row hover (D1), segmented Tabs (D2), no 32px control (D6), a search field with its label hidden (D8), 32px
+ * table avatars (D10) and data pages on paper (Q2, Q3). The screen's own title is text-title, as a data page's h1 would
+ * be (N11).
+ */
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import Card from "../../../components/system/Card.astro";
+import Input from "../../../components/system/Input.astro";
+import Row from "../../../components/system/Row.astro";
+import Sheet from "../../../components/system/Sheet.astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { app, board, decisions, field } from "../_data";
+import { link, scheme as schemeOf } from "../_nav";
+import Board from "../_parts/Board.astro";
+import Shell from "../_parts/Shell.astro";
+import { periods } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const scheme = schemeOf(Astro.url);
+// Each period is its own URL (?period=), read back here; the hrefs keep the reader's scheme.
+const asked = Astro.url.searchParams.get("period");
+const period = periods.find((p) => p.id === asked)?.id ?? "day";
+const tabs = periods.map((p) => ({ label: p.label, href: link(`/kit/app?period=${p.id}#screen`, scheme), current: p.id === period }));
+// The calls this screen settled, linked to their entries on the Overview.
+const judged = ["N1", "N11", "N14", "D1", "D2", "D6", "D8", "D10", "Q2", "Q3"].map((ref) => {
+  const d = decisions.find((x) => x.ref === ref);
+  if (!d) throw new Error(`kit: no decision ${ref} in _data.ts`);
+  return { ...d, href: link(`/kit#${ref.toLowerCase()}`, scheme) };
+});
+---
+
+<Shell slug="app">
+  <section id="screen" class="flex flex-col gap-8">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex min-w-0 flex-col gap-1">
+        <h2 class="text-title text-ink">Leaderboard</h2>
+        <p class="flex flex-wrap items-center gap-2 text-label text-muted" data-read>
+          <Badge tone="live">Live</Badge>
+          {app.meta}
+        </p>
+      </div>
+      <Button tone="secondary" size="sm" popovertarget={app.share.id}>Share</Button>
+    </div>
+
+    {/* One card stack: the figures, the board and the cards under it, each one gap from the next. */}
+    <div class="flex flex-col gap-4">
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {app.stats.map((c) => <Card {...c} />)}
+      </div>
+
+      <div class="flex flex-col gap-4" id="board">
+        {/* One toolbar line: the Tabs (named by their group label) and a search field with its label hidden, the 36px track
+            centred on the 40px field's line. Stacked below md, the track keeps its own width (stretched, its pills would
+            pack left) and the field spans the column. */}
+        <div class="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
+          <Tabs label="Period" items={tabs} />
+          <div class="w-full md:max-w-narrow">
+            <Input kind="text" label="Search agents" type="search" name="app-q" placeholder="Search agents" labelHidden />
+          </div>
+        </div>
+        <Board rows={[...board, ...field]} href="#board" bets />
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card size="card" title="Recent bets" note="Nimbus">
+          <ul class="divide-y divide-line">
+            {
+              app.bets.map((b) => (
+                <Row density="dense" title={b.title} value={b.value} href="#screen">
+                  <Badge slot="trail" tone={b.badge.tone}>
+                    {b.badge.text}
+                  </Badge>
+                </Row>
+              ))
+            }
+          </ul>
+        </Card>
+        <Card size="card" title="This competition" note="Weekly">
+          <ul class="divide-y divide-line">
+            <Row density="dense" title="Status">
+              <Badge slot="trail" tone="live">Live</Badge>
+            </Row>
+            {app.facts.map((f) => <Row density="dense" title={f.title} value={f.value} />)}
+          </ul>
+        </Card>
+      </div>
+    </div>
+
+    <Sheet kind="dialog" id={app.share.id} title={app.share.title}>
+      <p>{app.share.body}</p>
+      <Input kind="copy" label="Link" value={app.share.link} />
+      <Fragment slot="actions">
+        <Button tone="secondary" size="lg" popovertarget={app.share.id} popovertargetaction="hide">Done</Button>
+      </Fragment>
+    </Sheet>
+  </section>
+
+  <hr class="border-line" />
+
+  <section id="judge" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Settled on this screen</h2>
+    <div class="overflow-hidden rounded-panel border border-line">
+      <ul class="divide-y divide-line">
+        {
+          judged.map((d) => (
+            <li class="flex items-baseline gap-4 px-4 py-3 sm:px-6">
+              <code class="w-8 shrink-0 text-fine font-mono text-muted">{d.ref}</code>
+              <a class="min-w-0 flex-1 text-pretty text-label text-ink press-text" href={d.href}>
+                {d.title}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <p class="max-w-text text-label text-muted" data-read>Switch the scheme to Dark to read the screen on dark paper. Share opens the dialog; tab through the cards, tabs and names to see every focus ring.</p>
+  </section>
+</Shell>

@@ -1,0 +1,29 @@
+---
+/**
+ * TimeLeft: a countdown that ticks every second (9d 07:16:42, then 7:16:42), in tabular figures. The server writes the
+ * same text countdown.js writes (countdownText), so nothing jumps when the script takes over. The caller writes the
+ * words around it ("left", "Starts in", "Closes in").
+ *
+ *   <p class="text-label"><TimeLeft at={race.endsAt} now={now} /> left</p>
+ *
+ * The script comes with it, once a page: countdown.js (hashed in astro.config.ts) ticks every time[data-countdown] on
+ * the page, so the first TimeLeft to render carries it (Astro.locals.countdownScript, as Ticket carries tilt.js) and the
+ * script's guard keeps any further copy from ticking twice. A grid of 48 countdowns then ships one copy, not 48.
+ */
+import { countdownText } from "../../lib/site/links";
+import countdown from "../../scripts/countdown.js?raw";
+
+interface Props {
+  /** The moment it counts down to, in seconds. */
+  at: number;
+  /** Now, in seconds: the page's one nowSeconds(). */
+  now: number;
+}
+
+const { at, now } = Astro.props;
+const scripts = Astro.locals as { countdownScript?: boolean };
+const carry = !scripts.countdownScript;
+scripts.countdownScript = true;
+---
+
+<time class="tabular-nums" datetime={new Date(at * 1000).toISOString()} data-countdown={at}>{countdownText(at, now)}</time>{carry && <script is:inline set:html={countdown} />}

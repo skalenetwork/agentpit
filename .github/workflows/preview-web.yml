@@ -1,0 +1,86 @@
+name: Preview web
+
+# Every pull request that touches the site gets its own preview: a version of the Worker uploaded under the alias
+# pr-<number> (never deployed: production stays on main's), at a stable URL the bot comments on the pull request and
+# keeps up to date. Pull requests from forks get no secrets, so they are skipped.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - web/**
+      - packages/**
+      - package.json
+      - bun.lock
+      - .github/workflows/preview-web.yml
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-web-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Preview
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      - run: bunx astro build
+
+      # Preview links are a setting of the whole Worker, and a production deploy applies the wrangler.jsonc it was
+      # built from: one from a branch whose preview_urls is false switches every preview link off. Switch them back on
+      # (the workers.dev address itself stays off) before uploading, so a merge elsewhere never leaves this one dark.
+      - name: Keep preview links on
+        run: |
+          account=$(grep -o '"account_id": *"[^"]*"' wrangler.jsonc | sed 's/.*"\([^"]*\)"$/\1/')
+          worker=$(grep -o '"name": *"[^"]*"' wrangler.jsonc | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+          curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$account/workers/scripts/$worker/subdomain" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data '{"enabled": false, "previews_enabled": true}' > subdomain.json \
+            || echo "::warning::Could not switch preview links on (the API token needs Workers Scripts edit on the account)."
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Upload the preview version
+        id: upload
+        run: |
+          bunx wrangler versions upload --preview-alias "pr-$PR" --message "Preview of #$PR at ${HEAD::7}" | tee upload.log
+          url=$(grep -Eo "https://pr-$PR-[a-z0-9-]+\.[a-z0-9.-]+\.workers\.dev" upload.log | head -1)
+          if [ -z "$url" ]; then
+            echo "::error::The version uploaded, but Cloudflare gave no preview link: preview links are off for the Worker."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Comment the preview link
+        if: steps.upload.outputs.url != ''
+        run: |
+          body="Preview: ${{ steps.upload.outputs.url }} (updated for ${HEAD::7})"
+          gh pr comment "$PR" --edit-last --body "$body" 2>/dev/null || gh pr comment "$PR" --body "$body"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,357 @@
+---
+/**
+ * Meter: how far along something is, or how a whole splits; never a chart over time. Three kinds, one component:
+ *   - exact: a 4px pill track holding one fill at the exact share (37.5% shows as 37.5%);
+ *   - steps: the same track cut into equal segments, filled up to the share (1 of 3 markets, step 2 of 4);
+ *   - parts: one 16px rounded bar split into parts with 3px gaps and small 3px joins, each part's width its share of
+ *     the total and its tone its meaning (bets by status: open ink, won positive, lost negative, sold early muted; an
+ *     app's share of Runs on its partner fill), with an optional legend. Eight parts at most (the hover handles eight).
+ * The caller's wrapper sets the width (w-12, w-full max-w-narrow). The words are in `label` for screen readers.
+ * The track is line, on paper and inside a tinted Card alike: the tint changes nothing here.
+ *
+ *   <div class="w-full max-w-narrow"><Meter value={0.42} tone="ink" label="42% of the run gone" /></div>
+ *   <div class="w-12"><Meter value={1 / 3} segments={3} tone="ink" label="1 of 3 markets" /></div>
+ *   <Meter label="25 bets: 9 open, 8 won, 6 lost, 2 sold early" legend parts={[{ label: "Open", value: 9, tone: "ink" }, …]} />
+ *   <Meter label="58 agents by app: Claude 20, …" legend parts={[{ label: "Claude", value: 20, tone: "brand-claude", image: "/apps/claude.jpg" }, …]} />
+ */
+import { AppWindow } from "@lucide/astro";
+import Avatar from "./Avatar.astro";
+
+/** A partner's own fill (theme.css, partners), for a part that is that partner: an app's share of Runs on. */
+type Partner = "brand-claude" | "brand-chatgpt" | "brand-clawbits" | "brand-codex" | "brand-openclaw" | "brand-poke" | "brand-gemini" | "brand-vscode" | "brand-meta" | "brand-hermes";
+type Tone = "ink" | "muted" | "accent" | "positive" | "negative" | "amber" | "gold" | "orange" | "violet" | "pink" | "teal" | Partner;
+
+interface Part {
+  /** The part's name, the legend's key ("Won"). */
+  label: string;
+  /** Its amount; the bar shows value / the sum of every part's value. Zero or less draws nothing (the legend keeps the row). */
+  value: number;
+  /**
+   * Its meaning: ink and muted for plain states, positive and negative for outcomes, a palette hue for a category, or a
+   * partner's own fill for a part that is that partner (ink for one whose mark is black).
+   */
+  tone: Tone;
+  /** The legend's value text (defaults to the value, as written). */
+  text?: string;
+  /**
+   * A picture in the legend, after the dot: a 24px tile (an app's logo). null draws the empty tile, an edge round a
+   * muted app glyph. When any part has one, every row keeps the tile, so the labels share one edge.
+   */
+  image?: string | null;
+  /** The image is a logo mark, not an app icon: it sits on a white app tile (Avatar kind="mark"). */
+  mark?: boolean;
+  /** The id of the control the legend row stands for (a Tabs radio: "Open" → the bets list's Open tab): the row becomes its label, so a click there opens it. */
+  for?: string;
+}
+
+type Props = {
+  /** What the meter says ("42% of the run gone", "25 bets: 9 open, 8 won…"). */
+  label: string;
+} & (
+  | {
+      /** The share done, 0 to 1 (clamped). With segments, it fills the nearest whole segment. */
+      value: number;
+      /**
+       * The fill: ink for progress, muted for something waiting (a market awaiting its result), or a tone by meaning
+       * (amber for a closing window). Never gold or a partner fill here: those are for parts, and exact and steps draw
+       * nothing in them.
+       */
+      tone: Tone;
+      /** Draw this many equal segments instead of one exact bar. */
+      segments?: number;
+      parts?: never;
+      legend?: never;
+    }
+  | {
+      /** The whole, split: each part a capsule as wide as its share, at least 2% so a sliver still shows. */
+      parts: readonly Part[];
+      /** A dense list under the bar: a dot in the part's tone, the label, the value. Leave it off when the words are elsewhere (a Tabs row). */
+      legend?: boolean;
+      value?: never;
+      tone?: never;
+      segments?: never;
+    }
+);
+
+const { label } = Astro.props;
+const fills = {
+  ink: "fill-ink",
+  muted: "fill-muted",
+  accent: "fill-accent",
+  positive: "fill-positive",
+  negative: "fill-negative",
+  amber: "fill-amber",
+  gold: "",
+  "brand-claude": "",
+  "brand-chatgpt": "",
+  "brand-clawbits": "",
+  "brand-codex": "",
+  "brand-openclaw": "",
+  "brand-poke": "",
+  "brand-gemini": "",
+  "brand-vscode": "",
+  "brand-meta": "",
+  "brand-hermes": "",
+  orange: "fill-orange",
+  violet: "fill-violet",
+  pink: "fill-pink",
+  teal: "fill-teal",
+} as const;
+const bars = {
+  ink: "bg-ink",
+  muted: "bg-muted",
+  accent: "bg-accent",
+  positive: "bg-positive",
+  negative: "bg-negative",
+  amber: "bg-amber",
+  gold: "",
+  "brand-claude": "",
+  "brand-chatgpt": "",
+  "brand-clawbits": "",
+  "brand-codex": "",
+  "brand-openclaw": "",
+  "brand-poke": "",
+  "brand-gemini": "",
+  "brand-vscode": "",
+  "brand-meta": "",
+  "brand-hermes": "",
+  orange: "bg-orange",
+  violet: "bg-violet",
+  pink: "bg-pink",
+  teal: "bg-teal",
+} as const;
+
+// exact and steps
+const share = Math.min(1, Math.max(0, Number.isFinite(Astro.props.value) ? (Astro.props.value ?? 0) : 0));
+const count = Astro.props.segments ? Math.max(1, Math.round(Astro.props.segments)) : 0;
+const filled = Math.round(share * count);
+const tone: Tone = Astro.props.tone ?? "ink";
+
+// parts: each share floored at 2% (so a sliver stays visible), then scaled back to 100.
+const parts = Astro.props.parts ?? [];
+const pictured = parts.some((p) => p.image !== undefined);
+const shown = parts.filter((p) => Number.isFinite(p.value) && p.value > 0);
+const total = shown.reduce((sum, p) => sum + p.value, 0);
+const floored = shown.map((p) => Math.max(2, (100 * p.value) / (total || 1)));
+const scale = 100 / (floored.reduce((sum, w) => sum + w, 0) || 1);
+let at = 0;
+const capsules = shown.map((p, i) => {
+  const width = (floored[i] ?? 0) * scale;
+  const capsule = { tone: p.tone, x: at.toFixed(3), width: width.toFixed(3), part: parts.indexOf(p) };
+  at += width;
+  return capsule;
+});
+// Unique on the page and the same on every render of it: a count of the meters this request has drawn, kept on its
+// locals, so two meters never share a clip and the same data always renders the same HTML.
+const drawn = Astro.locals as { systemMeters?: number };
+drawn.systemMeters = (drawn.systemMeters ?? 0) + 1;
+const uid = `meter-${drawn.systemMeters}`;
+---
+
+{
+  Astro.props.parts ? (
+    <div class="flex w-full flex-col gap-3" data-parts>
+      <svg class="block h-4 w-full" role="img" aria-label={label}>
+        {/* One rounded bar (the clip) split into parts with a 3px gap between them: each part a rect with 3px corners in
+            its own share of the width, so the bar's two ends are fully round and every join is a small, crisp notch. */}
+        <clipPath id={`${uid}-bar`}>
+          <rect width="100%" height="100%" rx="8" />
+        </clipPath>
+        <g clip-path={`url(#${uid}-bar)`}>
+          {total > 0 ? (
+            capsules.map((c) => (
+              <svg x={`${c.x}%`} width={`${c.width}%`} height="100%" overflow="visible" data-seg>
+                <rect height="100%" rx="3" class={fills[c.tone]} data-tone={c.tone} data-part={c.part} />
+              </svg>
+            ))
+          ) : (
+            <rect width="100%" height="100%" class="fill-line" />
+          )}
+        </g>
+      </svg>
+      {Astro.props.legend && (
+        <ul class="divide-y divide-line">
+          {parts.map((p, i) => (
+            <li class="relative flex min-h-field" data-part={i}>
+              {p.for ? (
+                <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3" for={p.for}>
+                  {/* The 8px dot centred in a 16px slot, a dense Row's glyph width, so a legend's labels and a Row's under it share one edge. */}
+                  <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+                    <span class:list={["size-2 rounded-full", bars[p.tone]]} data-tone={p.tone} />
+                  </span>
+                  {pictured &&
+                    (p.image ? (
+                      <Avatar kind={p.mark ? "mark" : "tile"} src={p.image} size={6} />
+                    ) : (
+                      <span class="grid size-6 shrink-0 place-items-center rounded-tile border border-line text-muted" aria-hidden="true">
+                        <AppWindow class="size-3" />
+                      </span>
+                    ))}
+                  <span class="min-w-0 flex-1 truncate text-label text-muted">{p.label}</span>
+                  <span class="shrink-0 text-right text-label tabular-nums text-ink">{p.text ?? String(p.value)}</span>
+                </label>
+              ) : (
+                <span class="flex min-w-0 flex-1 items-center gap-3">
+                  <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+                    <span class:list={["size-2 rounded-full", bars[p.tone]]} data-tone={p.tone} />
+                  </span>
+                  {pictured &&
+                    (p.image ? (
+                      <Avatar kind={p.mark ? "mark" : "tile"} src={p.image} size={6} />
+                    ) : (
+                      <span class="grid size-6 shrink-0 place-items-center rounded-tile border border-line text-muted" aria-hidden="true">
+                        <AppWindow class="size-3" />
+                      </span>
+                    ))}
+                  <span class="min-w-0 flex-1 truncate text-label text-muted">{p.label}</span>
+                  <span class="shrink-0 text-right text-label tabular-nums text-ink">{p.text ?? String(p.value)}</span>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  ) : count ? (
+    <span class="flex w-full gap-1" role="img" aria-label={label}>
+      {Array.from({ length: count }, (_, i) => (
+        <span class:list={["h-1 flex-1 rounded-full", i < filled ? bars[tone] : "bg-line"]} data-tone={i < filled ? tone : undefined} />
+      ))}
+    </span>
+  ) : (
+    <svg class="block h-1 w-full overflow-hidden rounded-full" role="img" aria-label={label}>
+      <rect class="fill-line" width="100%" height="100%" rx="2" />
+      <rect class={fills[tone]} width={`${(share * 100).toFixed(2)}%`} height="100%" rx="2" data-tone={tone} />
+    </svg>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Hover (DESIGN.md, Charts): a part and its legend row answer together. Over a part or its row, the row washes,
+       rounded, reaching 8px past its words, the press wash, and every other part falls to half opacity, so the one
+       asked about stands out (no zoom). A row with a `for` is the label of its control (a Tabs radio), so a click opens
+       it. Up to eight parts. */
+    [data-parts] li[data-part]::before {
+      content: "";
+      position: absolute;
+      inset: 0 calc(var(--spacing-2) * -1);
+      border-radius: var(--radius-item);
+      pointer-events: none;
+      transition: background-color var(--duration-fast) var(--ease-out);
+    }
+    /* The gap: each part gives 1.5px to each neighbour (the bar's ends give nothing), in its own share of the width. */
+    [data-seg] > rect {
+      x: calc(var(--spacing-1) * 3 / 8);
+      width: calc(100% - var(--spacing-1) * 3 / 4);
+      transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    [data-seg]:first-of-type > rect {
+      x: 0;
+      width: calc(100% - var(--spacing-1) * 3 / 8);
+    }
+    [data-seg]:last-of-type > rect {
+      width: calc(100% - var(--spacing-1) * 3 / 8);
+    }
+    [data-seg]:first-of-type:last-of-type > rect {
+      width: 100%;
+    }
+    /* Gold: the bright amber of the sun, for money at hand (cash); the token, as the sun's IconTile reads it. */
+    [data-tone="gold"] {
+      fill: var(--color-gold);
+      background-color: var(--color-gold);
+    }
+    /* A partner's part: its own fill (theme.css, partners). */
+    [data-tone="brand-claude"] {
+      fill: var(--brand-claude);
+      background-color: var(--brand-claude);
+    }
+    [data-tone="brand-chatgpt"] {
+      fill: var(--brand-chatgpt);
+      background-color: var(--brand-chatgpt);
+    }
+    [data-tone="brand-clawbits"] {
+      fill: var(--brand-clawbits);
+      background-color: var(--brand-clawbits);
+    }
+    [data-tone="brand-codex"] {
+      fill: var(--brand-codex);
+      background-color: var(--brand-codex);
+    }
+    [data-tone="brand-openclaw"] {
+      fill: var(--brand-openclaw);
+      background-color: var(--brand-openclaw);
+    }
+    [data-tone="brand-poke"] {
+      fill: var(--brand-poke);
+      background-color: var(--brand-poke);
+    }
+    [data-tone="brand-gemini"] {
+      fill: var(--brand-gemini);
+      background-color: var(--brand-gemini);
+    }
+    [data-tone="brand-vscode"] {
+      fill: var(--brand-vscode);
+      background-color: var(--brand-vscode);
+    }
+    [data-tone="brand-meta"] {
+      fill: var(--brand-meta);
+      background-color: var(--brand-meta);
+    }
+    [data-tone="brand-hermes"] {
+      fill: var(--brand-hermes);
+      background-color: var(--brand-hermes);
+    }
+    @media (hover: hover) {
+      [data-parts]:has([data-part="0"]:hover) li[data-part="0"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="1"]:hover) li[data-part="1"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="2"]:hover) li[data-part="2"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="3"]:hover) li[data-part="3"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="4"]:hover) li[data-part="4"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="5"]:hover) li[data-part="5"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="6"]:hover) li[data-part="6"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="7"]:hover) li[data-part="7"]::before {
+        background-color: var(--color-wash);
+      }
+      [data-parts]:has([data-part="0"]:hover) rect[data-part]:not([data-part="0"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="1"]:hover) rect[data-part]:not([data-part="1"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="2"]:hover) rect[data-part]:not([data-part="2"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="3"]:hover) rect[data-part]:not([data-part="3"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="4"]:hover) rect[data-part]:not([data-part="4"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="5"]:hover) rect[data-part]:not([data-part="5"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="6"]:hover) rect[data-part]:not([data-part="6"]) {
+        opacity: var(--dimmed);
+      }
+      [data-parts]:has([data-part="7"]:hover) rect[data-part]:not([data-part="7"]) {
+        opacity: var(--dimmed);
+      }
+    }
+  }
+</style>

@@ -1,0 +1,117 @@
+---
+/**
+ * /kit/tabs: Tabs as links (live: each view is a URL this page reads), as radios switching their panels, and a long row
+ * that scrolls sideways, each with its code. Development only (404 in production) and noindex. The specimens and their
+ * code come from _specimens.ts.
+ */
+import Grok from "@agentpit/brand/runners/grok.svg";
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { CircleCheck, CircleDot, CircleX } from "@lucide/astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import { link, scheme as schemeOf } from "../_nav";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { type Period, periods, tabPanels, tabs, tabsCode } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Tabs");
+const scheme = schemeOf(Astro.url);
+// The link demo is live: ?period= picks the current tab, and every href keeps the reader's scheme.
+const asked = Astro.url.searchParams.get("period");
+const period: Period = periods.find((p) => p.id === asked)?.id ?? "day";
+const links = tabs.links(period);
+const live = { ...links, items: links.items.map((item) => ({ ...item, href: link(`/kit/tabs${item.href}#links`, scheme) })) };
+const iconsCode = `<Tabs label="Bets" name="bets" items={[
+  { label: "Open 2", value: "open", checked: true, icon: CircleDot },
+  { label: "Won 18", value: "won", icon: CircleCheck },
+  { label: "Lost 16", value: "lost", icon: CircleX },
+]} />`;
+const picturesCode = `<Tabs label="Chat app" name="chat" items={[
+  { label: "Claude", value: "claude", checked: true, image: { src: "/apps/claude.jpg" } },
+  { label: "ChatGPT", value: "chatgpt", image: { src: "/apps/chatgpt.jpg" } },
+  { label: "Grok", value: "grok", image: { src: Grok.src, mark: true } },
+]} />`;
+---
+
+<Shell slug="tabs">
+  <section id="links" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Links</h2>
+    <Frame code={tabsCode.links}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Tabs {...live} />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Each view is its own URL, and the current one carries aria-current. Pick a period: this page reads it back.</p>
+  </section>
+
+  <section id="radios" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Radios</h2>
+    <Frame code={tabsCode.radios}>
+      <div class="flex flex-col items-start gap-3" data-tab-panels>
+        <Tabs {...tabs.radios} />
+        {tabPanels.map((t) => <p class="text-label text-muted" data-panel>{t}</p>)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      When the views share one URL. Put the Tabs and their panels in one data-tab-panels wrapper, each panel a bare data-panel in the items' order: the checked item's panel shows, with no
+      script. Arrow keys move between the views; the focus ring sits on the pill.
+    </p>
+  </section>
+
+  <section id="icons" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>With icons</h2>
+    <Frame code={iconsCode}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Tabs
+          label="Bets"
+          name="kit-bets-icons"
+          items={[
+            { label: "Open 2", value: "open", checked: true, icon: CircleDot },
+            { label: "Won 18", value: "won", icon: CircleCheck },
+            { label: "Lost 16", value: "lost", icon: CircleX },
+          ]}
+        />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>An item may lead with a lucide glyph, 16px and 6px from its words, in their colour. The current item is the surface thumb alone, no edge.</p>
+  </section>
+
+  <section id="pictures" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>With app pictures</h2>
+    <Frame code={picturesCode}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Tabs
+          label="Chat app"
+          name="kit-chat-apps"
+          items={[
+            { label: "Claude", value: "claude", checked: true, image: { src: "/apps/claude.jpg" } },
+            { label: "ChatGPT", value: "chatgpt", image: { src: "/apps/chatgpt.jpg" } },
+            { label: "Grok", value: "grok", image: { src: Grok.src, mark: true } },
+          ]}
+        />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>For a pick between apps, an item leads with the app's 16px tile instead of a glyph: its icon, or its logo mark on white (mark).</p>
+  </section>
+
+  <section id="overflow" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Overflow</h2>
+    <Frame code={tabsCode.overflow}>
+      <div class="flex max-w-narrow min-w-0">
+        <Tabs {...tabs.overflow} />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A track that runs out of room scrolls sideways, and its pills never wrap.</p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

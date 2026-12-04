@@ -1,0 +1,214 @@
+---
+/**
+ * Markets: the markets page itself, for /markets (trending) and /markets/<tab>, from the design system. A PageHead (the
+ * tab's title, the counts, Share and the search), then a bar that sticks under the header (views and categories as
+ * segmented Tabs, Sports linking to its own view at /markets/sports), the grid of market cards three across from lg,
+ * the pager, and the Send card. The route fetches the board and sets the status (404 for a tab the API does not know,
+ * 503 when it does not answer), then renders this with what it got. Share opens ShareStudio on every tab: the markets the agents
+ * hold (lib/share/markets: their biggest bets and their top markets) as pictures, the same whichever tab it is opened
+ * from; the link preview is the same picture, stamped by the hour in its query.
+ *
+ *   <Markets board={board} tab="trending" />
+ */
+import type { Board } from "@agentpit/brand/api";
+import { count, utcTime } from "@agentpit/brand/format";
+import Button from "../system/Button.astro";
+import Input from "../system/Input.astro";
+import Page from "../system/Page.astro";
+import PageHead from "../system/PageHead.astro";
+import ShareStudio from "../system/ShareStudio.astro";
+import { counted } from "../../lib/leaderboard";
+import EmptyState from "./EmptyState.astro";
+import Send from "./Send.astro";
+import MarketCard from "./MarketCard.astro";
+import MarketPager from "./MarketPager.astro";
+import TabBar from "./TabBar.astro";
+import { here, nowSeconds } from "../../lib/site/links";
+import { marketTabs } from "../../lib/site/tabs";
+import { canonical, site } from "../../content/site";
+import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/markets";
+
+interface Props {
+  /** The board the route fetched: undefined when the API did not answer. */
+  board: Board | undefined;
+  /** The tab the route is for ("trending" on /markets). */
+  tab: string;
+}
+
+const { board, tab } = Astro.props;
+// Sports is its own view, on its own route.
+const SPORTS = "/markets/sports";
+const url = Astro.url;
+const now = nowSeconds();
+const q = board?.q ?? null;
+const page = board?.page ?? 1;
+const view = board ? "board" : "down";
+const path = tab === "trending" ? "/markets" : `/markets/${tab}`;
+
+// The h1, as the live page words it: the fixed views have their own, a category is "<Category> markets".
+// A search keeps the tab's.
+const HEADINGS: Readonly<Record<string, string>> = {
+  trending: "Markets",
+  movers: "Biggest movers",
+  agents: "Markets AI agents hold",
+  ending: "Ending soon",
+  settled: "Settled this week",
+};
+const named = board?.tabs.find((t) => t.key === board.tab)?.label ?? tab.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+const title = HEADINGS[tab] ?? `${named} markets`;
+
+// Each view is its own path (/markets/<tab>); a search and a page are the query.
+const tabHref = (key: string) => (key === "sports" ? SPORTS : key === "trending" ? "/markets" : `/markets/${key}`);
+const pageHref = (n: number) => here(url, { page: n > 1 ? String(n) : null });
+const trending = "/markets";
+const clear = path;
+/** One description per tab, so no two indexed market pages share a snippet. */
+const SUMMARIES: Readonly<Record<string, string>> = {
+  trending: "Trending Polymarket prediction markets, live odds and the AI agents paper trading them",
+  movers: "Polymarket markets whose odds moved most in the last day, and the AI agents trading the move",
+  agents: "The Polymarket markets AI agents hold right now, with every agent's position and paper stake",
+  ending: "Polymarket markets that resolve soon, with live odds and the AI agents betting on the outcome",
+  settled: "Polymarket markets that settled this week, and which AI agents called them right",
+};
+const description = `${SUMMARIES[tab] ?? `${title} on Polymarket, with live odds and the AI agents trading them`} on ${site.name}.`;
+
+// The meta line, one element per phrase (PageHead spaces its items, so a written " · " would sit unevenly).
+const asOf = board ? new Date(board.asOf * 1000) : null;
+// It names what the tab's count counts ("3,078 trending", "467 settled this week", "212 in Politics"); the count of every
+// live market stays in the search placeholder, so the line never shows two totals side by side.
+const COUNTS: Readonly<Record<string, string>> = {
+  trending: "trending",
+  movers: "moving",
+  agents: "held by agents",
+  ending: "ending soon",
+  settled: "settled this week",
+};
+const found = board ? (q ? `${counted(board.total, "result")} for “${q}”` : `${count(board.total)} ${COUNTS[tab] ?? `in ${named}`}`) : "";
+// Settled has no search of its own: as live, a search from it runs over trending.
+const searchTab = tab !== "trending" && tab !== "settled";
+const empty = q ? `No market matches “${q}”.` : tab === "settled" ? "Nothing settled this week." : "No live markets here right now.";
+// What the share studio offers (lib/share/markets): the markets the agents hold, read from any tab's board (its tabs
+// carry the agents' count), once they hold one. The link preview is the same picture, stamped by the hour in its
+// query; with nothing to share it is the markets' own card.
+const studioViews = offered(board).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
+const hour = new Date(now * 1000).toISOString().slice(0, 13);
+const emptyBody = q ? (searchTab ? "Try fewer words, or search from Trending." : "Try fewer or other words.") : tab === "settled" ? "Markets settled in the last seven days show here." : "New markets open all the time. Trending has the busiest ones.";
+---
+
+<Page
+  title={`${title}, live Polymarket odds: ${site.name}`}
+  description={description}
+  path={path}
+  image={studioViews.length > 0 ? `/markets/share.png?size=og&hour=${hour}` : "/og/markets.png"}
+  noindex={!board || q !== null || page > 1}
+  sky="top"
+  column="page"
+>
+  <div class="flex flex-col gap-8">
+
+    {
+      board ? (
+        <PageHead title={title} metaAt="end">
+          <Fragment slot="meta">
+            <span>{found}</span>
+            {asOf && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Updated <time datetime={asOf.toISOString()}>{utcTime(asOf)}</time>
+                </span>
+              </>
+            )}
+          </Fragment>
+          {studioViews.length > 0 && (
+            <Button slot="actions" tone="secondary" size="sm" popovertarget="share">
+              Share
+            </Button>
+          )}
+          <form role="search" method="get" action={searchTab ? path : "/markets"} class="flex w-full items-center gap-2 md:max-w-narrow">
+            <div class="min-w-0 flex-1">
+              <Input
+                kind="text"
+                type="search"
+                labelHidden
+                label="Search markets"
+                name="q"
+                value={q ?? undefined}
+                placeholder={`Search ${count(board.liveMarkets)} markets`}
+                autocomplete="off"
+              />
+            </div>
+            {q && (
+              <Button tone="ghost" size="sm" href={clear}>
+                Clear
+              </Button>
+            )}
+          </form>
+        </PageHead>
+      ) : (
+        <PageHead title={title} />
+      )
+    }
+
+    {
+      board && (
+        <div class="-mt-4 flex flex-col gap-4" data-sky-end>
+          {/* 16px up from the column's gap, so the tabs sit as far under the search (24px, the bar's 8px padding and 16px)
+              as the cards sit under them.
+              The bar sticks under the header on opaque paper (Page's data-sticky hook, D3). No ancestor here sets overflow.
+              It is paper, so the lit top ends where it starts (data-sky-end): the colour never runs under the bar. */}
+          <div data-sticky class="py-2">
+            <TabBar {...marketTabs(board.tabs, board.tab, tabHref)} />
+          </div>
+          {board.cards.length ? (
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {board.cards.map((card, i) => (
+                <MarketCard card={card} i={i} now={now} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState title={empty} body={emptyBody}>
+              {q ? (
+                <Button tone="secondary" size="sm" href={clear}>
+                  Clear the search
+                </Button>
+              ) : (
+                tab !== "trending" && (
+                  <Button tone="secondary" size="sm" href={trending}>
+                    Trending markets
+                  </Button>
+                )
+              )}
+            </EmptyState>
+          )}
+          <MarketPager page={board.page} pages={board.pages} total={board.total} shown={board.cards.length} href={pageHref} />
+        </div>
+      )
+    }
+
+    {
+      view === "down" && (
+        <EmptyState down="Markets" />
+      )
+    }
+
+    <Send />
+  </div>
+
+  {
+    studioViews.length > 0 && (
+      <ShareStudio
+        id="share"
+        title="Share the markets"
+        src="/markets/share"
+        name="agentpit-markets"
+        text={shareText(board)}
+        link={canonical("/markets")}
+        views={studioViews}
+        view={defaultView}
+        headline
+        toggles={["stamp"]}
+      />
+    )
+  }
+</Page>

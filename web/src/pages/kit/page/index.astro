@@ -1,0 +1,46 @@
+---
+/**
+ * /kit/page: the document component. Every kit page is itself a Page, so the header, its dock and the footer around
+ * this text are the live specimen. Development only (404 in production) and noindex.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Page");
+const sticky = `<div data-sticky class="border-b border-line py-2">
+  <Tabs label="Views" items={[{ label: "Trending", href: "/markets", current: true }, { label: "Ending soon", href: "/markets/ending" }]} />
+</div>`;
+---
+
+<Shell slug="page">
+  <section id="header" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>This page is a Page</h2>
+    <p class="max-w-text text-body text-muted">
+      Every kit page is a Page with sky off and the page column: the glass header that folds into a capsule over the first 80px of scroll, and the footer with its watermark, are Page's. Scroll
+      to the top to watch the dock; narrow the window under 768px for the menu.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+
+  <section id="sticky" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A bar that sticks</h2>
+    <p class="max-w-text text-body text-muted">
+      A bar that stays under the header while a long grid scrolls (a Tabs track over the markets) marks itself <code class="text-ink">data-sticky</code> and draws its own bottom
+      hairline. Page sticks it under the header and stacks it over the content beneath, on opaque paper, never glass: the one z-index outside the header is Page's. While such a bar is on the
+      page, the header's band turns paper too, so nothing scrolls through the strip beside the capsule above the bar. No ancestor of the bar may set overflow, or it sticks to that ancestor
+      instead. The Markets page's tab bar shows it at work.
+    </p>
+    <Code code={sticky} label="A sticky tab bar" open />
+  </section>
+</Shell>

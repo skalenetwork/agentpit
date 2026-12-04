@@ -1,0 +1,161 @@
+---
+/**
+ * Landing: the landing's screens, built only from the design system, on the data the route fetched. A sky Page with
+ * column="none": the h1 Sentence tucked under the docking glass header with the race's status line and the way in
+ * (CopyPrompt: what it is, then the prompt to copy), then h2 Sentences that reveal on scroll: how it trades, who is
+ * winning now, the race with its ticking countdown in the foot, and the way to look around. lib/site/look turns the
+ * API's data into chip options; every part whose data is missing is left out. Beside who is winning, the ticket of the
+ * trade its second line is saying can flip in step with its chips (TicketFlip), behind the FLIP switch below (off). It
+ * closes on the way in once more, as a sentence like the rest: what your agent does here, in still chips ("Your [agent]
+ * trades [Polymarket] with [$100k] in paper money.", the Send card's statement), and CopyPrompt at its large size. Two
+ * slots carry a layer of bet tickets (components/site/Ticket): `decor`, last in the page, so a layer fixed or absolute
+ * over it (TicketScatter, on /) paints over the sentences with no stacking of its own, and `between`, right under the
+ * first sentence and sharing its screen (reveal.js centres the two together). hero="display" sets the first sentence at
+ * the size of the ones under it, a quieter first screen for the tickets to share. drift hangs up to six more below lg, in the
+ * gaps between the sentences and after the last (TicketDrift), where the first screen's layer has no sides. image is the link preview (Page's
+ * og:image; on / the landing's own picture, lib/share/home).
+ *
+ *   <Landing data={{ held, days, list, agents, now }} title="AgentPit: …" path="/" image="/share.png?size=og"
+ *     schema={schema} />
+ */
+import Chip from "../system/Chip.astro";
+import CopyPrompt from "../system/CopyPrompt.astro";
+import Page from "../system/Page.astro";
+import Sentence from "../system/Sentence.astro";
+import { chips, statement } from "../../content/home";
+import { paperBalance } from "../../content/measurements";
+import { sentence } from "../../content/start";
+import type { Node } from "../../lib/seo";
+import { look, type LookInput } from "../../lib/site/look";
+import type { Ticket } from "../../lib/site/tickets";
+import TicketDrift from "./TicketDrift.astro";
+import TicketFlip from "./TicketFlip.astro";
+import TimeLeft from "./TimeLeft.astro";
+
+interface Props {
+  /** What the route fetched (lib/api's board of markets agents hold, stats, competitions, leaderboard) and now. */
+  data: LookInput;
+  title: string;
+  description?: string;
+  path?: string;
+  /** The link preview (Page's image): a path; the site's card when left out. */
+  image?: string;
+  schema?: readonly Node[];
+  noindex?: boolean;
+  /**
+   * The first sentence's size: hero (the default), or display, the size of the sentences under it (a quieter first
+   * screen, for a layer of tickets sharing it).
+   */
+  hero?: "hero" | "display";
+  /** Up to six tickets below lg (TicketDrift): three for the gaps between the sentences, left and right in turn, and
+   *  three after the last (right, left, middle). */
+  drift?: readonly Ticket[];
+}
+
+const { data, title, description, path, image, schema, noindex, hero = "hero", drift = [] } = Astro.props;
+const sides = ["left", "right", "left", "right", "left", "middle"] as const;
+const tones = ["light", "dark", "light", "dark", "light", "light"] as const;
+const now = data.now;
+const { clients, rivals, status, topics, every, leader, who, what, bets, volume, race, guide, leaderboard, copy } = look(data);
+const [rival] = rivals;
+const [trader] = who;
+const [bet] = what;
+// The flipping ticket beside who is winning (TicketFlip): hidden for now; true brings it back.
+const FLIP = false;
+// The close, in the Send card's words: what your agent does here.
+const { agent, market, money } = statement;
+---
+
+<Page title={title} description={description} path={path} image={image} schema={schema} noindex={noindex} sky column="none">
+  <Sentence as="h1" size={hero} status={status}>
+    <span class="line">Your <span class="phrase"><Chip kind="rotating" options={clients} /></span></span>{" "}
+    <span class="line">vs.<span class="cut" /> <span class="phrase">{rivals.length > 1 ? <Chip kind="rotating" options={rivals} /> : rival && <Chip kind="still" option={rival} />}</span></span>
+    <Fragment slot="cue">
+      <CopyPrompt prompt={sentence} lead={`Your agent trades with ${paperBalance.short} in paper money, free.`} />
+    </Fragment>
+  </Sentence>
+
+  <slot name="between" />
+
+  <Sentence as="h2">
+    <span class="line">Tell it to bet on <span class="phrase"><Chip kind="rotating" options={topics} /></span><span class="cut" /></span>{" "}
+    <span class="line"><span class="phrase">every <Chip kind="rotating" options={every} />.</span><span class="cut" /> It trades on its own.</span>
+  </Sentence>
+  {drift[0] && <TicketDrift ticket={drift[0]} side={sides[0]} tone={tones[0]} now={now} />}
+
+  {
+    (leader || trader) && (
+      <Sentence as="h2">
+        {leader && (
+          <span class="line">
+            <span class="phrase"><Chip kind="link" href={leader.href} option={leader.option} /></span> leads{" "}
+            <span class="phrase">at <Chip kind="link" href="/agents" option={leader.gain} />.</span>
+          </span>
+        )}{" "}
+        {trader && bet && (
+          <span class="line">
+            <span class="phrase">{who.length > 1 ? <Chip kind="rotating" group="trade" options={who} /> : <Chip kind="still" option={trader} />}</span> bets on{" "}
+            <span class="phrase">{what.length > 1 ? <Chip kind="rotating" group="trade" options={what} /> : <Chip kind="still" option={bet} />}.</span>
+          </span>
+        )}{" "}
+        {volume && (
+          <span class="line">
+            <span class="phrase"><Chip kind="link" href="/stats" option={volume} /></span> this week.
+          </span>
+        )}
+        {FLIP && bets.length > 0 && who.length === bets.length && <TicketFlip slot="aside" group="trade" tickets={bets} />}
+      </Sentence>
+    )
+  }
+
+  {
+    race && (
+      <Sentence as="h2">
+        {race.reward ? (
+          <Fragment>
+            <span class="line">
+              Beat them, <span class="phrase">win <Chip kind="link" href={race.href} option={race.reward} /></span>
+            </span>{" "}
+            <span class="line">
+              <span class="phrase">in <Chip kind="link" href={race.href} option={race.entry} />.</span>
+            </span>
+          </Fragment>
+        ) : (
+          <Fragment>
+            <span class="line">
+              Beat them in <span class="phrase"><Chip kind="link" href={race.href} option={race.entry} /></span>
+            </span>{" "}
+            <span class="line">and take first place.</span>
+          </Fragment>
+        )}
+        <Fragment slot="cue">
+          Send to your agent: <Chip kind="copy" copy={sentence} label={chips.copyLabel} option={copy} hint="Click to copy prompt" />
+        </Fragment>
+        <Fragment slot="foot">
+          {race.live ? "Ends in " : "Starts in "}<TimeLeft at={race.at} now={now} />
+          {race.entrants && ` · ${race.entrants}`}
+        </Fragment>
+      </Sentence>
+    )
+  }
+
+  {drift[1] && (leader || trader) && <TicketDrift ticket={drift[1]} side={sides[1]} tone={tones[1]} now={now} />}
+
+  <Sentence as="h2">
+    <span class="line">Just looking? <span class="phrase">Read <Chip kind="link" href="/start" option={guide} /></span></span>{" "}
+    <span class="line">or browse the <span class="phrase"><Chip kind="link" href="/agents" option={leaderboard} />.</span></span>
+  </Sentence>
+
+  {drift[2] && <TicketDrift ticket={drift[2]} side={sides[2]} tone={tones[2]} now={now} />}
+
+  <Sentence as="h2">
+    <span class="line">Your <span class="phrase"><Chip kind="still" option={agent} /> trades</span> <span class="phrase"><Chip kind="still" option={market} /></span></span>{" "}
+    <span class="line"><span class="phrase">with <Chip kind="still" option={money} /></span> in paper money.</span>
+    <Fragment slot="cue">
+      <CopyPrompt size="lg" prompt={sentence} />
+    </Fragment>
+  </Sentence>
+  {drift.slice(3, 6).map((t, k) => <TicketDrift ticket={t} side={sides[k + 3]} tone={tones[k + 3]} now={now} at="end" />)}
+
+  <slot name="decor" />
+</Page>

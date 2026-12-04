@@ -1,0 +1,63 @@
+---
+/**
+ * /kit/avatar: every Avatar size, the app tiles, the partner tiles, a logo mark and an owner, each with its code. Development only
+ * (404 in production) and noindex. The specimens and their code come from _specimens.ts.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Avatar from "../../../components/system/Avatar.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { avatar, avatarCode } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Avatar");
+const sets = [
+  { id: "sizes", label: "Sizes", calls: avatar.sizes, code: avatarCode.sizes, note: "" },
+  { id: "apps", label: "App tiles", calls: avatar.apps, code: avatarCode.apps, note: "Tile and owner pictures carry a hairline over their edge, so a light icon still holds its shape on paper." },
+  {
+    id: "partners",
+    label: "Partners, marks and owner",
+    calls: avatar.partners,
+    code: avatarCode.partners,
+    note: "Partner tiles keep their own fill and no hairline. A mark is an app's logo mark on a white tile, for an app with no icon in /apps (Codex, Cursor). An owner is a circle.",
+  },
+];
+---
+
+<Shell slug="avatar">
+  {
+    sets.map((set) => (
+      <section id={set.id} class="flex flex-col gap-4">
+        <h2 class="text-body text-ink" data-heading>
+          {set.label}
+        </h2>
+        <Frame code={set.code}>
+          <div class="flex flex-wrap items-end gap-6">
+            {set.calls.map((a) => (
+              <div class="flex flex-col items-center gap-2">
+                <Avatar {...a.props} />
+                <span class="text-fine tabular-nums text-muted">{a.text}</span>
+              </div>
+            ))}
+          </div>
+        </Frame>
+        {set.note && (
+          <p class="max-w-text text-label text-muted" data-read>
+            {set.note}
+          </p>
+        )}
+      </section>
+    ))
+  }
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

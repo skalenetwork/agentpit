@@ -1,0 +1,205 @@
+---
+/**
+ * Card: groups related content on a page (stats, highlights, competition summaries, tables, code). It is tinted
+ * (theme.css, tint): a slight fill and no edge, shadow or glass; in dark a lift toward the surface. Cards sit on paper
+ * only (never on the sky, in a menu or in a dialog) and never nest. Inside one the nesting inverts: what is set in (a
+ * neutral Badge or IconTile, a code well) and what sits on it (a field, the copy field, a secondary Button) take
+ * paper, a Tabs track steps to wash (dark: paper), a tone Badge keeps its tint over paper and an IconTile its tint over
+ * the fill. A linked Card rings as a whole when its link has keyboard focus.
+ *
+ *   <Card size="card" title="Return" note="7 days" figure={{ value: "+12%", sub: "since Monday" }} />
+ *   <Card size="card" title="Weekly competition" href="/competitions/13" figure={{ value: "$500", sub: "in prizes" }} />
+ *   <Card size="panel" title="How it works"><p class="text-body">…</p></Card>
+ *   <Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+ *     <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+ *     <Badge slot="note" tone="live">Live</Badge>
+ *     <Fragment slot="sub"><TimeLeft at={race.endsAt} now={now} /> left · Kickoff Clash 2</Fragment>
+ *   </Card>
+ *   <Card size="card" title="Today" figure={{ value: "−$5,114", change: "+12%", sub: "on yesterday" }} />
+ *
+ *   <Card size="card" title="Time left" figure={{ value: "8d 03:31:08", sub: "Day 4 of 12" }}>
+ *     <IconTile slot="tile" tone="amber" size="sm"><Hourglass /></IconTile>
+ *     <Fragment slot="value"><TimeLeft at={race.endsAt} now={now} /></Fragment>
+ *   </Card>
+ *
+ *   <div class="grid grid-cols-1" data-tab-panels>
+ *     <Card size="card" title="Bets">
+ *       <IconTile slot="tile" tone="neutral" size="sm"><ListChecks /></IconTile>
+ *       <Tabs slot="control" label="Bets by status" name="bets" items={[{ label: "Open 2", value: "open", checked: true }, { label: "Won 3", value: "won" }]} />
+ *       <div data-panel>…Rows…</div>
+ *       <div data-panel>…Rows…</div>
+ *     </Card>
+ *   </div>
+ *
+ * Slots: icon (a bare lucide glyph at size-4, muted with the head), tile (an IconTile at size sm, in place of the icon,
+ * when the card names a category by colour), note (markup on the right of the head, such as a Live Badge or a w-12
+ * Meter; it wins over the note prop), control (in the head's right corner instead of the note, centred on the 24px
+ * head: Tabs that switch the card's body, which below sm take a line of their own under the title and on a touch
+ * screen, where the items are 40px, grow the head to hold them), value (markup for the figure's value when it ticks, a
+ * countdown; figure.value still gives its colour and its text for no-JS readers of the docs), sub (markup for the
+ * figure's sub line when it ticks or carries a Badge; it wins over figure.sub and figure.change) and the default slot
+ * (the body).
+ *
+ * One anatomy in every layout: the head is always 24px (a sm IconTile's height, so a card with a bare icon, a tile or
+ * only a title starts its figure at the same depth), 12px to the figure, the figure, its one-line sub, then the body.
+ * Cards that share a grid share a size (card, almost always) and the grid's one gap (gap-4 across and down).
+ */
+interface Base {
+  /**
+   * card: 16px radius and 20px padding (the press wash then sits 8px inside it, concentric), every card in a page's
+   * grid of cards (stat cards, charts, lists, feeds), so a layout has one padding. panel: 24px radius and 24px (32px
+   * from sm) padding, only for a lone full-width reading block (a closing "Send your agent in", a docs frame), never
+   * beside or under cards in a grid.
+   */
+  size: "card" | "panel";
+  /** A short note pushed to the right of the title row: a date, a count. */
+  note?: string;
+  /**
+   * One big figure: the value in tabular title type, an optional unit and a one-line sub. The value's colour comes from
+   * its sign: "+12%" is positive, "−4%" negative, anything else ink. The head above it is always one line (the title
+   * truncates, the note never wraps), so cards side by side keep their values level.
+   */
+  figure?: {
+    value: string;
+    unit?: string;
+    sub?: string;
+    /** A signed amount at the start of the sub line, coloured by its sign ("−$5,114", "+12%"); the sub's words follow it in muted. */
+    change?: string;
+  };
+}
+type Props = Base &
+  (
+    | {
+        /** The card's small muted heading (13/20 label type), with the icon slot (an icon at size-4) when it helps. */
+        title?: string;
+        href?: never;
+      }
+    | {
+        title: string;
+        /** Makes the whole card a link: the title is the link, stretched over the card (its press: one wash over the card on hover), muted like any title. */
+        href: string;
+      }
+  );
+
+const { size, title, note, figure, href } = Astro.props;
+const sizes = { card: "gap-3 rounded-card p-5", panel: "gap-4 rounded-panel p-6 sm:p-8" } as const;
+const signed = (value: string) => (/^\+[$\d]/.test(value) ? "text-positive" : /^[−-][$\d]/.test(value) ? "text-negative" : "text-ink");
+const slots = {
+  icon: Astro.slots.has("icon"),
+  tile: Astro.slots.has("tile"),
+  note: Astro.slots.has("note"),
+  control: Astro.slots.has("control"),
+  value: Astro.slots.has("value"),
+  sub: Astro.slots.has("sub"),
+};
+// A conditional slotted element registers its slot even when it renders nothing, so the value and control slots count
+// only when they render something: figure.value and the note are the fallbacks. The control is Tabs, which may be wider
+// than the head has room for: below sm they take a line of their own.
+const value = slots.value ? (await Astro.slots.render("value")).trim() : "";
+const control = slots.control ? (await Astro.slots.render("control")).trim() : "";
+const head = title || note || slots.icon || slots.tile || slots.note || control;
+const subline = figure && (slots.sub || figure.sub || figure.change);
+---
+
+<div class:list={["flex flex-col tint", sizes[size], href && "relative"]} data-card>
+  {
+    head && (
+      <div class:list={["flex min-h-6 min-w-0 items-center gap-2 text-label whitespace-nowrap text-muted", control && "max-sm:flex-wrap max-sm:gap-y-3"]}>
+        {slots.tile ? <slot name="tile" /> : <slot name="icon" />}
+        {
+          title && (
+            <h3 class="min-w-0 truncate">
+              {href ? (
+                <a class="press" href={href} data-card-link data-size={size}>
+                  {title}
+                </a>
+              ) : (
+                title
+              )}
+            </h3>
+          )
+        }
+        {control ? (
+          <div class="flex min-w-0 items-center max-sm:h-auto max-sm:w-full sm:ml-auto" data-control>
+            <Fragment set:html={control} />
+          </div>
+        ) : slots.note ? (
+          <span class="ml-auto flex shrink-0 items-center gap-3 tabular-nums">
+            <slot name="note" />
+          </span>
+        ) : (
+          note && <span class="ml-auto shrink-0 tabular-nums">{note}</span>
+        )}
+      </div>
+    )
+  }
+  {
+    figure && (
+      <div class="flex min-w-0 flex-col gap-1">
+        <p class="flex min-w-0 items-baseline gap-1 overflow-hidden whitespace-nowrap">
+          <span class:list={["shrink-0 text-title tabular-nums", signed(figure.value)]}>{value ? <Fragment set:html={value} /> : figure.value}</span>
+          {figure.unit && <span class="min-w-0 truncate text-label text-muted">{figure.unit}</span>}
+        </p>
+        {subline && (
+          <p class="truncate text-label text-muted" data-sub>
+            {slots.sub ? (
+              <slot name="sub" />
+            ) : (
+              <>
+                {figure.change && <span class:list={["tabular-nums", signed(figure.change)]}>{figure.change}</span>} {figure.sub}
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    )
+  }
+  <slot />
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The sub is running text: the reading weight, one step under the head's interface weight. */
+    [data-sub] {
+      --tw-font-weight: var(--font-weight-normal);
+    }
+    /* A whole-card link is the card's press (theme.css, press): its wash and focus ring take the card's own corners. */
+    [data-card-link] {
+      --press-radius: var(--radius-card);
+      --press-inline: var(--spacing-0);
+    }
+    [data-card-link][data-size="panel"] {
+      --press-radius: var(--radius-panel);
+    }
+    /* The control's 24px box centres the taller track on the head's line, overflowing it evenly, so the head keeps its
+       24px (below sm the Tabs have a line of their own and take their height). On a touch screen the track is 48px and
+       would reach the body, so the box takes its height there too. The height lives here, not in an h-6 class, because
+       a utility would outrank the touch rule. */
+    [data-control] {
+      height: var(--spacing-6);
+    }
+    @media (pointer: coarse) {
+      [data-control] {
+        height: auto;
+      }
+    }
+    /* Rows in a Card line up with its head: the Card's padding is their inset, so their own goes (their press wash
+       then reaches 8px into that padding). */
+    [data-card] :global([data-row]) {
+      --row-inline: var(--spacing-0);
+      --press-inline: calc(var(--spacing-3) * -1);
+    }
+    /* Equal padding on every side: the Card's padding is the room around its content, so a table's last row gives back
+       its cell padding (and Row gives back the room under its last row's words; Row.astro). */
+    /* A table in a Card ends where the Card's tint does, so its last row drops the base layer's closing hairline. */
+    [data-card] :global(tbody tr:last-child > *) {
+      border-bottom: 0;
+      padding-bottom: var(--spacing-0);
+    }
+    /* Its wash reaches 12px under the words, as it does over them, 8px inside the Card's edge. */
+    [data-card] :global(tbody tr:last-child) {
+      --press-block-end: calc(var(--spacing-3) * -1);
+    }
+  }
+</style>

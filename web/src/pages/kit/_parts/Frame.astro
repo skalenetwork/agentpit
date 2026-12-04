@@ -1,0 +1,44 @@
+---
+/**
+ * A specimen frame: the hairline panel every kit section shows its demo in. A kit device, not a system surface.
+ *
+ * stage (the default): the demo in a padded preview, then the code row when there is code. The panel is 24 at p-2, so
+ * the code row inside it is 16 (concentric). list: rows of a scale, split by full-width hairlines; the page writes each
+ * <li> (the sample on the left, its token in mono on the right). The preview pads 8px on phones and 16px from sm, so
+ * specimens keep their width on a narrow screen. A table in a frame drops its closing hairline: the frame's edge closes it.
+ */
+import Code from "./Code.astro";
+
+interface Props {
+  code?: string;
+  kind?: "stage" | "list";
+}
+
+const { code, kind = "stage" } = Astro.props;
+---
+
+{
+  kind === "list" ? (
+    <div class="overflow-hidden rounded-panel border border-line" data-frame>
+      <ul class="divide-y divide-line">
+        <slot />
+      </ul>
+    </div>
+  ) : (
+    <div class="flex flex-col gap-2 rounded-panel border border-line p-2" data-frame>
+      <div class="flex min-w-0 flex-col gap-4 p-2 sm:p-4">
+        <slot />
+      </div>
+      {code && <Code code={code} />}
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    [data-frame] :global(tbody tr:last-child > *) {
+      border-bottom: 0;
+    }
+  }
+</style>

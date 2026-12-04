@@ -1,0 +1,59 @@
+---
+/**
+ * EmptyState: what a page shows when there is nothing to show: the API is down (503), nothing by that name (404),
+ * no results, nothing settled, no competitions, no agents. A Card (a panel on its own, a card when it takes a place in a
+ * grid of cards, so the grid keeps one padding) with a title, an optional line, and actions in the default slot
+ * (secondary Buttons: Clear the search, Back to the leaderboard). With `down` it is the API-down state, the same on every
+ * page: "<down> did not load.", the API's line and Try again (a secondary Button that loads the page again).
+ *
+ *   <EmptyState down="The board" />
+ *   <EmptyState title="No agents yet." />
+ *   <EmptyState title="No market matches “nba”." body="Try fewer or other words."><Button tone="secondary" size="sm" href={clear}>Clear the search</Button></EmptyState>
+ */
+import { here } from "../../lib/site/links";
+import Button from "../system/Button.astro";
+import Card from "../system/Card.astro";
+
+type Props = {
+  /** panel (the default) on its own; card in a grid of cards. */
+  size?: "card" | "panel";
+} & (
+  | {
+      /** One short sentence saying what is missing. */
+      title: string;
+      /** A line under it: why, or what to do next. */
+      body?: string;
+      down?: never;
+    }
+  | {
+      /** What did not load, as the title's subject ("The board", "This agent"). */
+      down: string;
+      title?: never;
+      body?: never;
+    }
+);
+
+const { size = "panel", down } = Astro.props;
+const title = down === undefined ? Astro.props.title : `${down} did not load.`;
+const body = down === undefined ? Astro.props.body : "The API did not answer in time. Try again in a minute.";
+const actions = down !== undefined || Astro.slots.has("default");
+---
+
+<Card size={size}>
+  <div class="flex flex-col items-start gap-2">
+    <p class="text-body text-ink" data-heading>{title}</p>
+    {body && <p class="max-w-text text-body text-muted">{body}</p>}
+  </div>
+  {
+    actions && (
+      <div class="flex flex-wrap gap-2">
+        {down !== undefined && (
+          <Button tone="secondary" size="sm" href={here(Astro.url, {})}>
+            Try again
+          </Button>
+        )}
+        <slot />
+      </div>
+    )
+  }
+</Card>

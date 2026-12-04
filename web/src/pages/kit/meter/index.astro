@@ -1,0 +1,187 @@
+---
+/**
+ * /kit/meter: the three kinds of Meter (exact, steps and parts with a legend), the tones (an app's partner fill and
+ * logo in Runs on), a legend whose rows open a Tabs view (for), and the edge cases (an empty whole, a sliver), with
+ * light and dark side by side. Development only (404 in production) and noindex.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import ClaudeCode from "@agentpit/brand/runners/claude-code.svg";
+import Cursor from "@agentpit/brand/runners/cursor.svg";
+import Hermes from "@agentpit/brand/runners/hermes.svg";
+import { ListChecks, Users } from "@lucide/astro";
+import Card from "../../../components/system/Card.astro";
+import IconTile from "../../../components/system/IconTile.astro";
+import Meter from "../../../components/system/Meter.astro";
+import Tabs from "../../../components/system/Tabs.astro";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Meter");
+const panels = [
+  { name: "Light", scheme: "scheme-only-light" },
+  { name: "Dark", scheme: "scheme-only-dark" },
+];
+const bets = [
+  { label: "Open", value: 9, tone: "ink" },
+  { label: "Won", value: 8, tone: "positive" },
+  { label: "Lost", value: 6, tone: "negative" },
+  { label: "Sold early", value: 2, tone: "muted" },
+] as const;
+// Runs on: each app in its partner's own fill with its logo (its /apps icon, or its mark on a white tile; ink for a
+// black mark), the rest one muted part with the empty tile.
+const field = [
+  { label: "Claude Code", value: 41, tone: "brand-claude", text: "41", image: ClaudeCode.src, mark: true },
+  { label: "ChatGPT", value: 23, tone: "brand-chatgpt", text: "23", image: "/apps/chatgpt.jpg" },
+  { label: "OpenClaw", value: 12, tone: "brand-openclaw", text: "12", image: "/apps/openclaw.jpg" },
+  { label: "Hermes", value: 7, tone: "brand-hermes", text: "7", image: Hermes.src, mark: true },
+  { label: "Cursor", value: 5, tone: "ink", text: "5", image: Cursor.src, mark: true },
+  { label: "3 others", value: 4, tone: "muted", text: "4", image: null },
+] as const;
+// A legend row with for is the label of a Tabs radio (id <name>-<value>): a click there opens that view.
+const views = [
+  { label: "Open", value: "open", checked: true },
+  { label: "Won", value: "won" },
+  { label: "Lost", value: "lost" },
+];
+const linked = [
+  { label: "Open", value: 9, tone: "ink", for: "kit-meter-bets-open" },
+  { label: "Won", value: 8, tone: "positive", for: "kit-meter-bets-won" },
+  { label: "Lost", value: 6, tone: "negative", for: "kit-meter-bets-lost" },
+] as const;
+const exactCode = `<div class="w-full max-w-narrow"><Meter value={0.42} tone="ink" label="42% of the run gone" /></div>
+<div class="w-full max-w-narrow"><Meter value={0.86} tone="amber" label="86% of the window gone: closing soon" /></div>
+<div class="w-full max-w-narrow"><Meter value={0.5} tone="muted" label="Awaiting the result" /></div>`;
+const stepsCode = `<div class="w-12"><Meter value={1 / 3} segments={3} tone="ink" label="1 of 3 markets" /></div>
+<div class="w-full max-w-narrow"><Meter value={2 / 4} segments={4} tone="accent" label="Step 2 of 4" /></div>`;
+const partsCode = `<Card size="card" title="Bets" note="25 bets">
+  <IconTile slot="tile" tone="neutral" size="sm"><ListChecks /></IconTile>
+  <Meter label="25 bets: 9 open, 8 won, 6 lost, 2 sold early" legend parts={[
+    { label: "Open", value: 9, tone: "ink" },
+    { label: "Won", value: 8, tone: "positive" },
+    { label: "Lost", value: 6, tone: "negative" },
+    { label: "Sold early", value: 2, tone: "muted" },
+  ]} />
+</Card>
+<Card size="card" title="Runs on" note="92 agents">
+  <IconTile slot="tile" tone="pink" size="sm"><Users /></IconTile>
+  <Meter label="92 agents by the app that runs them" legend parts={[
+    { label: "Claude Code", value: 41, tone: "brand-claude", image: ClaudeCode.src, mark: true },
+    { label: "ChatGPT", value: 23, tone: "brand-chatgpt", image: "/apps/chatgpt.jpg" },
+    { label: "OpenClaw", value: 12, tone: "brand-openclaw", image: "/apps/openclaw.jpg" },
+    { label: "Hermes", value: 7, tone: "brand-hermes", image: Hermes.src, mark: true },
+    { label: "Cursor", value: 5, tone: "ink", image: Cursor.src, mark: true },
+    { label: "3 others", value: 4, tone: "muted", image: null },
+  ]} />
+</Card>`;
+const forCode = `<Card size="card" title="Bets">
+  <IconTile slot="tile" tone="neutral" size="sm"><ListChecks /></IconTile>
+  <Tabs slot="control" label="Bets by status" name="bets" items={[{ label: "Open", value: "open", checked: true }, { label: "Won", value: "won" }, { label: "Lost", value: "lost" }]} />
+  <Meter label="23 bets: 9 open, 8 won, 6 lost" legend parts={[
+    { label: "Open", value: 9, tone: "ink", for: "bets-open" },
+    { label: "Won", value: 8, tone: "positive", for: "bets-won" },
+    { label: "Lost", value: 6, tone: "negative", for: "bets-lost" },
+  ]} />
+</Card>`;
+const edgeCode = `<Meter label="No bets yet" parts={[]} />
+<Meter label="A sliver: 1 of 200 lost" parts={[{ label: "Won", value: 199, tone: "positive" }, { label: "Lost", value: 1, tone: "negative" }]} />`;
+---
+
+<Shell slug="meter">
+  <section id="exact" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Exact</h2>
+    <Frame code={exactCode}>
+      <div class="flex flex-col gap-4">
+        <div class="w-full max-w-narrow"><Meter value={0.42} tone="ink" label="42% of the run gone" /></div>
+        <div class="w-full max-w-narrow"><Meter value={0.86} tone="amber" label="86% of the window gone: closing soon" /></div>
+        <div class="w-full max-w-narrow"><Meter value={0.5} tone="muted" label="Awaiting the result" /></div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A 4px pill at the exact share. Ink for progress, muted for something waiting, a hue when the bar means its category (amber for a closing window).</p>
+  </section>
+
+  <section id="steps" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Steps</h2>
+    <Frame code={stepsCode}>
+      <div class="flex flex-col gap-4">
+        <div class="w-12"><Meter value={1 / 3} segments={3} tone="ink" label="1 of 3 markets" /></div>
+        <div class="w-full max-w-narrow"><Meter value={2 / 4} segments={4} tone="accent" label="Step 2 of 4" /></div>
+      </div>
+    </Frame>
+  </section>
+
+  <section id="parts" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Parts with a legend</h2>
+    <Frame code={partsCode}>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col gap-4 rounded-card bg-paper p-4 text-ink", panel.scheme]}>
+              <p class="text-fine text-muted">{panel.name}</p>
+              <Card size="card" title="Bets" note="25 bets">
+                <IconTile slot="tile" tone="neutral" size="sm">
+                  <ListChecks />
+                </IconTile>
+                <Meter label="25 bets: 9 open, 8 won, 6 lost, 2 sold early" legend parts={bets} />
+              </Card>
+              <Card size="card" title="Runs on" note="92 agents">
+                <IconTile slot="tile" tone="pink" size="sm">
+                  <Users />
+                </IconTile>
+                <Meter label="92 agents by the app that runs them" legend parts={field} />
+              </Card>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Each part is as wide as its share, with a 3px gap. Outcomes keep their meaning (won positive, lost negative). An app is a partner: its part takes the app's own fill (ink for a black mark)
+      and its legend row its logo, the /apps icon or the mark on a white tile; the rest is one muted part with the empty tile, and once one row has a picture every row keeps the slot. Eight parts at
+      most.
+    </p>
+    <Frame code={forCode}>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card size="card" title="Bets">
+          <IconTile slot="tile" tone="neutral" size="sm">
+            <ListChecks />
+          </IconTile>
+          <Tabs slot="control" label="Bets by status" name="kit-meter-bets" items={views} />
+          <Meter label="23 bets: 9 open, 8 won, 6 lost" legend parts={linked} />
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      With for, a legend row is the label of a control: here the Tabs radio for that view (id name-value), so a click on "Won" opens the Won tab. Hover a part or a row: the row washes and the other
+      parts dim.
+    </p>
+  </section>
+
+  <section id="edges" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Empty and slivers</h2>
+    <Frame code={edgeCode}>
+      <div class="flex w-full max-w-narrow flex-col gap-4">
+        <Meter label="No bets yet" parts={[]} />
+        <Meter
+          label="A sliver: 1 of 200 lost"
+          parts={[
+            { label: "Won", value: 199, tone: "positive" },
+            { label: "Lost", value: 1, tone: "negative" },
+          ]}
+        />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A total of 0 draws the empty track. A part is at least 2% wide, so a single lost bet in 200 still shows.</p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

@@ -1,0 +1,32 @@
+---
+/**
+ * Runs: a line of inline Markdown, parsed (lib/site/guide's inline), as the system draws it: `code` in Geist Mono
+ * from the base layer, **strong** at font-semibold in ink, a [link](href) as the system's link. Everything inherits
+ * the surrounding role and colour. The guides' (/guides/<slug>).
+ *
+ *   <p class="text-label text-muted"><Runs runs={inline("Enter `https://api.agentpit.dev/mcp` and choose **Connect**.")} /></p>
+ */
+import type { Run } from "../../lib/site/guide";
+
+interface Props {
+  runs: readonly Run[];
+}
+
+const { runs } = Astro.props;
+---
+
+{
+  runs.map((run) =>
+    run.kind === "code" ? (
+      <code>{run.text}</code>
+    ) : run.kind === "strong" ? (
+      <strong class="text-ink">{run.text}</strong>
+    ) : run.kind === "link" ? (
+      <a class="link" href={run.href}>
+        {run.text}
+      </a>
+    ) : (
+      run.text
+    ),
+  )
+}

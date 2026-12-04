@@ -1,0 +1,111 @@
+---
+/**
+ * Avatar: every picture of a thing (agents, owners, market icons, app icons, the Polymarket and Hermes tiles, the
+ * AgentPit icon). Pictures take no radius but the 26% tile or a circle. Decorative avatars keep the default alt="".
+ * Partner fills appear only on their own tiles and on that partner's part of a Meter (Runs on), never as an accent.
+ * Pictures carry a hairline over their edge, so a light app icon still holds its shape on paper (not brand tiles, and
+ * not stickers inside a chip).
+ *
+ *   <Avatar kind="tile" src="/agents/0x…/avatar.svg" size={8} />
+ *   <Avatar kind="tile" src="/apps/claude.jpg" size={12} alt="Claude" />
+ *   <Avatar kind="brand" brand="polymarket" size={8} />
+ *   <Avatar kind="mark" src={Codex.src} size={6} alt="Codex" />
+ *   <Avatar kind="owner" src="/owners/ada/avatar.svg" size={6} />
+ */
+import Polymarket from "@agentpit/brand/polymarket.svg";
+import Hermes from "@agentpit/brand/runners/hermes.svg";
+
+/**
+ * A spacing step (16 to 64px); "sticker": fill a chip's sticker box with a thin white die-cut ring (Chip uses it);
+ * "fill": fill a box its parent sizes, with the usual hairline edge (a PageHead lead, a podium robot).
+ */
+type Size = 4 | 6 | 8 | 12 | 16 | "sticker" | "fill";
+
+type Props =
+  | {
+      /** tile: an image in the 26% tile (agent robots, market icons, app icons from /apps, /icon-dark.png). owner: a circle. */
+      kind: "tile" | "owner";
+      src: string;
+      alt?: string;
+      size: Size;
+    }
+  | {
+      /**
+       * mark: an app's logo mark (a runner's SVG from @agentpit/brand/runners) on a white app tile, where the app has no
+       * app icon in /apps, or a team's logo (GameCard): a one-colour mark stays dark whatever the page around it is.
+       */
+      kind: "mark";
+      src: string;
+      alt?: string;
+      size: Size;
+    }
+  | {
+      /** brand: a partner's white mark on its own fill. */
+      kind: "brand";
+      brand: "polymarket" | "hermes";
+      size: Size;
+    };
+
+const props = Astro.props;
+const sizes = { 4: "size-4", 6: "size-6", 8: "size-8", 12: "size-12", 16: "size-16", sticker: "size-full", fill: "size-full" } as const;
+const box = ["shrink-0 overflow-hidden", props.kind === "owner" ? "rounded-full" : "rounded-tile", sizes[props.size]];
+const ring = props.size === "sticker" ? "" : undefined;
+// The hairline edge: every tile and owner picture on the page; brand tiles have their own fill, stickers their ring.
+const edge = props.kind !== "brand" && props.size !== "sticker" ? "" : undefined;
+const names = { polymarket: "Polymarket", hermes: "Hermes" } as const;
+---
+
+{
+  props.kind === "mark" ? (
+    <span class:list={["grid place-items-center", box]} data-ring={ring} data-tile={edge} data-mark>
+      <img class="size-full" src={props.src} alt={props.alt ?? ""} loading="lazy" decoding="async" />
+    </span>
+  ) : props.kind === "brand" ? (
+    <span class:list={["grid place-items-center", box]} role="img" aria-label={names[props.brand]} data-brand={props.brand} data-ring={ring}>
+      {props.brand === "polymarket" ? <Polymarket aria-hidden="true" /> : <Hermes aria-hidden="true" />}
+    </span>
+  ) : (
+    <span class:list={["block", box]} data-ring={ring} data-tile={edge}>
+      <img class="size-full object-cover" src={props.src} alt={props.alt ?? ""} loading="lazy" decoding="async" />
+    </span>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A mark's app tile is white in both schemes, as an app icon is; the mark keeps its shape inside it (a team's logo
+       is not always square). */
+    [data-mark] {
+      background-color: var(--navy-100);
+    }
+    [data-mark] > img {
+      object-fit: contain;
+    }
+    [data-brand="polymarket"] {
+      background-color: var(--brand-polymarket);
+    }
+    [data-brand="hermes"] {
+      background-color: var(--brand-hermes);
+    }
+    /* The mark in white at its own optical size inside the tile. */
+    [data-brand] > :global(svg) {
+      width: 58%;
+      height: 58%;
+      color: var(--navy-100);
+    }
+    [data-brand="hermes"] > :global(svg) {
+      width: 88%;
+      height: 88%;
+    }
+    /* A hairline drawn over the picture's own edge (outlines paint above content), following the tile or the circle. */
+    [data-tile] {
+      outline: 0.5px solid var(--color-line);
+      outline-offset: -0.5px;
+    }
+    /* Inside a chip: a thin white ring that follows the tile's rounding, the die-cut edge (the counted ring width). */
+    [data-ring] {
+      box-shadow: 0 0 0 0.055em var(--navy-100);
+    }
+  }
+</style>

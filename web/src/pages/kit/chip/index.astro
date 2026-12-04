@@ -1,0 +1,69 @@
+---
+/**
+ * /kit/chip: the four Chip kinds in live Sentences, each with its code. Development only (404 in production) and
+ * noindex. The handwritten note needs a column wider than this one, so it shows on the home page.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import Chip from "../../../components/system/Chip.astro";
+import Sentence from "../../../components/system/Sentence.astro";
+import { sentence } from "../../../content/start";
+import { copyOption, guide, polymarket, what, who } from "../_data";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { chipCode } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Chip");
+---
+
+<Shell slug="chip">
+  <section id="kinds" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Kinds</h2>
+    <Frame code={chipCode.kinds}>
+      <div class="pb-12">
+        <Sentence as="h2">
+          <span class="line"
+            ><span class="phrase"><Chip kind="rotating" group="trade" options={who} hint="Click for another" /></span> bets on <span class="phrase"
+              ><Chip kind="rotating" group="trade" options={what} /></span
+            ></span
+          >{" "}
+          <span class="line"><span class="phrase">at <Chip kind="still" option={polymarket} /></span> prices.</span>
+          <Fragment slot="cue">
+            Send to your agent: <Chip kind="copy" copy={sentence} label="Copy the prompt for your agent" option={copyOption} hint="Copies the prompt" />
+          </Fragment>
+        </Sentence>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The two rotating chips share a group, so they change together. Rotating and copy chips are buttons, still chips are plain text. Hover or focus for the hints.
+    </p>
+  </section>
+
+  <section id="link" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Link</h2>
+    <Frame code={chipCode.link}>
+      <div class="pb-12">
+        <Sentence as="h2">
+          <span class="line">Just looking? <span class="phrase">Read <Chip kind="link" href="/start" option={guide} hint="Opens the guide" /></span></span>
+        </Sentence>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Link chips are links. The handwritten note hangs beside its chip from lg, wider than this column: see it on <a
+        class="link transition-colors hover:text-accent"
+        href="/">the home page</a
+      >.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

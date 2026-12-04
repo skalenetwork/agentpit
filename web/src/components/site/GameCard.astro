@@ -1,0 +1,160 @@
+---
+/**
+ * GameCard: one game on the Sports page, as a Card on paper, MarketCard's counterpart. Top to bottom: a first line with
+ * the sport's IconTile (orange, the Sports hue on the market cards) and when it plays (the day and kickoff in the game's
+ * own time zone, then its stage: "BO3", a tennis round), and on its right a Live Badge in play, an amber "Starting soon"
+ * under a day, "Split 50-50" for a game settled at half, or the volume; then one row per side: the team's logo on a
+ * white tile (Avatar mark; its first letter on a wash tile without one, nothing for a Draw), its name and record (a
+ * Draw, or a settled loser, muted), "No" where agents bet against it, the agents on it (AvatarStack), and its price, a
+ * pill washed in the team's colour (Rules 1: a team's colour may sit behind its own price), or a Won Badge once settled;
+ * then the agents in the game beside what they hold, as MarketCard says it, and the foot (MarketFoot). A game started
+ * and waiting on its result goes muted. The <article> is a one-column grid, so cards in a row match heights and their
+ * feet line up.
+ *
+ *   <GameCard game={game} i={i} now={now} />
+ */
+import type { Game } from "@agentpit/brand/api";
+import { phase } from "@agentpit/brand/api";
+import { cents, compactDollars, dollars, shortDay, zoneTime } from "@agentpit/brand/format";
+import Avatar from "../system/Avatar.astro";
+import Badge from "../system/Badge.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import { counted } from "../../lib/leaderboard";
+import AvatarStack from "./AvatarStack.astro";
+import MarketFoot from "./MarketFoot.astro";
+import Signed from "./Signed.astro";
+import SportIcon from "./SportIcon.astro";
+
+interface Props {
+  game: Game;
+  /** The card's place on the page: its dialog is #prompt-{i}, so every card on a page needs its own. */
+  i: number;
+  /** Now, in seconds: the page's one nowSeconds(). */
+  now: number;
+}
+
+const { game, i, now } = Astro.props;
+const DAY = 86_400;
+const settled = game.status === "settled";
+const waiting = game.status === "started";
+const kickoff = game.startTime ?? game.endDate;
+const when = [
+  kickoff !== null && shortDay(new Date(kickoff * 1000), game.tz),
+  game.startTime !== null && zoneTime(new Date(game.startTime * 1000), game.tz),
+  game.stage,
+].filter((part): part is string => Boolean(part));
+const split = settled && game.outcomes.some((outcome) => outcome.price === 0.5);
+const status = phase(game, game.trading, now);
+const soon = status?.kind === "starts" && status.at - now < DAY;
+// Each side with the agents on it (each once) and whether they bet against it (a multi market's No).
+const rows = game.outcomes.map((outcome, k) => {
+  const bets = game.bets.filter((bet) => bet.row === k);
+  const on = bets.filter((bet, n, all) => all.findIndex((other) => other.agent === bet.agent) === n).map((bet) => ({ address: bet.agent, name: bet.name }));
+  const draw = outcome.label.startsWith("Draw");
+  const won = settled && outcome.price === 1;
+  return { outcome, on, draw, won, muted: draw || (settled && !won), no: game.kind === "multi" && bets.some((bet) => bet.side === "No") };
+});
+// Each agent once, the ones that lost last.
+const agents = game.bets
+  .filter((bet, k, all) => all.findIndex((other) => other.agent === bet.agent) === k)
+  .toSorted((a, b) => Number(a.lost) - Number(b.lost))
+  .map((bet) => ({ address: bet.agent, name: bet.name }));
+const held = game.agents.length;
+---
+
+<article class="grid grid-cols-1">
+  <Card size="card">
+    <h3 class="sr-only">{game.title}</h3>
+    <div class="flex min-w-0 items-center gap-2 text-label text-muted">
+      <IconTile tone="orange" size="sm">
+        <SportIcon sport={game.sport} />
+      </IconTile>
+      <span class="min-w-0 truncate tabular-nums">{when.join(" · ")}</span>
+      <span class="ml-auto flex shrink-0">
+        {
+          status?.kind === "live" ? (
+            <Badge tone="live">Live</Badge>
+          ) : soon ? (
+            <Badge tone="amber" dot>
+              Starting soon
+            </Badge>
+          ) : split ? (
+            <Badge tone="neutral">Split 50-50</Badge>
+          ) : (
+            game.volume !== null && <span class="text-fine tabular-nums">{compactDollars(game.volume)} vol</span>
+          )
+        }
+      </span>
+    </div>
+    <ul class="flex flex-col gap-1">
+      {
+        rows.map(({ outcome, on, draw, won, muted, no }) => (
+          <li class="flex h-8 min-w-0 items-center gap-2">
+            {draw ? (
+              <span class="size-6 shrink-0" aria-hidden="true" />
+            ) : outcome.team?.logo ? (
+              <Avatar kind="mark" src={outcome.team.logo} size={6} />
+            ) : (
+              <span class="grid size-6 shrink-0 place-items-center rounded-tile bg-wash text-fine text-muted" aria-hidden="true">
+                {outcome.label[0]}
+              </span>
+            )}
+            <span class:list={["min-w-0 flex-1 truncate text-label", muted ? "text-muted" : "text-ink"]} data-heading>
+              {outcome.label}
+              {outcome.team?.record && <span class="text-fine text-muted tabular-nums"> {outcome.team.record}</span>}
+            </span>
+            {no && <Badge tone="neutral">No</Badge>}
+            {on.length > 0 && <AvatarStack agents={on} max={3} size={4} />}
+            {settled ? (
+              won && <Badge tone="positive">Won</Badge>
+            ) : (
+              <span class:list={["relative inline-flex h-control shrink-0 items-center rounded-full bg-wash px-3 text-label tabular-nums", waiting ? "text-muted" : "text-ink"]} data-price>
+                {outcome.team?.color && (
+                  <svg aria-hidden="true" color={outcome.team.color} data-team>
+                    <rect width="100%" height="100%" fill="currentColor" />
+                  </svg>
+                )}
+                <span class="relative">{outcome.ask === null ? "--" : cents(outcome.ask)}</span>
+              </span>
+            )}
+          </li>
+        ))
+      }
+    </ul>
+    <div class="flex h-6 min-w-0 items-center gap-2">
+      {agents.length > 0 && <AvatarStack agents={agents} max={3} size={6} more={false} />}
+      <p class="min-w-0 truncate text-fine text-muted tabular-nums" data-read>
+        {
+          held === 0 ? (
+            "No agents yet"
+          ) : (
+            <>
+              {settled ? `${counted(game.bets.length, "bet")} · ` : `${counted(held, "agent")} · ${dollars(game.money)} · `}
+              <Signed value={game.pnl} format="dollars" />
+            </>
+          )
+        }
+      </p>
+    </div>
+    <MarketFoot card={game} i={i} now={now} />
+  </Card>
+</article>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* A team's colour behind its price, far back (--faded), over the pill's wash; the pill clips it, and the price, drawn
+       after it, sits on top. */
+    [data-price] {
+      overflow: hidden;
+    }
+    [data-team] {
+      position: absolute;
+      inset: var(--spacing-0);
+      width: 100%;
+      height: 100%;
+      opacity: var(--faded);
+    }
+  }
+</style>

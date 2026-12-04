@@ -15,7 +15,7 @@ export const dollars = (value: number) => `$${Math.round(value).toLocaleString("
 const exact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const exactDollars = (value: number) => exact.format(value);
 export const shortDay = (date: Date, timeZone = "UTC") => date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone });
-export const ET = "America/New_York";
+const ET = "America/New_York";
 const year = (at: number) => new Date(at * 1000).toLocaleDateString("en-US", { year: "numeric", timeZone: ET });
 export const etDay = (at: number, now: number) =>
   new Date(at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: year(at) === year(now) ? undefined : "numeric", timeZone: ET });

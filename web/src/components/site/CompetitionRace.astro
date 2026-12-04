@@ -1,0 +1,278 @@
+---
+/**
+ * CompetitionRace: how the race went, its top ten day by day as a bump chart drawn by the book (the way Datawrapper,
+ * CDC COVE, Domo and kuva draw one), in the competition page's Race card: #1 at the top, each place's rank chip down
+ * the side; a step a day (half a day for a race under five days, at most 24 steps) joined by smooth S-curves, level at
+ * each step, a dot on each; every lane the same weight; colour for the final top five (laneTone: #1 accent, the others
+ * violet, pink, orange and teal by address; the visitor's agent ink), every other agent that passed through the top ten
+ * in the hairline colour, running down off the plot as it drops below tenth; the final ten end on their robots, their
+ * names beside them from sm, so no legend. Every lane answers the pointer: hovered (or its robot or name), it stays
+ * while every other falls to --faded and a card says who it is (its place, its best, its return, its time in the top
+ * ten: days, or hours under half a day); hover a day and a guide marks it and a card lists that day's top ten. On a
+ * touch screen a tap does the same, and the card stays until a tap outside the chart. race.js (hashed) marks the one
+ * lane or day under the pointer, only when it changes, so a hover costs next to nothing. While a race is live its last
+ * step is now.
+ *
+ *   <CompetitionRace race={race} agent={agent} />
+ */
+import type { Race } from "@agentpit/brand/api";
+import { pct } from "@agentpit/brand/format";
+import Badge from "../system/Badge.astro";
+import { noun } from "../../lib/leaderboard";
+import { agentHref, robot, unixDay } from "../../lib/site/links";
+import { bumpPath, type LaneTone, raceLanes } from "../../lib/site/story";
+import hover from "../../scripts/race.js?raw";
+
+interface Props {
+  race: Race;
+  /** The visitor's agent (?agent=): outside the final five its lane is ink. */
+  agent?: string;
+}
+
+const { race, agent } = Astro.props;
+const TOP = 10;
+const { steps: K, time, lanes: drawn } = raceLanes(race, agent, TOP);
+
+// The geometry: 1000 wide, a 30px step per place, out of the top ten under the tenth.
+const W = 1000;
+const ROW = 30;
+const PAD = 15;
+const OUT = PAD + TOP * ROW;
+const H = OUT + 8;
+const x = (k: number) => (k * W) / K;
+const y = (r: number | null) => (r === null ? OUT : PAD + (r - 1) * ROW);
+const lanes = drawn.map((l, i) => ({ ...l, a: l.address, d: bumpPath(l.ranks, x, y), i }));
+// The clip ids, unique on the page: a count of the race charts this request has drawn, kept on its locals (as
+// DailyBars does), so two charts never share one and the same data always renders the same HTML.
+const charts = Astro.locals as { raceCharts?: number };
+charts.raceCharts = (charts.raceCharts ?? 0) + 1;
+const tile = `race-${charts.raceCharts}-tile`;
+const clip = `race-${charts.raceCharts}-clip`;
+const strokes: Record<LaneTone, string> = {
+  accent: "stroke-accent",
+  violet: "stroke-violet",
+  pink: "stroke-pink",
+  orange: "stroke-orange",
+  teal: "stroke-teal",
+  ink: "stroke-ink",
+  line: "stroke-line",
+  muted: "stroke-muted",
+};
+const plain = (tone: LaneTone) => tone === "line" || tone === "muted";
+const pc = (k: number) => `${((k * 100) / K).toFixed(3)}%`;
+const day = (k: number) => (k === K ? (race.final ? "Final" : race.phase === "ended" ? "At the bell" : "Now") : unixDay(time(k)));
+const ticks = Array.from({ length: K + 1 }, (_, k) => k).filter((k) => k === 0 || k === K || (k % Math.ceil(K / 5) === 0 && K - k >= Math.ceil(K / 5) / 2));
+const topAt = (k: number) => Array.from({ length: TOP }, (_, p) => ({ p: p + 1, lane: lanes.find((l) => l.ranks[k] === p + 1) }));
+const word = race.final ? "final" : race.phase === "ended" ? "at the bell" : "now";
+const label = `How the top ten changed, ${day(0)} to ${day(K)}: ${race.standings
+  .filter((s) => s.rank !== null && s.rank <= 5)
+  .map((s) => `${s.rank} ${s.name}`)
+  .join(", ")} lead.`;
+const ROWCARD = 20;
+// A lane card's last line: its return, then its time in the top ten (days; hours, "11h", under half a day). A lane
+// with no whole hour there is new to it while the race runs, and was there only at the end once it is over.
+const tally = (l: (typeof lanes)[number]) => {
+  const time =
+    l.days > 0 ? `${l.days} ${noun(l.days, "day")} in the top ten` : l.hours > 0 ? `${l.hours}h in the top ten` : race.phase === "ended" ? "in the top ten only at the end" : "new to the top ten";
+  return l.ret !== null ? `${pct(l.ret)} · ${time}` : `${time.charAt(0).toUpperCase()}${time.slice(1)}`;
+};
+---
+
+{
+  lanes.length > 0 && (
+    <div class="grid gap-3 sm:gap-4" data-race-chart>
+      <ol class="grid items-center" aria-hidden="true" data-race-places>
+        {Array.from({ length: TOP }, (_, k) => (
+          <li class="flex justify-end">
+            <Badge rank={k + 1} />
+          </li>
+        ))}
+      </ol>
+      <div class="relative min-w-0" data-race-plot>
+        <svg class="block w-full overflow-visible" height={H} role="img" aria-label={label} data-race-svg data-race-steps={K}>
+          <defs>
+            <clipPath id={tile} clipPathUnits="objectBoundingBox">
+              <rect width="1" height="1" rx="0.26" />
+            </clipPath>
+            {/* Out of the top ten a lane runs down off the plot: one plain rectangular clip, cheap to paint. */}
+            <clipPath id={clip} clipPathUnits="userSpaceOnUse">
+              <rect x={-W} y={-H} width={W * 3} height={H + OUT} />
+            </clipPath>
+          </defs>
+          {lanes.map((l) => (
+            <g class={strokes[l.tone]} data-race-lane={plain(l.tone) ? "plain" : "hue"} data-race-i={l.i}>
+              <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" class="overflow-visible" clip-path={`url(#${clip})`}>
+                <path d={l.d} data-race-line />
+                <path d={l.d} data-race-hit />
+              </svg>
+              {l.ranks.map((r, k) => (r !== null && !(k === K && l.end !== null) ? <circle cx={pc(k)} cy={y(r)} r="3" class="fill-paper" data-race-dot /> : null))}
+              {l.end !== null && (
+                <svg x="100%" y={y(l.end)} class="overflow-visible">
+                  <a href={l.listed ? agentHref(l.a) : undefined} tabindex={l.listed ? -1 : undefined}>
+                    <rect x="-11" y="-11" width="22" height="22" rx="6" class="fill-paper" data-race-tile />
+                    <image href={robot(l.a)} x="-9" y="-9" width="18" height="18" clip-path={`url(#${tile})`} />
+                    <text x="18" y="4" class="text-fine fill-ink" data-race-name>
+                      {l.name}
+                    </text>
+                  </a>
+                </svg>
+              )}
+            </g>
+          ))}
+          {/* The cards, over everything: a day's top ten, and a lane's own. */}
+          {Array.from({ length: K + 1 }, (_, k) => (
+            <g data-race-tip={k}>
+              <line x1={pc(k)} x2={pc(k)} y1="2" y2={OUT - 4} class="stroke-muted" data-race-guide />
+              <svg x={pc(k)} y="0" class="overflow-visible">
+                <g transform={k > K * 0.6 ? "translate(-188 0)" : "translate(12 0)"}>
+                  <rect width="176" height={30 + TOP * ROWCARD} rx="12" class="fill-paper stroke-line" data-race-card />
+                  <text x="12" y="20" class="text-fine fill-muted">
+                    {day(k)}
+                  </text>
+                  {topAt(k).map(({ p, lane }) => (
+                    <g transform={`translate(12 ${18 + p * ROWCARD})`} class={lane ? strokes[lane.tone] : "stroke-line"}>
+                      <text x="0" y="4" class="text-fine fill-muted tabular-nums">
+                        {p}
+                      </text>
+                      {lane ? (
+                        <>
+                          <rect x="18" y="-8" width="16" height="16" rx="5" class="fill-paper" data-race-tile />
+                          <image href={robot(lane.a)} x="19" y="-7" width="14" height="14" clip-path={`url(#${tile})`} />
+                          <text x="42" y="4" class="text-fine fill-ink">
+                            {lane.name}
+                          </text>
+                        </>
+                      ) : (
+                        <text x="18" y="4" class="text-fine fill-muted">
+                          —
+                        </text>
+                      )}
+                    </g>
+                  ))}
+                </g>
+              </svg>
+            </g>
+          ))}
+          {lanes.map((l) => (
+            <g data-race-info={l.i} class={strokes[l.tone]}>
+              <svg x={pc(Math.min(l.last, K))} y={Math.max(0, Math.min(y(l.ranks[l.last] ?? null) - 92, OUT - 84))} class="overflow-visible">
+                <g transform={l.last > K * 0.6 ? "translate(-226 0)" : "translate(14 0)"}>
+                  <rect width="212" height="72" rx="12" class="fill-paper stroke-line" data-race-card />
+                  <rect x="12" y="12" width="28" height="28" rx="8" class="fill-paper" data-race-tile />
+                  <image href={robot(l.a)} x="14" y="14" width="24" height="24" clip-path={`url(#${tile})`} />
+                  <text x="50" y="25" class="text-label fill-ink">
+                    {l.name}
+                  </text>
+                  <text x="50" y="41" class="text-fine fill-muted tabular-nums">
+                    {l.place !== null ? `#${l.place} ${word}` : "Unranked"} · best #{l.best}
+                  </text>
+                  <text x="12" y="60" class="text-fine fill-muted tabular-nums">
+                    {tally(l)}
+                  </text>
+                </g>
+              </svg>
+            </g>
+          ))}
+        </svg>
+        <svg class="mt-2 block h-4 w-full overflow-visible text-fine tabular-nums" aria-hidden="true">
+          {ticks.map((k) => (
+            <text x={pc(k)} y="12" text-anchor={k === 0 ? "start" : k === K ? "end" : "middle"} class={k === K ? "fill-ink" : "fill-muted"} data-race-mid={k !== 0 && k !== K ? "" : undefined}>
+              {day(k)}
+            </text>
+          ))}
+        </svg>
+        <script is:inline set:html={hover} />
+      </div>
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The rows: a 30px step per place, the rank chips on them, room on the right for the robots and, from sm, names. */
+    [data-race-chart] {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    [data-race-places] {
+      grid-template-rows: repeat(10, calc(var(--spacing-8) - var(--spacing-1) / 2));
+    }
+    [data-race-plot] {
+      margin-right: var(--spacing-5);
+    }
+    @media (width >= 40rem) {
+      [data-race-plot] {
+        margin-right: calc(var(--spacing-16) * 1.75);
+      }
+    }
+    [data-race-name] {
+      display: none;
+    }
+    @media (width >= 40rem) {
+      [data-race-name] {
+        display: inline;
+      }
+    }
+    /* On a phone only the first and the last day are named under the plot. */
+    @media (width < 40rem) {
+      [data-race-mid] {
+        display: none;
+      }
+    }
+    /* Words never take their lane's stroke (a group's stroke-* class reaches its text too). */
+    [data-race-svg] text {
+      stroke: none;
+    }
+
+    /* The lanes: one weight for all, smooth and round, each with a wide invisible stroke to catch the pointer; a dot
+       on each step in the lane's colour, ringed in paper. */
+    [data-race-line] {
+      fill: none;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
+    }
+    [data-race-hit] {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 14;
+      vector-effect: non-scaling-stroke;
+      pointer-events: stroke;
+      cursor: pointer;
+    }
+    [data-race-dot] {
+      stroke-width: 2;
+      pointer-events: none;
+    }
+    [data-race-tile] {
+      stroke-width: 2;
+    }
+
+    /* Follow one (race.js marks it): the lane under the pointer stays (a hairline takes the muted colour), every other
+       falls to --faded, and its card says who it is. A day (race.js marks it): its guide and its top ten. The cards
+       are absent until marked: no hidden layers to composite, and flat, paper on a hairline. */
+    [data-following] [data-race-lane]:not([data-on]) {
+      opacity: var(--faded);
+    }
+    [data-race-lane][data-on] [data-race-line] {
+      stroke-width: 4;
+    }
+    [data-race-lane="plain"][data-on] {
+      stroke: var(--color-muted);
+    }
+    [data-race-tip],
+    [data-race-info] {
+      display: none;
+      pointer-events: none;
+    }
+    [data-race-tip][data-on],
+    [data-race-info][data-on] {
+      display: inline;
+    }
+    [data-race-guide] {
+      stroke-dasharray: 3 3;
+    }
+  }
+</style>

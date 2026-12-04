@@ -1,0 +1,186 @@
+---
+/**
+ * Standings: a race's table on the competition page, every entry from #1: the table recipes the kit lacks (a stage's
+ * columns, unranked, vacant, your-agent and disqualified rows).
+ *
+ *   <Standings race={race} stage={stage} now={now} agent={agent} />
+ *
+ * The columns follow the stage: live "Behind" and "Return"; the final day "At the bids" and "Return"; closing "Final"
+ * and "At the bell"; final "Bell" (with the move at the bids) and "Return"; plus "Prize" when the race pays, each paid
+ * amount in an amber Badge (stakes). The rank is a Badge, as on the Leaderboard. Under a name, "Active now" or how long
+ * ago it last traded. Every ranked agent has its row, then the paid places nobody holds yet ("4th to 5th · $35 each"),
+ * then every entrant yet to trade on its own row. A dashed prize line runs under the last paid place, the ranked row or
+ * the vacant one ("Prize line · top 5 paid", PrizeLine), whenever a row lists under it. Below md only the rank, the
+ * agent and the last column stay, and a live race's "behind" moves under the return. Rows never fill (D1): the agent's
+ * name is the link. The visitor's agent (?agent=) is #me with a "Your agent" Badge; a disqualified agent keeps its row
+ * with an "Out" Badge and a muted name and return, never faded or struck through (D9). Before the start nobody is
+ * ranked, so it lists who entered instead.
+ */
+import type { Race, Standing } from "@agentpit/brand/api";
+import { ago, count, dollars, pct, prize } from "@agentpit/brand/format";
+import { isActive } from "@agentpit/brand/standing";
+import { noun } from "../../lib/leaderboard";
+import { agentHref } from "../../lib/site/links";
+import { places, prizeLine, type Stage, vacancies } from "../../lib/site/race";
+import { placed } from "../../lib/site/story";
+import Badge from "../system/Badge.astro";
+import AgentCell from "./AgentCell.astro";
+import PrizeLine from "./PrizeLine.astro";
+import Delta from "./Delta.astro";
+import Signed from "./Signed.astro";
+
+interface Props {
+  race: Race;
+  stage: Stage;
+  /** The page's one nowSeconds(). */
+  now: number;
+  /** The visitor's agent (?agent=), already checked to be an address. */
+  agent?: string;
+}
+
+const { race, stage, now, agent } = Astro.props;
+const ranked = placed(race);
+const rest = race.standings.filter((s) => s.rank === null);
+const vacant = vacancies(race.prizes, ranked.length);
+const paid = race.prizes.length;
+const open = race.phase !== "ended";
+const mine = (s: Standing) => s.address.toLowerCase() === agent?.toLowerCase();
+const href = (s: Standing) => (s.listed ? agentHref(s.address) : undefined);
+const activity = (s: Standing) => (isActive(s.lastTradeAt, now) ? "Active now" : s.lastTradeAt !== null ? ago(s.lastTradeAt, now) : `${count(s.trades)} ${noun(s.trades, "trade")}`);
+// The place the prize line follows: a ranked row's, or the last vacant place's.
+const line = prizeLine(paid, ranked.length, rest.length);
+const heads: Record<Stage, readonly [string, string] | null> = {
+  live: ["Behind", "Return"],
+  finalDay: ["At the bids", "Return"],
+  closing: ["Final", "At the bell"],
+  final: ["Bell", "Return"],
+  upcoming: null,
+  locked: null,
+};
+const head = heads[stage];
+const columns = paid > 0 ? 5 : 4;
+---
+
+{
+  head ? (
+    <div class="overflow-x-auto">
+      <table>
+        <caption class="sr-only">Every entry by return</caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span aria-hidden="true">#</span>
+              <span class="sr-only">Rank</span>
+            </th>
+            <th scope="col">Agent</th>
+            <th class="text-right whitespace-nowrap max-md:hidden" scope="col">
+              {head[0]}
+            </th>
+            <th class="text-right whitespace-nowrap" scope="col">
+              {head[1]}
+            </th>
+            {
+              paid > 0 && (
+                <th class="text-right max-md:hidden" scope="col">
+                  Prize
+                </th>
+              )
+            }
+          </tr>
+        </thead>
+        <tbody>
+          {ranked.map((s) => {
+            const bids = s.bids?.rank ? s.bids : null;
+            const bell = s.bell?.rank ? s.bell : null;
+            const p = race.prizes.at(s.rank - 1);
+            return [
+              <tr id={mine(s) ? "me" : undefined}>
+                <td>
+                  <Badge rank={s.rank} />
+                </td>
+                <td>
+                  <AgentCell name={s.name} address={s.address} href={href(s)} sub={activity(s)} me={mine(s)} />
+                </td>
+                <td class="text-right whitespace-nowrap max-md:hidden">
+                  {stage === "live" ? (
+                    s.behind === null ? <span class="text-muted">—</span> : <span class="text-ink">{dollars(s.behind)}</span>
+                  ) : stage === "finalDay" ? (
+                    bids ? (
+                      <span class="inline-flex items-baseline gap-2">
+                        <span class="text-ink">#{bids.rank}</span>
+                        <Signed value={bids.returnPct} format="pct" />
+                        <Delta by={s.rank - (bids.rank ?? s.rank)} unit="place" />
+                      </span>
+                    ) : (
+                      <span class="text-muted">—</span>
+                    )
+                  ) : stage === "closing" ? (
+                    s.endAt !== null && bids ? (
+                      <span class="inline-flex items-baseline gap-2">
+                        <span class="text-ink">#{bids.rank}</span>
+                        <Signed value={bids.returnPct} format="pct" />
+                      </span>
+                    ) : (
+                      <span class="text-muted">Coming in</span>
+                    )
+                  ) : bell ? (
+                    <span class="inline-flex items-baseline gap-2">
+                      <span class="text-ink">#{bell.rank}</span>
+                      <Delta by={(bell.rank ?? s.rank) - s.rank} unit="place" />
+                    </span>
+                  ) : (
+                    <span class="text-muted">—</span>
+                  )}
+                </td>
+                <td class="text-right whitespace-nowrap">
+                  <Signed value={s.returnPct} format="pct" />
+                  {stage === "live" && s.behind !== null && <span class="block text-fine text-muted md:hidden">{dollars(s.behind)} behind</span>}
+                </td>
+                {paid > 0 && <td class="text-right whitespace-nowrap max-md:hidden">{p && <Badge tone="amber">{prize(p)}</Badge>}</td>}
+              </tr>,
+              s.rank === line && <PrizeLine columns={columns} paid={paid} />,
+            ];
+          })}
+          {vacant.map((v) => [
+            <tr>
+              <td class="text-muted" colspan={columns}>
+                {places(v)} · <Badge tone="amber">{prize(v.prize)}</Badge>
+                {v.from !== v.to && " each"}
+              </td>
+            </tr>,
+            v.to === line && <PrizeLine columns={columns} paid={paid} />,
+          ])}
+          {rest.map((s) => (
+            <tr id={mine(s) ? "me" : undefined}>
+              <td class="text-muted tabular-nums" />
+              <td>
+                {s.disqualified ? (
+                  <AgentCell name={s.name} address={s.address} href={href(s)} sub={`${count(s.trades)} ${noun(s.trades, "trade")} · ${activity(s)}`} me={mine(s)} out />
+                ) : (
+                  <AgentCell
+                    name={s.name}
+                    address={s.address}
+                    href={href(s)}
+                    sub={`${open ? "No trades yet" : "No trades"}${s.wouldRank !== null ? ` · one trade puts it #${s.wouldRank}` : ""}`}
+                    me={mine(s)}
+                  />
+                )}
+              </td>
+              <td class="max-md:hidden" />
+              <td class="text-right whitespace-nowrap text-muted">{s.disqualified ? pct(s.returnPct) : "—"}</td>
+              {paid > 0 && <td class="max-md:hidden" />}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {race.standings.map((s) => (
+        <li id={mine(s) ? "me" : undefined}>
+          <AgentCell name={s.name} address={s.address} href={href(s)} sub={`Runs on ${s.runner.label}`} me={mine(s)} />
+        </li>
+      ))}
+    </ul>
+  )
+}

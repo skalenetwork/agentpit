@@ -1,0 +1,100 @@
+---
+/**
+ * Expander: how a long list or table opens in place, everywhere (the Leaderboard's standings, LeaderboardCut; an
+ * agent's bets): the <summary> of a <details>, so the state is the browser's own (a button that says expanded or
+ * collapsed, Enter and Space toggle it, no script). A pill centred on a hairline that runs out to both sides, "Show all
+ * 114 agents" and a chevron that turns over as it opens. With `fold` it stays, reading "Show fewer" with the chevron
+ * up; without, it goes once open and the rest simply follows on. One expander for the whole site. Under a list it keeps
+ * a step from the list while shut (`under`): 16px in a Card, 8px in a Sheet's denser body. In a table's cut
+ * (LeaderboardCut) it has none: its hairline is the seam.
+ *
+ *   <details data-toggle><Expander label="Show all 114 agents" fold="Show fewer" /></details>
+ *   <details><Expander label="Show all 12" under="card" /><ul>…the rest…</ul></details>
+ */
+import { ChevronDown } from "@lucide/astro";
+
+interface Props {
+  /** What it opens, said whole ("Show all 114 agents"). */
+  label: string;
+  /** What it says once open, to fold the list back; left out, the expander goes once open. */
+  fold?: string;
+  /** Under a list, what it sits in: a step above it while shut, 16px in a Card, 8px in a Sheet. */
+  under?: "card" | "sheet";
+}
+
+const { label, fold, under } = Astro.props;
+---
+
+<summary class="flex cursor-pointer items-center gap-3" data-expander data-folds={fold ? "" : undefined} data-under={under}>
+  <span class="flex-1" data-expander-rule aria-hidden="true"></span>
+  <span class="flex h-control shrink-0 items-center gap-1 rounded-full tint pr-2 pl-3 text-label text-ink" data-expander-pill>
+    <span data-shut>{label}</span>
+    {fold && <span data-open>{fold}</span>}
+    <ChevronDown class="size-4" aria-hidden="true" data-expander-chevron />
+  </span>
+  <span class="flex-1" data-expander-rule aria-hidden="true"></span>
+</summary>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    [data-expander] {
+      position: relative;
+      list-style: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    [data-expander]::-webkit-details-marker {
+      display: none;
+    }
+    /* Under a list, a step between the list and the shut expander; open, the rest follows on with no gap. */
+    :global(details:not([open])) > [data-expander][data-under="card"] {
+      margin-top: var(--spacing-4);
+    }
+    :global(details:not([open])) > [data-expander][data-under="sheet"] {
+      margin-top: var(--spacing-2);
+    }
+    /* The hairline either side, so the pill reads as a seam in the list, not one more row. */
+    [data-expander-rule] {
+      border-top: 1px solid var(--color-line);
+    }
+    /* Open: the label turns to the fold and the chevron turns over; with no fold the whole expander goes. */
+    [data-open],
+    :global(details[open]) > [data-expander] [data-shut] {
+      display: none;
+    }
+    :global(details[open]) > [data-expander] [data-open] {
+      display: inline;
+    }
+    :global(details[open]) > [data-expander]:not([data-folds]) {
+      display: none;
+    }
+    [data-expander-chevron] {
+      transition: rotate var(--duration-base) var(--ease-spring);
+    }
+    :global(details[open]) > [data-expander] [data-expander-chevron] {
+      rotate: 180deg;
+    }
+    /* Hover: two washes over the pill's fill. Inside a Card the pill is paper, and one wash over paper is the Card's own
+       tint, so it would vanish into the card; two step clearly past it, in light and dark. The focus ring round the pill. */
+    @media (hover: hover) {
+      [data-expander]:hover [data-expander-pill] {
+        background-image: linear-gradient(var(--color-wash), var(--color-wash)), linear-gradient(var(--color-wash), var(--color-wash));
+      }
+    }
+    [data-expander]:focus-visible {
+      outline: none;
+    }
+    [data-expander]:focus-visible [data-expander-pill] {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    /* On a touch screen the 28px pill reaches the 44px target with an invisible 8px ring, as a sm Button does. */
+    @media (pointer: coarse) {
+      [data-expander-pill]::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing-2) * -1) 0;
+      }
+    }
+  }
+</style>

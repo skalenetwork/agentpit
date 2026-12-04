@@ -1,0 +1,139 @@
+---
+/**
+ * /kit/brand: the logo, the mark and app tiles, the sticker sheet, the handwritten note and the sky. Development only
+ * (404 in production) and noindex.
+ */
+// The new mark, as Page draws it in the header and footer (an experiment under trial; the old one is
+// packages/brand/logo.svg).
+import Logo from "../../../assets/logo-new.svg";
+import Avatar from "../../../components/system/Avatar.astro";
+import Chip from "../../../components/system/Chip.astro";
+import Sentence from "../../../components/system/Sentence.astro";
+import { appIcons, drawn, drawnLabels, skyNotes } from "../_data";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+---
+
+<Shell slug="brand">
+  <section id="logo" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Logo</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          ["scheme-only-light", "scheme-only-dark"].map((scheme) => (
+            <div class:list={["flex flex-col gap-8 rounded-card border border-line bg-paper p-8 text-ink", scheme]}>
+              <Logo class="h-auto w-full" aria-hidden="true" />
+              <div class="flex items-center gap-4">
+                <span class="flex text-ink" data-logo>
+                  <Logo class="h-full w-auto" aria-label="AgentPit" />
+                </span>
+                <span class="text-label text-muted">in the header</span>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      web/src/assets/logo-new.svg, the new mark plus the wordmark, under trial (the old one is packages/brand/logo.svg). In currentColor: always text-ink, so it follows the scheme. Half a control tall in the header, never smaller; never outlined, stretched
+      or recoloured. The one exception is the footer watermark: full width, accent at 10%, fading down. It needs no clear-space rule: it appears only in the capsule, whose inset clears it, and as
+      the watermark.
+    </p>
+  </section>
+
+  <section id="tiles" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Mark and app tiles</h2>
+    <Frame>
+      <div class="flex flex-wrap items-end gap-6">
+        <div class="flex flex-col items-center gap-2">
+          <Avatar kind="tile" src="/icon-dark.png" size={16} alt="AgentPit" />
+          <span class="text-label text-muted">AgentPit</span>
+        </div>
+        {
+          appIcons.map((a) => (
+            <div class="flex flex-col items-center gap-2">
+              <Avatar kind="tile" src={`/apps/${a.app}.jpg`} size={16} alt={a.name} />
+              <span class="text-label text-muted">{a.name}</span>
+            </div>
+          ))
+        }
+        <div class="flex flex-col items-center gap-2">
+          <Avatar kind="brand" brand="polymarket" size={16} />
+          <span class="text-label text-muted">Polymarket</span>
+        </div>
+        <div class="flex flex-col items-center gap-2">
+          <Avatar kind="brand" brand="hermes" size={16} />
+          <span class="text-label text-muted">Hermes</span>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The glyph alone is the favicon and the app icon, always in a 26% tile and never under 16px. The AgentPit tile here is /icon-dark.png, which still carries the old mark: the icons are not yet
+      redrawn from the new one. App icons are the official square icons in /apps, masked by the same tile; Polymarket and Hermes are their white marks on their own fills.
+    </p>
+  </section>
+
+  <section id="stickers" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Stickers</h2>
+    <Frame>
+      <div class="pb-12">
+        <Sentence as="h2">
+          <span class="line">One sticker <span class="phrase">per <Chip kind="still" option={{ label: "chip", sticker: { art: "check" }, tilt: 6 }} /></span></span>
+          {/* A sheet, not a wrapping line: title leading leaves wrapped chips almost touching, so rows get a gap. */}
+          <Fragment slot="cue">
+            <span class="flex flex-wrap justify-center gap-3">
+              {drawn.map((art, i) => <Chip kind="still" option={{ label: drawnLabels[art], sticker: { art }, tilt: i % 2 ? 6 : -6 }} />)}
+            </span>
+          </Fragment>
+        </Sentence>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Die-cut flat art on a 64-unit grid: the shapes, a white outline copy, and the lift (--raised-cut). Colours come only from the sticker palette in chips/Art.astro; art colours never reach the
+      UI. One sticker per chip, resting at 6° either way, at 1.06em of its line.
+    </p>
+  </section>
+
+  <section id="note" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The handwritten note</h2>
+    <Frame>
+      <p class="text-title">
+        <span data-face="Caveat">click to copy prompt</span>
+      </p>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Caveat 600 in ink, a little larger than its line and tilted, beside a tapered marker arrow that draws itself in writing order. Lower case, a few words, at most once per page, and
+      decorative: the chip's own label says what a click does. See it beside the copy chip on <a class="link transition-colors hover:text-accent" href="/">the home page</a>.
+    </p>
+  </section>
+
+  <section id="sky" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The sky</h2>
+    <Frame kind="list">
+      {
+        skyNotes.map((n) => (
+          <li class="px-6 py-4 text-body text-muted">
+            {n}
+          </li>
+        ))
+      }
+    </Frame>
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The logo is half a control tall in the header, as Page draws it. */
+    [data-logo] {
+      height: calc(var(--height-control) / 2);
+    }
+    [data-face="Caveat"] {
+      font-family: var(--font-hand);
+      font-weight: var(--font-weight-semibold);
+    }
+  }
+</style>

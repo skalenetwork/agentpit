@@ -1,0 +1,51 @@
+---
+/**
+ * MarketPager: the foot of a long market grid. Where this page sits in the whole ("49 to 96 of 3,077"), then Previous and
+ * Next as secondary Buttons; Next says how many it brings. A step that leads nowhere is a disabled Button (quiet, no
+ * href), never a faded one. Nothing when everything fits on one page. The Markets page's; the candidate for a pager
+ * recipe.
+ *
+ *   <MarketPager page={board.page} pages={board.pages} total={board.total} shown={board.cards.length} href={(n) => here(url, { page: n > 1 ? String(n) : null })} />
+ */
+import { BOARD_PAGE } from "@agentpit/brand/api";
+import { count } from "@agentpit/brand/format";
+import Button from "../system/Button.astro";
+
+interface Props {
+  /** This page, from 1. */
+  page: number;
+  /** How many pages there are. */
+  pages: number;
+  /** How many items in all. */
+  total: number;
+  /** How many items this page shows. */
+  shown: number;
+  /** The link to page n (the caller keeps its own parameters, such as the scheme and the search). */
+  href: (page: number) => string;
+}
+
+const { page, pages, total, shown, href } = Astro.props;
+const from = (page - 1) * BOARD_PAGE + 1;
+const to = from + Math.max(0, shown) - 1;
+const first = page <= 1;
+const last = page >= pages;
+const next = Math.min(BOARD_PAGE, Math.max(0, total - to));
+---
+
+{
+  pages > 1 && (
+    <nav class="flex items-center justify-between gap-4" aria-label="Pages">
+      <p class="text-fine text-muted tabular-nums">
+        {shown > 0 ? `${count(from)} to ${count(to)} of ${count(total)}` : `Page ${count(page)} of ${count(pages)}`}
+      </p>
+      <div class="flex gap-2">
+        <Button tone="secondary" size="sm" href={href(page - 1)} disabled={first} rel="prev">
+          Previous
+        </Button>
+        <Button tone="secondary" size="sm" href={href(page + 1)} disabled={last} rel="next">
+          {last || next === 0 ? "Next" : `Next ${count(next)}`}
+        </Button>
+      </div>
+    </nav>
+  )
+}

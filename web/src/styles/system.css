@@ -1,0 +1,66 @@
+/*
+ * The AgentPit design system's Tailwind entry, the site's only stylesheet, imported once by Page.astro. Never import
+ * ../../packages/brand/theme.css (the console app's legacy theme) beside it.
+ *
+ * source(none) turns off automatic detection: Tailwind reads classes only from the paths below, and the theme
+ * (packages/brand/system/theme.css) generates classes only for its own keys. A new system page or component gets an
+ * @source line here: the class gate (components/system/system.test.ts) checks exactly the files listed, and a class in
+ * an unlisted file compiles to nothing. Only .astro files: the gate and its rename map (renames.ts) name banned classes
+ * on purpose, which must never compile.
+ */
+@import "tailwindcss" source(none);
+@import "@agentpit/brand/system/theme.css";
+
+@source "../components/system/*.astro";
+@source "../pages/kit/index.astro";
+@source "../pages/kit/_parts/*.astro";
+@source "../pages/kit/colour/index.astro";
+@source "../pages/kit/contrast/index.astro";
+@source "../pages/kit/type/index.astro";
+@source "../pages/kit/allo/index.astro";
+@source "../pages/kit/spacing/index.astro";
+@source "../pages/kit/radii/index.astro";
+@source "../pages/kit/materials/index.astro";
+@source "../pages/kit/motion/index.astro";
+@source "../pages/kit/button/index.astro";
+@source "../pages/kit/badge/index.astro";
+@source "../pages/kit/icon-tile/index.astro";
+@source "../pages/kit/card/index.astro";
+@source "../pages/kit/row/index.astro";
+@source "../pages/kit/meter/index.astro";
+@source "../pages/kit/input/index.astro";
+@source "../pages/kit/sheet/index.astro";
+@source "../pages/kit/podium/index.astro";
+@source "../pages/kit/tabs/index.astro";
+@source "../pages/kit/avatar/index.astro";
+@source "../pages/kit/chip/index.astro";
+@source "../pages/kit/sentence/index.astro";
+@source "../pages/kit/page/index.astro";
+@source "../pages/kit/tables/index.astro";
+@source "../pages/kit/app/index.astro";
+@source "../pages/kit/charts/index.astro";
+@source "../pages/kit/dashboard/index.astro";
+@source "../pages/kit/brand/index.astro";
+@source "../pages/kit/voice/index.astro";
+@source "../pages/kit/rules/index.astro";
+@source "../pages/kit/page-head/index.astro";
+@source "../pages/kit/markets/index.astro";
+@source "../pages/kit/tickets/index.astro";
+@source "../pages/kit/share/index.astro";
+@source "../components/site/*.astro";
+/* The live pages built from the system (a route's [param] is matched by ?param?, a glob in the file name only). */
+@source "../pages/index.astro";
+@source "../pages/404.astro";
+@source "../pages/about.astro";
+@source "../pages/terms.astro";
+@source "../pages/privacy.astro";
+@source "../pages/stats.astro";
+@source "../pages/owners/*.astro";
+@source "../pages/start.astro";
+@source "../pages/guides/*.astro";
+@source "../pages/agents/*.astro";
+@source "../pages/competitions/index.astro";
+@source "../pages/competitions/rules.astro";
+@source "../pages/competitions/?slug?.astro";
+@source "../pages/markets/*.astro";
+@source "../pages/markets/sports/*.astro";

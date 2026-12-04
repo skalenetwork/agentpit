@@ -1,0 +1,210 @@
+---
+/**
+ * TicketScatter: the landing's first screen scattered with bet tickets (components/site/Ticket), how the agents bet
+ * right now, lying round the first sentence. Up to eleven, down both sides from the top edge (under the glass header,
+ * clear of its logo and links) to the foot, at three depths: near (the biggest bets, large and on top), mid and far
+ * (small, behind), each at its own angle and floating on its own beat. As the page scrolls they fly off, up and out,
+ * the near ones fastest, turning and fading, so the next screens are clear; a ticket under the pointer stops floating
+ * and tilts (Ticket). Each place keeps a set distance from the screen's middle, so on a narrower screen the tickets
+ * close in on the edges rather than on the words. Below lg the five biggest lie smaller above and below the words instead
+ * (no room beside them), the words leaving them their room on any screen (reveal.js). Still with reduced motion; without a scroll timeline they
+ * stay where they lie. Last in the page (Landing's `decor` slot), so it paints over the sentences with no stacking of
+ * its own and under the fixed header.
+ *
+ *   <Landing … hero="display"><TicketScatter slot="decor" set={tickets(held)} now={now} /></Landing>
+ */
+import type { Ticket as T } from "../../lib/site/tickets";
+import Ticket from "./Ticket.astro";
+
+interface Props {
+  /** The tickets, most at stake first (lib/site/tickets): the biggest take the near places. */
+  set: readonly T[];
+  /** Now, in seconds: each ticket says how long ago it was traded. */
+  now: number;
+}
+
+const { set, now } = Astro.props;
+type Depth = "near" | "mid" | "far";
+// The places, filled in this order (the near ones first, so the biggest bets are the biggest tickets); their positions
+// live in the style, by number. Left side 1 to 5 and right 6 to 11, each top to bottom.
+const places: readonly { place: number; depth: Depth; side: "left" | "right"; tone: "light" | "dark" }[] = [
+  { place: 2, depth: "near", side: "left", tone: "light" },
+  { place: 7, depth: "near", side: "right", tone: "dark" },
+  { place: 4, depth: "near", side: "left", tone: "light" },
+  { place: 10, depth: "near", side: "right", tone: "light" },
+  { place: 3, depth: "mid", side: "left", tone: "dark" },
+  { place: 9, depth: "mid", side: "right", tone: "light" },
+  { place: 1, depth: "far", side: "left", tone: "light" },
+  { place: 6, depth: "far", side: "right", tone: "light" },
+  { place: 8, depth: "far", side: "right", tone: "light" },
+  { place: 5, depth: "far", side: "left", tone: "dark" },
+  { place: 11, depth: "far", side: "right", tone: "dark" },
+];
+// Below lg, the room the tickets above and below the words take, in px: the left one's foot under the header (its centre
+// 240px down, half a tilted near ticket 106px, 14px clear), and the right one's under the words (168px down to its
+// centre, 106px, 16px clear). reveal.js keeps the words out of it.
+const ROOM_TOP = 360;
+const ROOM_BOTTOM = 290;
+// Drawn back to front (far, mid, near), so the near tickets lie on top.
+const behind: Record<Depth, number> = { far: 0, mid: 1, near: 2 };
+const shown = places
+  .slice(0, set.length)
+  .map((p, i) => ({ ...p, ticket: set[i]! }))
+  .sort((a, b) => behind[a.depth] - behind[b.depth]);
+---
+
+{
+  shown.length > 0 && (
+    <div aria-label="How agents bet right now" role="group" data-scatter data-room-top={ROOM_TOP} data-room-bottom={ROOM_BOTTOM}>
+      {shown.map((p) => (
+        <div data-place={p.place} data-depth={p.depth} data-side={p.side}>
+          <div data-float>
+            <Ticket ticket={p.ticket} tone={p.tone} now={now} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The first screen from its very top. Clipped at the screen's sides only: the tickets at the foot hang past the
+       first screen whole, so scrolling down never shows one cut off. Only the tickets take the pointer. */
+    [data-scatter] {
+      position: absolute;
+      inset: 0 0 auto;
+      height: 100svh;
+      pointer-events: none;
+      overflow-x: clip;
+    }
+    /* A place: its centre at --x and --y on the screen (but never nearer the middle than --clear), at --r; its flight
+       off is --dx, --dy and a further --dr; --bob is its float's beat, in slow durations. */
+    [data-place] {
+      --r: 0deg;
+      --dx: 0vw;
+      --dy: -60vh;
+      --dr: 20deg;
+      --bob: 12;
+      position: absolute;
+      top: var(--y);
+      margin: calc(var(--spacing-16) * -2.75) 0 0 calc(var(--spacing-16) * -2);
+      rotate: var(--r);
+    }
+    [data-side="left"] {
+      left: min(var(--x), calc(50% - var(--clear)));
+    }
+    [data-side="right"] {
+      left: max(var(--x), calc(50% + var(--clear)));
+    }
+    /* The depths: near is big and flies off fastest, far is small and drifts off slowest; the smaller a ticket, the
+       nearer the middle it may lie. */
+    [data-depth="near"] {
+      --clear: calc(var(--spacing-16) * 5.5);
+      --dy: -95vh;
+      scale: 0.8;
+    }
+    [data-depth="mid"] {
+      --clear: calc(var(--spacing-16) * 5);
+      --dy: -65vh;
+      scale: 0.64;
+    }
+    [data-depth="far"] {
+      --clear: calc(var(--spacing-16) * 4.5);
+      --dy: -40vh;
+      scale: 0.5;
+    }
+    [data-float] {
+      pointer-events: auto;
+    }
+
+    /* Left side, top to bottom: one in the top corner under the glass (clear of the logo), then down the edge. */
+    [data-place="1"] { --x: 5%; --y: 6%; --r: 12deg; --dx: -10vw; --dr: 30deg; --bob: 12; }
+    [data-place="2"] { --x: 13%; --y: 30%; --r: -8deg; --dx: -25vw; --dr: -25deg; --bob: 10; }
+    [data-place="3"] { --x: 21%; --y: 56%; --r: 6deg; --dx: -20vw; --dr: 20deg; --bob: 13; }
+    [data-place="4"] { --x: 8%; --y: 80%; --r: -5deg; --dx: -30vw; --dr: -30deg; --bob: 11; }
+    [data-place="5"] { --x: 22%; --y: 97%; --r: -14deg; --dx: -15vw; --dr: -20deg; --bob: 12.5; }
+    /* Right side, top to bottom: the top corner past the header's links, then down. */
+    [data-place="6"] { --x: 95%; --y: 5%; --r: -7deg; --dx: 10vw; --dr: -30deg; --bob: 14; }
+    [data-place="7"] { --x: 87%; --y: 27%; --r: 9deg; --dx: 25vw; --dr: 30deg; --bob: 10; }
+    [data-place="8"] { --x: 78%; --y: 47%; --r: -11deg; --dx: 15vw; --dr: -20deg; --bob: 12; }
+    [data-place="9"] { --x: 96%; --y: 58%; --r: 4deg; --dx: 25vw; --dr: 20deg; --bob: 13; }
+    [data-place="10"] { --x: 83%; --y: 82%; --r: -7deg; --dx: 30vw; --dr: -25deg; --bob: 11; }
+    [data-place="11"] { --x: 97%; --y: 98%; --r: 13deg; --dx: 20vw; --dr: 30deg; --bob: 12.5; }
+
+    /* Below lg the sides have no room beside the words, so the tickets lie above and below them instead: the first five
+       (the near ones and one mid, the biggest bets), the mid one under the header, the two near ones past the screen's
+       sides below it, and two under the words. They are placed from the page's top and from the words' foot (--foot,
+       which reveal.js sets), never by the screen's height, and the words leave them their room (--bands asks reveal.js
+       for data-room-top and data-room-bottom), so a short screen (a folded phone, a tablet on its side) moves the words
+       down rather than under a ticket. On a tall screen the two under the words hang past the first screen instead (90
+       and 93% of it), a hint to scroll on. The far ones, and the mid one that would lie at the foot's middle over the
+       words, stay out. */
+    @media (width < 64rem) {
+      [data-scatter] {
+        --bands: 1;
+        --foot: 70svh;
+      }
+      [data-side="left"],
+      [data-side="right"] {
+        left: var(--x);
+      }
+      [data-depth="far"],
+      [data-place="9"] {
+        display: none;
+      }
+      [data-depth="near"] {
+        scale: 0.54;
+      }
+      [data-depth="mid"] {
+        scale: 0.46;
+      }
+      [data-place="3"] { --x: 50%; --y: var(--spacing-8); --r: 4deg; }
+      [data-place="7"] { --x: 85%; --y: calc(var(--spacing-16) * 2.6875); --r: 9deg; }
+      [data-place="2"] { --x: 15%; --y: calc(var(--spacing-16) * 3.75); --r: -10deg; }
+      [data-place="4"] { --x: 16%; --y: max(calc(var(--foot) + var(--spacing-16) * 2.125), 90svh); --r: -7deg; --dx: -30vw; }
+      [data-place="10"] { --x: 84%; --y: max(calc(var(--foot) + var(--spacing-16) * 2.625), 93svh); --r: 8deg; --dx: 30vw; }
+    }
+    /* From sm the header shows its links across the middle: no ticket up there behind them. */
+    @media (40rem <= width < 64rem) {
+      [data-place="3"] {
+        display: none;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      /* Floating: each on its own beat, a few pixels up and a degree round; still under the pointer. */
+      [data-float] {
+        animation: ticket-bob calc(var(--duration-slow) * var(--bob)) var(--ease-in-out) infinite alternate;
+      }
+      [data-float]:hover {
+        animation-play-state: paused;
+      }
+      /* Flying off over the first screen's scroll. */
+      @supports (animation-timeline: scroll()) {
+        [data-place] {
+          animation: ticket-away var(--ease-in-out) both;
+          animation-timeline: scroll(root);
+          animation-range: 0 90vh;
+        }
+      }
+    }
+    @keyframes ticket-bob {
+      from {
+        translate: 0 0;
+        rotate: -1deg;
+      }
+      to {
+        translate: 0 calc(var(--spacing-2) * -1);
+        rotate: 1deg;
+      }
+    }
+    @keyframes ticket-away {
+      to {
+        translate: var(--dx) var(--dy);
+        rotate: calc(var(--r) + var(--dr));
+        opacity: 0;
+      }
+    }
+  }
+</style>

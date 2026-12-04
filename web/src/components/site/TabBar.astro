@@ -1,0 +1,89 @@
+---
+/**
+ * TabBar: a page's views as segmented Tabs on the left, and its longer lists as menus on the right, for the bar that
+ * sticks under the header (data-sticky) over a grid. The views are a track; each list (the market categories, the sports,
+ * a sport's leagues) is one menu item (Tabs menu: its picked entry, or the list's own label when none is, with a glyph)
+ * opening a Sheet menu, since a second track would overrun the column with a scrollbar under it. On a phone the views
+ * scroll sideways under no scrollbar, the side with more to see fading out (--edge-start, --edge-end on a scroll
+ * timeline); the menus stay put, and two of them (a sport and its leagues) take a row of their own under the views. lib/site/tabs maps a board to it: marketTabs (Markets) and sportsTabs (Sports).
+ *
+ *   <TabBar {...marketTabs(board.tabs, board.tab, href)} />
+ *   <TabBar views={[{ label: "Upcoming", href: "/markets/sports", current: true, icon: CalendarClock }, …]}
+ *     menus={[{ id: "sports-menu", label: "All sports", title: "Sports", icon: Volleyball, items: [{ label: "Soccer", href: "…" }, …] }]} />
+ */
+import Sheet from "../system/Sheet.astro";
+import Tabs from "../system/Tabs.astro";
+import type { TabMenu, TabView } from "../../lib/site/tabs";
+
+interface Props {
+  /** The views, each its own path, the one on screen current. */
+  views: readonly TabView[];
+  /** The lists behind a menu each, in order; one with no items is left out. */
+  menus?: readonly TabMenu[];
+}
+
+const { views, menus = [] } = Astro.props;
+const shown = menus.filter((m) => m.items.length > 0);
+---
+
+<div class:list={["flex justify-between gap-2", shown.length > 1 ? "flex-col sm:flex-row sm:items-center" : "items-center"]}>
+  <div class="flex min-w-0 overflow-x-auto" data-strip>
+    <div class="flex shrink-0">
+      <Tabs label="Views" items={views} />
+    </div>
+  </div>
+  {
+    shown.length > 0 && (
+      <div class="flex shrink-0 gap-1">
+        {shown.map((m) => {
+          const picked = m.items.find((entry) => entry.current) ?? m.picked;
+          return (
+            <>
+              <Tabs label={m.title} items={[{ label: picked?.label ?? m.label, menu: m.id, current: Boolean(picked), icon: picked?.icon ?? m.icon }]} />
+              <Sheet kind="menu" id={m.id} label={m.title} items={m.items.map((entry) => ({ href: entry.href, label: entry.label, current: entry.current }))} />
+            </>
+          );
+        })}
+      </div>
+    )
+  }
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The views' scroller: no scrollbar (the strip is a control, not a page), and from the first scroll a fade on each
+       side that has more to see, as its own scroll timeline moves (still where there is nothing to scroll). */
+    [data-strip] {
+      --edge-start: 0px;
+      --edge-end: 0px;
+      scrollbar-width: none;
+    }
+    [data-strip]::-webkit-scrollbar {
+      display: none;
+    }
+    @supports (animation-timeline: scroll()) {
+      [data-strip] {
+        mask-image: linear-gradient(to right, transparent, var(--color-ink) var(--edge-start), var(--color-ink) calc(100% - var(--edge-end)), transparent);
+        animation: strip-edges var(--ease-out) both;
+        animation-timeline: scroll(self inline);
+      }
+    }
+    @keyframes strip-edges {
+      0% {
+        --edge-start: 0px;
+        --edge-end: var(--spacing-12);
+      }
+      10% {
+        --edge-start: var(--spacing-12);
+      }
+      90% {
+        --edge-end: var(--spacing-12);
+      }
+      100% {
+        --edge-start: var(--spacing-12);
+        --edge-end: 0px;
+      }
+    }
+  }
+</style>

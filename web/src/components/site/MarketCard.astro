@@ -1,0 +1,168 @@
+---
+/**
+ * MarketCard: one Polymarket event on the Markets page, as a Card on paper (edged, never washed). Top to bottom: a
+ * first line naming the event's category with its IconTile in the category's hue (CATEGORY below), and on its right a
+ * Live Badge for a game in play or an amber "Closing soon" (or "Starting soon") Badge under a day, when the foot's
+ * countdown also turns amber; then the market's 32px picture beside its title over the leading outcome, a lockup
+ * (DESIGN.md, Rules 7: the words take the picture's height, the title's cap height on its top edge and the outcome's
+ * baseline on its foot, each one line with an ellipsis), its chance with the day's move, a meter of the chance, the
+ * agents in it beside what they hold (one row, "No agents yet" on it when there are none, so every card keeps its
+ * height), and the foot (MarketFoot): when it closes, and on Polymarket and Send to your agent as two quiet icon
+ * buttons, the Send one opening the market's own dialog. The whole title is the title's tooltip (a pointer only) and,
+ * while the market is open, the first line of that dialog. A market waiting on its result or settled has no dialog: on
+ * a touch screen its whole title is on Polymarket, its one button (a cut title there is a known gap: a card head that
+ * opens the whole title would be a new pressable pattern for the system). A market waiting on its result goes muted and
+ * loses its move; a settled one shows what its agents made.
+ *
+ *   <MarketCard card={card} i={i} now={now} />
+ *
+ * The <article> is a one-column grid (minmax(0, 1fr)), so the Card stretches to its row's height, the foot's rule lines
+ * up across a row, and a long title or status truncates instead of widening the card past its column. Every head is the
+ * picture's 32px, so every card's chance starts level. A game in play says Live once, in its Badge: its foot's "Live"
+ * goes.
+ */
+import { type Card as Market, phase } from "@agentpit/brand/api";
+import { chance, dollars } from "@agentpit/brand/format";
+import Badge from "../system/Badge.astro";
+import Card from "../system/Card.astro";
+import IconTile from "../system/IconTile.astro";
+import Meter from "../system/Meter.astro";
+import { counted } from "../../lib/leaderboard";
+import { marketIcon } from "../../lib/marketIcon";
+import AvatarStack from "./AvatarStack.astro";
+import Delta from "./Delta.astro";
+import MarketTile from "./MarketTile.astro";
+import Signed from "./Signed.astro";
+import MarketFoot from "./MarketFoot.astro";
+
+interface Props {
+  card: Market;
+  /** The card's place on the page: its dialog is #prompt-{i}. */
+  i: number;
+  /** Now, in seconds: the page's one nowSeconds(). */
+  now: number;
+}
+
+const { card, i, now } = Astro.props;
+// Each category's hue on the Markets page, one meaning per hue there: the category. Amber stays time (closing soon),
+// positive and negative stay money; World, Business, Science and any new category take the neutral tile.
+const CATEGORY: Readonly<Record<string, "accent" | "violet" | "pink" | "orange" | "teal">> = {
+  Politics: "violet",
+  Sports: "orange",
+  Crypto: "teal",
+  "Pop Culture": "pink",
+  Technology: "accent",
+};
+const categoryTone = CATEGORY[card.category ?? ""] ?? "neutral";
+const CategoryIcon = marketIcon({ question: "", category: card.category });
+const DAY = 86_400;
+const settled = card.state === "settled";
+const lead = card.outcomes[card.lead] ?? card.outcomes[0];
+const price = lead?.price ?? null;
+// The leading outcome in words, as the live card says it.
+const label = !lead
+  ? ""
+  : !settled
+    ? card.kind === "binary"
+      ? "Yes"
+      : lead.label
+    : price === 0.5
+      ? card.kind === "multi"
+        ? `${lead.label} split 50-50`
+        : "Split 50-50"
+      : card.kind === "binary"
+        ? `${price === 1 ? "Yes" : "No"} won`
+        : card.kind !== "multi" || price === 1
+          ? `${lead.label} won`
+          : `${card.outcomes[card.bets[0]?.row ?? card.lead]?.label ?? lead.label} resolved No`;
+// Waiting on its result (the live card reads this without the trading flag): the chance and meter go muted, no move.
+const waiting = phase(card, null, now)?.kind === "awaiting";
+const day = lead?.change24h;
+const move = !settled && !waiting && typeof day === "number" ? Math.round(day * 100) : null;
+// Each agent once, the ones that lost last.
+const agents = card.bets
+  .filter((bet, k, all) => all.findIndex((other) => other.agent === bet.agent) === k)
+  .toSorted((a, b) => Number(a.lost) - Number(b.lost))
+  .map((bet) => ({ address: bet.agent, name: bet.name }));
+const held = card.agents.length;
+// The head's Badge: Live for a game in play, amber "Closing soon" (or "Starting soon") under a day, when the foot's
+// countdown (MarketFoot) turns amber too.
+const status = phase(card, card.trading, now);
+const soon = status && (status.kind === "closes" || status.kind === "starts") && status.at - now < DAY ? status : null;
+---
+
+<article class="grid grid-cols-1">
+  <Card size="card">
+    <div class="flex min-w-0 items-center gap-2 text-label text-muted">
+      <IconTile tone={categoryTone} size="sm">
+        <CategoryIcon />
+      </IconTile>
+      <span class="min-w-0 truncate">{card.category ?? "Other"}</span>
+      {
+        status?.kind === "live" ? (
+          <span class="ml-auto flex shrink-0">
+            <Badge tone="live">Live</Badge>
+          </span>
+        ) : (
+          soon && (
+            <span class="ml-auto flex shrink-0">
+              <Badge tone="amber" dot>
+                {soon.kind === "starts" ? "Starting soon" : "Closing soon"}
+              </Badge>
+            </span>
+          )
+        )
+      }
+    </div>
+    <div class="flex items-center gap-3">
+      <MarketTile icon={card.icon} title={card.title} category={card.category} size={8} />
+      {
+        label ? (
+          <div class="lockup flex-1">
+            <h3 class="text-label text-ink" title={card.title} data-heading>
+              {card.title}
+            </h3>
+            <p class="text-label text-muted" data-read>
+              {label}
+            </p>
+          </div>
+        ) : (
+          <h3 class="min-w-0 truncate text-label text-ink" title={card.title} data-heading>
+            {card.title}
+          </h3>
+        )
+      }
+    </div>
+    {
+      settled ? (
+        <p class="text-title">
+          <Signed value={card.pnl} format="dollars" />
+        </p>
+      ) : (
+        <>
+          <p class="flex items-baseline gap-2">
+            <span class:list={["text-title tabular-nums", waiting ? "text-muted" : "text-ink"]}>{chance(price)}</span>
+            <Delta by={move} unit="point" />
+          </p>
+          <Meter value={price ?? 0} tone={waiting ? "muted" : "ink"} label={`${chance(price)} chance${card.kind === "binary" ? "" : ` of ${label}`}`} />
+        </>
+      )
+    }
+    <div class="flex h-6 min-w-0 items-center gap-2">
+      {agents.length > 0 && <AvatarStack agents={agents} max={3} size={6} more={false} />}
+      <p class="min-w-0 truncate text-fine text-muted tabular-nums" data-read>
+        {held === 0 ? (
+          "No agents yet"
+        ) : settled ? (
+          `${counted(held, "agent")} · ${dollars(card.money)} paid`
+        ) : (
+          <>
+            {`${counted(held, "agent")} · ${dollars(card.money)} · `}
+            <Signed value={card.pnl} format="dollars" />
+          </>
+        )}
+      </p>
+    </div>
+    <MarketFoot card={card} i={i} now={now} />
+  </Card>
+</article>

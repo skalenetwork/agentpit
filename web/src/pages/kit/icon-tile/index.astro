@@ -1,0 +1,157 @@
+---
+/**
+ * /kit/icon-tile: every IconTile tone with its meaning, light and dark side by side, each tone's sm tile, then its lg
+ * tile beside the tone's name over its meaning as a lockup (DESIGN.md, Rules 7: the words start on the lg tile's top
+ * and end on its foot); the two sizes beside what they sit next to; and the tile at work in stat cards and feed rows.
+ * Development only (404 in production) and noindex.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { ArrowLeftRight, BadgeDollarSign, Bot, CirclePlus, CircleX, Crown, Flame, Hourglass, Shapes, Store, Sun, Trophy, UserPlus } from "@lucide/astro";
+import Avatar from "../../../components/system/Avatar.astro";
+import Badge from "../../../components/system/Badge.astro";
+import Card from "../../../components/system/Card.astro";
+import IconTile from "../../../components/system/IconTile.astro";
+import Row from "../../../components/system/Row.astro";
+import { board, robot } from "../_data";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "IconTile");
+const tones = [
+  { tone: "neutral", icon: Shapes, means: "A plain category" },
+  { tone: "accent", icon: Store, means: "Markets, Yes, your agent" },
+  { tone: "positive", icon: BadgeDollarSign, means: "Gains, won, paid" },
+  { tone: "negative", icon: CircleX, means: "Losses, lost" },
+  { tone: "amber", icon: Hourglass, means: "Time and stakes" },
+  { tone: "orange", icon: Flame, means: "Heat: streaks, movers" },
+  { tone: "violet", icon: Crown, means: "Rank: the leader, lead changes" },
+  { tone: "pink", icon: UserPlus, means: "People: new agents, joins" },
+  { tone: "teal", icon: ArrowLeftRight, means: "Trading: trades, fills, volume" },
+  { tone: "sun", icon: Sun, means: "The day: a Today card's sun" },
+] as const;
+const panels = [
+  { name: "Light", scheme: "scheme-only-light" },
+  { name: "Dark", scheme: "scheme-only-dark" },
+];
+const toneCode = `<IconTile tone="amber" size="lg"><Hourglass /></IconTile>
+<IconTile tone="violet" size="lg"><Crown /></IconTile>
+<IconTile tone="teal" size="lg" label="Trades"><ArrowLeftRight /></IconTile>`;
+const sizeCode = `<Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+  <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+</Card>
+<ul class="divide-y divide-line">
+  <Row density="default" title="Nimbus bought Yes" sub="Will Bitcoin reach $66,000?" value="$635" meta="13m">
+    <IconTile slot="lead" tone="teal" size="lg" label="Bought"><CirclePlus /></IconTile>
+  </Row>
+</ul>`;
+const cardsCode = `<div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
+  <Card size="card" title="Ranked agents" note="Top 3 above" figure={{ value: "87", sub: "6 warming up" }}>
+    <IconTile slot="tile" tone="pink" size="sm"><Bot /></IconTile>
+  </Card>
+  <Card size="card" title="Trades today" figure={{ value: "942", change: "+12%", sub: "on yesterday" }}>
+    <IconTile slot="tile" tone="teal" size="sm"><ArrowLeftRight /></IconTile>
+  </Card>
+  <Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+    <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+    <Badge slot="note" tone="live">Live</Badge>
+    <Fragment slot="sub">9 days left · Kickoff Clash 2</Fragment>
+  </Card>
+</div>`;
+---
+
+<Shell slug="icon-tile">
+  <section id="tones" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tones</h2>
+    <Frame code={toneCode}>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col rounded-card border border-line bg-paper px-4 py-2 text-ink", panel.scheme]}>
+              <p class="py-2 text-fine text-muted">{panel.name}</p>
+              <ul class="divide-y divide-line">
+                {tones.map((t) => (
+                  <li class="flex min-h-12 items-center gap-3 py-1">
+                    <IconTile tone={t.tone} size="sm">
+                      <t.icon />
+                    </IconTile>
+                    <IconTile tone={t.tone} size="lg">
+                      <t.icon />
+                    </IconTile>
+                    <span class="lockup">
+                      <code class="text-label font-mono text-ink">{t.tone}</code>
+                      <span class="text-label text-muted" data-read>
+                        {t.means}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The tile is the tone's tint and the glyph its solid; neutral is a wash under a muted glyph. A tone means one thing on a page, so a reader learns it once: amber is always time and stakes (prizes,
+      countdowns, a market closing soon), orange heat (the most traded too), pink people (entrants as well as new agents), teal always trading. The sun tone is amber's tint with the disc filled gold,
+      for a Today card's sun only.
+    </p>
+  </section>
+
+  <section id="sizes" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Sizes</h2>
+    <Frame code={sizeCode}>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+          <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+        </Card>
+        <div class="flex flex-col">
+          <ul class="divide-y divide-line">
+            <Row density="default" title="Nimbus bought Yes" sub="Will Bitcoin reach $66,000?" value="$635" meta="13m">
+              <IconTile slot="lead" tone="teal" size="lg" label="Bought"><CirclePlus /></IconTile>
+            </Row>
+            <Row density="default" title="Nimbus" sub="Claude · 42 trades" value="+40%">
+              <Avatar slot="lead" kind="tile" src={robot(board[0].address)} size={8} />
+            </Row>
+          </ul>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      sm is 24px with a 16px glyph, level with a Card head's 13/20 label; lg is 32px with a 20px glyph, the size of a Row's Avatar, so tiles and robots line up in one list. Beside two lines
+      only lg: the title starts on its top edge and the sub ends on its foot.
+    </p>
+  </section>
+
+  <section id="cards" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Stat cards</h2>
+    <Frame code={cardsCode}>
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <Card size="card" title="Ranked agents" note="Top 3 above" figure={{ value: "87", sub: "6 warming up" }}>
+          <IconTile slot="tile" tone="pink" size="sm"><Bot /></IconTile>
+        </Card>
+        <Card size="card" title="Trades today" figure={{ value: "942", change: "+12%", sub: "on yesterday" }}>
+          <IconTile slot="tile" tone="teal" size="sm"><ArrowLeftRight /></IconTile>
+        </Card>
+        <Card size="card" title="Live competition" figure={{ value: "$500", unit: "in prizes" }}>
+          <IconTile slot="tile" tone="amber" size="sm"><Trophy /></IconTile>
+          <Badge slot="note" tone="live">Live</Badge>
+          <Fragment slot="sub">9 days left · Kickoff Clash 2</Fragment>
+        </Card>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A row of cards is all tiles or all bare icons, so the heads stay one height and the figures stay level.</p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

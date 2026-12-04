@@ -1,0 +1,124 @@
+---
+/**
+ * /kit/button: every Button tone, size and state, each with its code. Development only (404 in production) and noindex.
+ * The specimens and their code come from one list in _specimens.ts; the size and glyph captions read theme.css.
+ */
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme, token } from "@agentpit/brand/system/tokens.ts";
+import Button from "../../../components/system/Button.astro";
+import { px, usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { button, buttonCode, buttonStates } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+// The size captions read the control heights, so they follow theme.css.
+const tall = (name: string) => {
+  const value = px(token(theme, name)?.value ?? "");
+  if (value === null) throw new Error(`kit: ${name} is not a px or rem length in theme.css`);
+  return `${value}px`;
+};
+const sizes = [
+  { name: "sm", calls: button.sizes.sm },
+  { name: "lg", calls: button.sizes.lg },
+];
+const scale = `sm is ${tall("--height-control")} tall (h-control), the default control; lg is ${tall("--height-field")} (h-field), the big touch target. Both set 13/20; primary and secondary are semibold at lg.`;
+// Button's data-icon rule sets the glyph from these two steps.
+const glyph = `The glyph is ${tall("--spacing-4")} in the ${tall("--height-control")} square and ${tall("--spacing-5")} in the ${tall("--height-field")} one: an Allo symbol, or an svg at 1em.`;
+const doc = usage(design, "Button");
+---
+
+<Shell slug="button">
+  <section id="tones" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tones</h2>
+    <Frame code={buttonCode.tones}>
+      <div class="flex flex-wrap items-center gap-3">
+        {button.tones.map((b) => <Button {...b.props}>{b.text}</Button>)}
+      </div>
+    </Frame>
+  </section>
+
+  <section id="sizes" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Sizes</h2>
+    <Frame code={buttonCode.sizes}>
+      {
+        sizes.map((s) => (
+          <div class="flex flex-wrap items-center gap-3">
+            {s.calls.map((b) => (
+              <Button {...b.props}>{b.text}</Button>
+            ))}
+          </div>
+        ))
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{scale}</p>
+  </section>
+
+  <section id="icon" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Icon only</h2>
+    <Frame code={buttonCode.icon}>
+      <div class="flex flex-wrap items-center gap-3">
+        {button.icon.map((b) => <Button {...b.props}>{b.text}</Button>)}
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{glyph}</p>
+  </section>
+
+  <section id="current" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Current</h2>
+    <Frame code={buttonCode.current}>
+      <nav class="flex flex-wrap items-center gap-1" aria-label="Nav pill example">
+        {button.current.map((b) => <Button {...b.props}>{b.text}</Button>)}
+      </nav>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Ghost pills in a row of links: the current page carries aria-current and takes the wash, never a bolder weight.</p>
+  </section>
+
+  <section id="states" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>States</h2>
+    <Frame code={buttonCode.states}>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Tone</th>
+              <th>Rest, current</th>
+              <th>Disabled</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              buttonStates.map((s) => (
+                <tr>
+                  <td class="text-muted">{s.tone}</td>
+                  <td>
+                    <span class="flex flex-wrap items-center gap-2">
+                      <Button {...s.rest.props}>{s.rest.text}</Button>
+                      {s.current && <Button {...s.current.props}>{s.current.text}</Button>}
+                    </span>
+                  </td>
+                  <td>
+                    <Button {...s.disabled.props}>{s.disabled.text}</Button>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Hover, press and focus are live: tab through the frame. The ghost and nav tones show their current pill beside the resting one. Disabled is quiet text with the not-allowed cursor; a disabled link loses its href.</p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>

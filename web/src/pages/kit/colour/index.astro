@@ -1,0 +1,430 @@
+---
+/**
+ * /kit/colour: every colour role in light and dark, grouped by job, then the three text levels with their ratios, the
+ * surfaces in use, the primitives, muted's sky value and the partner fills (Polymarket and Hermes on their Avatar
+ * tiles, the rest as swatches). Development only (404 in production) and noindex. Every swatch, hex and ratio is read
+ * from theme.css (through contrast.ts).
+ */
+import { pairs, type Rgb, swatch, tintFill } from "@agentpit/brand/system/contrast.ts";
+import raw from "@agentpit/brand/system/theme.css?raw";
+import { parseTheme } from "@agentpit/brand/system/tokens.ts";
+import { ArrowLeftRight, BadgeDollarSign, CircleX, Crown, Flame, Hourglass, Store, UserPlus } from "@lucide/astro";
+import { reading, readingNight } from "../../../components/chips/fields";
+import Avatar from "../../../components/system/Avatar.astro";
+import Badge from "../../../components/system/Badge.astro";
+import Button from "../../../components/system/Button.astro";
+import IconTile from "../../../components/system/IconTile.astro";
+import { key, scales, unhooked } from "../_design";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const theme = parseTheme(raw);
+const scale = scales(theme);
+const about = (id: string) => theme.groups.find((g) => g.id === id)?.description ?? "";
+
+// Utilities are generated only for classes written in a scanned file, so each role's fill is spelled out here; a colour
+// token with no fill (or medal) below, or in no group, stops the page.
+const fills: Record<string, string> = {
+  paper: "bg-paper",
+  surface: "bg-surface",
+  ink: "bg-ink",
+  muted: "bg-muted",
+  quiet: "bg-quiet",
+  wash: "bg-wash",
+  line: "bg-line",
+  accent: "bg-accent",
+  positive: "bg-positive",
+  negative: "bg-negative",
+  live: "bg-live",
+  // Keyed with _ for -, so a key never reads as a class name to the gate.
+  accent_tint: "bg-accent-tint",
+  positive_tint: "bg-positive-tint",
+  negative_tint: "bg-negative-tint",
+  amber: "bg-amber",
+  amber_tint: "bg-amber-tint",
+  orange: "bg-orange",
+  orange_tint: "bg-orange-tint",
+  violet: "bg-violet",
+  violet_tint: "bg-violet-tint",
+  pink: "bg-pink",
+  pink_tint: "bg-pink-tint",
+  teal: "bg-teal",
+  teal_tint: "bg-teal-tint",
+};
+const slot = (k: string) => k.replaceAll("-", "_");
+// Medal fills are Badge's alone, so their swatch is the Badge itself.
+const medals: Record<string, 1 | 2 | 3> = { gold: 1, silver: 2, bronze: 3 };
+const groups = [
+  { id: "surfaces", label: "Surfaces", keys: ["paper", "surface", "wash", "line"] },
+  { id: "text", label: "Text", keys: ["ink", "muted", "quiet"] },
+  { id: "signals", label: "Signals", keys: ["accent", "positive", "negative", "live"] },
+  { id: "tints", label: "Tints", keys: ["accent_tint", "positive_tint", "negative_tint"] },
+  { id: "medals", label: "Medals", keys: ["gold", "silver", "bronze"] },
+  { id: "palette", label: "Palette", keys: ["amber", "amber_tint", "orange", "orange_tint", "violet", "violet_tint", "pink", "pink_tint", "teal", "teal_tint"] },
+];
+const swatches = scale.colours.map((t) => {
+  const k = key(t, "color");
+  if (!(slot(k) in fills) && !(k in medals)) throw new Error(`kit: add a swatch for ${t.name} to pages/kit/colour/index.astro`);
+  if (!groups.some((g) => g.keys.includes(slot(k)))) throw new Error(`kit: add ${t.name} to a colour group in pages/kit/colour/index.astro`);
+  return { ...t, k, fill: fills[slot(k)], medal: medals[k], hexLight: swatch(theme, `var(${t.name})`, "light"), hexDark: swatch(theme, `var(${t.name})`, "dark") };
+});
+const grouped = groups.map((g) => ({ ...g, swatches: g.keys.map((k) => swatches.find((s) => slot(s.k) === k)).filter((s) => s !== undefined) }));
+const primitives = theme.tokens.filter((t) => t.group === "primitives");
+unhooked("primitives", primitives);
+// Muted's sky value: what Page gives --color-muted on a sky page, with its ratio on the curtain from the promised pairs.
+const sky = theme.tokens.filter((t) => t.group === "sky");
+unhooked("sky", sky);
+// A partner with an Avatar brand tile shows on it; every other partner fill (a Meter part's, in Runs on) is a swatch
+// painted by a [data-var] rule below.
+const tiled = (k: string): k is "polymarket" | "hermes" => k === "polymarket" || k === "hermes";
+const partners = theme.tokens
+  .filter((t) => t.group === "partners")
+  .map((t) => {
+    const k = key(t, "brand");
+    return { ...t, brand: tiled(k) ? k : undefined, hex: swatch(theme, `var(${t.name})`, "light") };
+  });
+unhooked("partners", partners.filter((t) => !t.brand));
+
+// The three text levels, each with its ratio on paper in both schemes, from the pairs the brand test asserts.
+const curtain: Rgb = [reading[0] / 255, reading[1] / 255, reading[2] / 255];
+const promised = pairs(theme, curtain, [readingNight[0] / 255, readingNight[1] / 255, readingNight[2] / 255]);
+const onPaper = (text: string, scheme: "light" | "dark") => {
+  const pair = promised.find((p) => p.text === text && p.scheme === scheme && p.on === "paper");
+  if (!pair) throw new Error(`kit: contrast.ts promises no ${scheme} pair for ${text} on paper`);
+  return pair.ratio.toFixed(2);
+};
+const levels = [
+  { k: "ink", job: "Primary text", sample: "Nimbus leads at +40%", colour: "text-ink" },
+  { k: "muted", job: "Secondary text, meta and placeholders", sample: "83 agents · updated 2m ago", colour: "text-muted" },
+  { k: "quiet", job: "Disabled labels only: a Button or field that is off", sample: "Next page (disabled)", colour: "text-quiet" },
+].map((l) => ({ ...l, light: onPaper(l.k, "light"), dark: onPaper(l.k, "dark") }));
+const onCurtain = promised.find((p) => p.text === "muted" && p.scheme === "light" && p.on === "the curtain");
+if (!onCurtain) throw new Error("kit: contrast.ts promises no light pair for muted on the curtain");
+// The tint (what sits on paper): its hex in each scheme and muted's ratio on it, from the utility contrast.ts reads.
+const tintHex = { light: swatch(theme, tintFill(theme), "light"), dark: swatch(theme, tintFill(theme), "dark") };
+const onTint = promised.find((p) => p.text === "muted" && p.scheme === "light" && p.on === "the tint");
+if (!onTint) throw new Error("kit: contrast.ts promises no light pair for muted on the tint");
+const tintMuted = onTint.ratio.toFixed(2);
+const skyHex = swatch(theme, "var(--muted-sky)", "light");
+const quietMin = promised.find((p) => p.text === "quiet")?.min ?? 0;
+const textKeys = groups.find((g) => g.id === "text")?.keys ?? [];
+const unlevelled = textKeys.filter((k) => !levels.some((l) => l.k === k));
+if (unlevelled.length) throw new Error(`kit: add ${unlevelled.join(", ")} to the text levels in pages/kit/colour/index.astro`);
+const panels = [
+  { name: "Light", scheme: "scheme-only-light" },
+  { name: "Dark", scheme: "scheme-only-dark" },
+];
+// The eight tinted tones in use: each hue's tile, Badge, words and bar, with the meaning it holds on every page.
+const hues = [
+  { tone: "accent", icon: Store, means: "Markets, Yes, your agent", word: "Yes", text: "text-accent", bar: "bg-accent" },
+  { tone: "positive", icon: BadgeDollarSign, means: "Gains, won, paid", word: "Won", text: "text-positive", bar: "bg-positive" },
+  { tone: "negative", icon: CircleX, means: "Losses, lost", word: "Lost", text: "text-negative", bar: "bg-negative" },
+  { tone: "amber", icon: Hourglass, means: "Time and stakes", word: "Closing soon", text: "text-amber", bar: "bg-amber" },
+  { tone: "orange", icon: Flame, means: "Heat: streaks, movers", word: "5 in a row", text: "text-orange", bar: "bg-orange" },
+  { tone: "violet", icon: Crown, means: "Rank: the leader", word: "Took the lead", text: "text-violet", bar: "bg-violet" },
+  { tone: "pink", icon: UserPlus, means: "People: joins", word: "New", text: "text-pink", bar: "bg-pink" },
+  { tone: "teal", icon: ArrowLeftRight, means: "Trading: trades", word: "42 trades", text: "text-teal", bar: "bg-teal" },
+] as const;
+---
+
+<Shell slug="colour">
+  {
+    grouped.map((g, i) => (
+      <section id={g.id} class="flex flex-col gap-4">
+        <h2 class="text-body text-ink" data-heading>
+          {g.label}
+        </h2>
+        <Frame>
+          <ul class="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+            {g.swatches.map((s) => (
+              <li class="flex flex-col gap-3">
+                {s.fill ? (
+                  <div class="grid h-16 grid-cols-2 overflow-hidden rounded-card border border-line" aria-hidden="true">
+                    <span class="bg-paper p-2 text-ink scheme-only-light">
+                      <span class:list={["block size-full rounded-item border border-line", s.fill]} />
+                    </span>
+                    <span class="bg-paper p-2 text-ink scheme-only-dark">
+                      <span class:list={["block size-full rounded-item border border-line", s.fill]} />
+                    </span>
+                  </div>
+                ) : (
+                  <div class="flex h-16 items-center justify-center rounded-card border border-line">
+                    <Badge rank={s.medal ?? 1} />
+                  </div>
+                )}
+                <div class="flex flex-col gap-1">
+                  <p class="text-label text-ink">
+                    <code>{s.name}</code>
+                  </p>
+                  <p class="text-fine tabular-nums text-muted">{s.hexDark === s.hexLight ? `${s.hexLight}, both schemes` : `light ${s.hexLight} · dark ${s.hexDark}`}</p>
+                  {/* A token name in the comment never breaks after its leading "--". */}
+                  <p class="text-label text-muted" data-read>
+                    {s.comment.split(/(--[\w-]+)/).map((part, j) => (j % 2 ? <code class="whitespace-nowrap">{part}</code> : part))}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Frame>
+        {i === 0 && (
+          <p class="max-w-text text-label text-muted" data-read>
+            {about("colors")} Each tile shows the role on light paper, then on dark paper.
+          </p>
+        )}
+      </section>
+    ))
+  }
+
+  <section id="levels" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Text levels</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col rounded-card border border-line bg-paper px-4 py-2 text-ink", panel.scheme]}>
+              <p class="py-2 text-fine text-muted">{panel.name}, on paper</p>
+              <ul class="divide-y divide-line">
+                {levels.map((l) => (
+                  <li class="flex items-center justify-between gap-4 py-3">
+                    <span class="flex min-w-0 flex-col">
+                      <span class:list={["truncate text-body", l.colour]}>{l.sample}</span>
+                      <span class="text-fine text-muted">{l.job}</span>
+                    </span>
+                    <code class="shrink-0 text-fine font-mono text-muted">
+                      {l.k} {panel.name === "Light" ? l.light : l.dark}
+                    </code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Ratios on paper. Muted holds 4.5:1; on a sky page it is <code class="whitespace-nowrap">--muted-sky</code> ({skyHex}), darker, at {onCurtain.ratio.toFixed(2)} on the curtain. Quiet is for disabled labels only, on paper and
+      surface: WCAG 1.4.3 exempts them, so it is held to {quietMin}:1 and kept clearly apart from muted. Never on the curtain, for placeholders or for meta text.
+    </p>
+  </section>
+
+  <section id="layers" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Surfaces in use</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col gap-4 rounded-card border border-line bg-paper p-4 text-ink", panel.scheme]}>
+              <p class="flex flex-wrap items-baseline gap-x-3 text-label">
+                <span class="text-fine text-muted">{panel.name}, paper</span>
+                <span class="text-ink">Ink</span>
+                <span class="text-muted">Muted</span>
+                <span class="text-quiet">Quiet (disabled)</span>
+              </p>
+              <p class="flex flex-wrap items-baseline gap-x-3 rounded-item bg-wash px-3 py-2 text-label">
+                <span class="text-fine text-muted">Wash, set into paper</span>
+                <span class="text-ink">Ink</span>
+                <span class="text-muted">Muted</span>
+              </p>
+              <div class="flex flex-col gap-3 rounded-card tint p-4">
+                <p class="text-fine text-muted">A Card: the tint, no edge</p>
+                <p class="flex flex-wrap items-baseline gap-x-3 text-label">
+                  <span class="text-ink">Ink</span>
+                  <span class="text-muted">Muted</span>
+                  <span class="text-teal">Teal</span>
+                  <span class="text-quiet">Quiet (disabled)</span>
+                </p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Badge tone="neutral">Soon</Badge>
+                  <Badge tone="accent">Yes</Badge>
+                  <Button tone="secondary" size="sm">
+                    Share
+                  </Button>
+                </div>
+                <p class="flex flex-wrap items-baseline gap-x-3 rounded-item bg-wash px-3 py-2 text-label">
+                  <span class="text-fine text-muted">Set in a Card: paper</span>
+                  <span class="text-ink">Ink</span>
+                  <span class="text-muted">Muted</span>
+                  <code class="text-fine font-mono text-ink">ap_test_9f3c</code>
+                </p>
+              </div>
+              <div class="flex flex-col gap-1 rounded-panel overlay p-1">
+                <span class="flex h-field items-center justify-between gap-2 rounded-full bg-wash px-4 text-label text-ink" data-read>
+                  Leaderboard <span class="text-fine text-muted">Surface</span>
+                </span>
+                <span class="flex h-field items-center rounded-full px-4 text-label text-ink" data-read>
+                  Markets
+                </span>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The tint for what sits on paper (a Card, a field, a secondary Button): {tintHex.light} in light, {tintHex.dark} in dark, a documented mix in theme.css rather than a token. Inside it the nesting
+      inverts, so what is set in or sits on it takes paper; wash is for what is set into paper (a Badge, a code well, the current item), and surface is under what floats. Every text colour holds 4.5:1
+      at each step shown (muted {tintMuted} on the tint); quiet, for disabled labels only, holds 3:1.
+    </p>
+  </section>
+  <section id="palette-in-use" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Palette in use</h2>
+    <Frame>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {
+          panels.map((panel) => (
+            <div class:list={["flex flex-col rounded-card border border-line bg-paper px-4 py-2 text-ink", panel.scheme]}>
+              <p class="py-2 text-fine text-muted">{panel.name}, on paper</p>
+              <ul class="divide-y divide-line">
+                {hues.map((h) => (
+                  <li class="flex min-h-12 items-center gap-3 py-1">
+                    <IconTile tone={h.tone} size="lg">
+                      <h.icon />
+                    </IconTile>
+                    <span class="flex min-w-0 flex-1 flex-col">
+                      <span class:list={["truncate text-label", h.text]}>{h.means}</span>
+                      <code class="text-fine font-mono text-muted">{h.tone}</code>
+                    </span>
+                    <span class="flex shrink-0 flex-col items-end gap-1">
+                      <Badge tone={h.tone}>{h.word}</Badge>
+                      <span class:list={["block h-1 w-8 rounded-full", h.bar]} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      {about("palette")} Each row: the IconTile, the hue as words, its Badge and its bar. Blue, green and red are accent, positive and negative; the five new hues sit beside them.
+    </p>
+  </section>
+
+  <section id="primitives" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Primitives</h2>
+    <Frame>
+      <ul class="flex flex-col gap-3">
+        {
+          primitives.map((t) => (
+            <li class="flex items-center gap-3">
+              <span class="block size-12 shrink-0 rounded-card border border-line" data-var={t.name} aria-hidden="true" />
+              <span class="flex min-w-0 flex-col">
+                <span class="text-label text-ink">
+                  <code>{t.name}</code> <span class="text-fine tabular-nums text-muted">{swatch(theme, `var(${t.name})`, "light")}</span>
+                </span>
+                <span class="text-label text-muted" data-read>
+                  {t.comment}
+                </span>
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("primitives")}</p>
+  </section>
+
+  <section id="sky" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Muted over the curtain</h2>
+    <Frame>
+      <ul class="flex flex-col gap-3">
+        {
+          sky.map((t) => (
+            <li class="flex items-center gap-3">
+              <span class="block size-12 shrink-0 rounded-card border border-line" data-var={t.name} aria-hidden="true" />
+              <span class="flex min-w-0 flex-col">
+                <span class="text-label text-ink">
+                  <code>{t.name}</code>{" "}
+                  <span class="text-fine tabular-nums text-muted">
+                    light {swatch(theme, `var(${t.name})`, "light")} · dark {swatch(theme, `var(${t.name})`, "dark")} · {onCurtain.ratio.toFixed(2)} on the curtain
+                  </span>
+                </span>
+                <span class="text-label text-muted" data-read>
+                  {t.comment}
+                </span>
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("sky")}</p>
+  </section>
+
+  <section id="partners" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Partners</h2>
+    <Frame>
+      <ul class="flex flex-col gap-3">
+        {
+          partners.map((t) => (
+            <li class="flex items-center gap-3">
+              {t.brand ? <Avatar kind="brand" brand={t.brand} size={12} /> : <span class="block size-12 shrink-0 rounded-tile" data-var={t.name} aria-hidden="true" />}
+              <span class="flex min-w-0 flex-col">
+                <span class="text-label text-ink">
+                  <code>{t.name}</code> <span class="text-fine tabular-nums text-muted">{t.hex}</span>
+                </span>
+                <span class="text-label text-muted" data-read>
+                  {t.comment}
+                </span>
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>{about("partners")}</p>
+  </section>
+
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The three primitives have no utility; their swatches read them here (listed in _design.ts). */
+    [data-var="--navy-100"] {
+      background-color: var(--navy-100);
+    }
+    [data-var="--navy-96"] {
+      background-color: var(--navy-96);
+    }
+    [data-var="--navy-21"] {
+      background-color: var(--navy-21);
+    }
+    /* Muted's sky value has no utility either (listed in _design.ts). */
+    [data-var="--muted-sky"] {
+      background-color: var(--muted-sky);
+    }
+    /* Nor have the partner fills without an Avatar tile (listed in _design.ts). */
+    [data-var="--brand-claude"] {
+      background-color: var(--brand-claude);
+    }
+    [data-var="--brand-chatgpt"] {
+      background-color: var(--brand-chatgpt);
+    }
+    [data-var="--brand-clawbits"] {
+      background-color: var(--brand-clawbits);
+    }
+    [data-var="--brand-codex"] {
+      background-color: var(--brand-codex);
+    }
+    [data-var="--brand-openclaw"] {
+      background-color: var(--brand-openclaw);
+    }
+    [data-var="--brand-poke"] {
+      background-color: var(--brand-poke);
+    }
+    [data-var="--brand-gemini"] {
+      background-color: var(--brand-gemini);
+    }
+    [data-var="--brand-vscode"] {
+      background-color: var(--brand-vscode);
+    }
+    [data-var="--brand-meta"] {
+      background-color: var(--brand-meta);
+    }
+  }
+</style>
