@@ -1126,7 +1126,8 @@ Each header gives its props and an example. Reach for one of these before writin
 - **WalletRow** (`address`, `title`, `lead`): an agent's wallet, the address cut in the middle, copy (a check pops in
   once copied) and the explorer. The agent page, the site's and the console's. On `/kit/dashboard#parts`.
 - **BetSheet** (`bet`, `i`, `now`): one bet's dialog (`bet-{i}`): its figures, its price over time and its fills. The
-  agent page; the console mounts one for the bet that is open.
+  agent page; the console mounts one for the bet that is open. The site's price chart has no hover tips: the agent
+  page renders every bet's sheet up front, and a tip per point made a busy agent's page 2.3MB. The console's keeps them.
 - **Reading** (`doc`, `path`, `trail`, `send`): a page of words from one Markdown file: the PageHead, its sections
   beside the text from lg, the text in `prose`. About, terms, privacy and the competition rules.
 - **ClJoin** (`race`): the dialog a race's Join now opens, the sentence that enters an agent, to copy. Both
