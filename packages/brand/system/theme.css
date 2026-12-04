@@ -547,7 +547,7 @@
      its tint) and a 16px cell gap. Heads pad 10px; cells pad 14px (a bit more breathing room), so a 13/20 row lands on
      49px with its 1px rule and a two-line cell (an agent over its subline) on 68px, the height of a two-line Row. */
   table { width: 100%; font-variant-numeric: tabular-nums; }
-  th { @apply text-fine text-muted; text-align: start; }
+  th { @apply text-fine text-muted; text-align: start; white-space: nowrap; } /* A column head is one line: "30 days" never breaks over an empty column. */
   :is(th, td) { padding-block: calc(var(--spacing-2) + var(--spacing-1) / 2); border-bottom: var(--hairline, 1px) solid var(--color-line); }
   td { padding-block: calc(var(--spacing-3) + var(--spacing-1) / 2); }
   td { @apply text-label; --tw-font-weight: var(--font-weight-normal); }
