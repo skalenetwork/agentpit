@@ -779,11 +779,11 @@ const SCOPE = SOURCES.flatMap((source) => {
   return existsSync(dirname(path)) ? readdirSync(dirname(path)).filter((f) => glob.match(f)).map((f) => join(dirname(path), f)) : [];
 });
 const rel = (path: string) => relative(WEB, path);
-/** The console's files on the system: its twins and the screens moved so far (each joins as it moves). */
+/** Every console file that can carry a class, found on disk: its twins, its screens, its frame and index.html. */
 const APP = resolve(WEB, "../app");
 const CONSOLE = [
-  ...["src/system", "src/site"].flatMap((dir) => readdirSync(join(APP, dir)).filter((f) => f.endsWith(".tsx")).map((f) => join(APP, dir, f))),
-  ...["index.html", "src/shell.tsx", "src/pages/agents.tsx", "src/pages/agent.tsx", "src/pages/add.tsx", "src/pages/account.tsx", "src/pages/sign-in.tsx", "src/pages/auth-callback.tsx"].map((f) => join(APP, f)),
+  ...["src", "src/pages", "src/system", "src/site"].flatMap((dir) => readdirSync(join(APP, dir)).filter((f) => f.endsWith(".tsx")).map((f) => join(APP, dir, f))),
+  join(APP, "index.html"),
 ];
 const SHEETS = readdirSync(SHARED).filter((f) => f.endsWith(".css")).map((f) => join(SHARED, f));
 const RECIPES = readdirSync(SHARED).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(SHARED, f));

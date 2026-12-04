@@ -3,26 +3,25 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { Component, type ReactNode, useEffect, useState } from "react";
 import { describe, stale } from "./errors";
 import { reloading, reloadOnce } from "./reload";
+import { EmptyState } from "./site/EmptyState";
+import { Button } from "./system/Button";
 
 /*
- * Loading, failure and crash states with no styling of their own: the design
- * session restyles them (or swaps in kit components) without touching the
- * logic. `data-state` marks each one for styling and for tests.
+ * Loading, failure and crash states, on the system: loading is a muted status line; a failure is the system's
+ * EmptyState (a panel saying what went wrong) with Try again, or Reload when only a new page helps; a crash is the
+ * same, alone on the page. `data-state` marks each one for tests.
  */
 
 export const Loading = ({ label = "Loading" }: { label?: string }) => (
-  <p data-state="loading" aria-busy="true" role="status">
-    {label}
+  <p data-state="loading" aria-busy="true" role="status" className="text-label text-muted">
+    {label}…
   </p>
 );
 
 /**
- * For numbers saved from an earlier visit, shown while the current ones load
- * (`refreshing` in `api.ts`). Spread on the element that holds them:
- * `<div {...marked(old)} className={`${REFRESHING} ...`}>`.
+ * For numbers saved from an earlier visit, shown while the current ones load (`refreshing` in `api.ts`). Spread on the
+ * element that holds them: `<div {...marked(old)}>`. The dim is the system's (theme.css, [data-refreshing]).
  */
-/** The dim itself is the system's (theme.css, [data-refreshing]); screens on the old theme still pass this. */
-export const REFRESHING = "";
 export const marked = (refreshing: boolean) => (refreshing ? { "data-refreshing": "", "aria-busy": true } : {});
 
 export const Failure = ({ error, onRetry }: { error: unknown; onRetry?: () => void }) => {
@@ -33,12 +32,14 @@ export const Failure = ({ error, onRetry }: { error: unknown; onRetry?: () => vo
     if (stale(error)) setUpdating(reloadOnce());
   }, [error]);
   if (updating) return <Loading label="Updating AgentPit" />;
+  const reload = action === "reload" || !onRetry;
   return (
     <div data-state="error" role="alert">
-      <p>{text}</p>
-      <button type="button" onClick={action === "reload" || !onRetry ? () => location.reload() : onRetry}>
-        {action === "reload" || !onRetry ? "Reload" : "Try again"}
-      </button>
+      <EmptyState title={text}>
+        <Button tone="secondary" size="sm" onClick={reload ? () => location.reload() : onRetry}>
+          {reload ? "Reload" : "Try again"}
+        </Button>
+      </EmptyState>
     </div>
   );
 };
@@ -95,7 +96,7 @@ class Boundary extends Component<{ children: ReactNode; onReset: () => void }, B
     const { error } = this.state;
     if (error === null) return this.props.children;
     return (
-      <main data-state="crashed">
+      <main data-state="crashed" className="mx-auto flex w-full max-w-narrow grow flex-col justify-center p-5">
         <Failure
           error={error}
           onRetry={() => {

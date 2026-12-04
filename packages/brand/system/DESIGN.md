@@ -4,9 +4,8 @@ The refreshed AgentPit look as a small, closed system: a light page under the cu
 Allo Display sentences with inline chips, Allo UI for everything you read and click. Two layers share the tokens: the
 hero layer (Sentences, chips, stickers, the curtain and the handwritten note) speaks big and soft; the interface layer
 (controls, cards, lists, tables, dialogs, the header and footer) is quiet and compact, set almost entirely in 13/20 with
-tinted cards (a slight fill, no edge) and 28px controls. It drives the whole site: every page renders through `Page`.
-Only the console app (`app/`) is still on the old theme (`packages/brand/theme.css`). The dev-only `/kit` pages
-document it.
+tinted cards (a slight fill, no edge) and 28px controls. It drives the whole site and the console app (`app/`): every
+page renders through `Page`, the console's through its React twin. The dev-only `/kit` pages document it.
 
 | File | What it is |
 | --- | --- |
@@ -91,7 +90,7 @@ document it.
 9. Motion: `transition-colors` and `transition-opacity` need nothing else (150ms, ease-out). Any other movement lives
    in a component's style and reads `var(--duration-*)` and `var(--ease-*)`. The spring always runs on
    `--duration-base`. Under reduced motion only fades remain.
-10. One system: nothing on the site imports the old theme (`packages/brand/theme.css`, the console app's until it moves).
+10. One system: the site and the console load the same theme and the same component sheets, and nothing else.
 11. Before you finish UI work, run the checks at the end of this file and look at `/kit` in light and in dark.
 
 ## Need X, use Y
@@ -1149,9 +1148,9 @@ Each header gives its props and an example. Reach for one of these before writin
 
 ## Old theme to new
 
-The site is all on the system. The class-by-class rename map lives in one place, `web/src/components/system/renames.ts`:
-the class gate prints its fix for every old class it finds, and the console app (`app/`, still on the old theme) moves
-by it. The main token moves: `faint` and
+The site and the console are all on the system; the old theme is gone. The class-by-class rename map lives in one place,
+`web/src/components/system/renames.ts`: the class gate prints its fix for every old class it finds, in either app. The
+main token moves: `faint` and
 `surface` as a fill become `muted` and `wash`; `signal` and the logo tint become `accent`; `up` and `down` become
 `positive` and `negative` (or `live`); `yes` and `no` become Badge tones; `scrim` and `shadow-overlay` become the
 `overlay` material; `font-normal` and `font-medium` are deleted because the roles set them; `series-*` becomes the

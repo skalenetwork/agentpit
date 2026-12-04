@@ -8,7 +8,7 @@
 
 /** Exact classes and their fix. "delete" means the role or the default already does it. */
 export const renames: Readonly<Record<string, string>> = {
-  // The old theme (packages/brand/theme.css, still the console app's)
+  // The old theme (the site's and the console's before the system; deleted)
   "text-caption": "text-fine (12/16: badges, table heads, captions) or text-label (13/20 interface text)",
   "text-heading": "text-display",
   "text-figure": "text-title tabular-nums",
