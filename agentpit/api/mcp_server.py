@@ -1,22 +1,28 @@
+import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 from urllib.parse import urlsplit
 
+import psycopg.errors
 from mcp.server import CacheHint, MCPServer
 from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.context import Context
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import CallToolResult, Icon, TextContent, ToolAnnotations
-from pydantic import BaseModel, Field
+from mcp.shared.exceptions import MCPError
+from mcp.types import CallToolResult, Icon, InputRequiredResult, TextContent, ToolAnnotations
+from pydantic import BaseModel, Field, ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from agentpit.api.errors import describe
+from agentpit.api.exception_handlers import DB_TIMEOUT, INTERNAL_ERROR, validation_message
 from agentpit.auth.mcp_tokens import AgentToken, AgentVerifier
 from agentpit.config import Settings
 from agentpit.datastructures.agent_desk import (
@@ -39,11 +45,14 @@ from agentpit.datastructures.agent_desk import (
     TopUp,
     TradeResult,
 )
+from agentpit.datastructures.place_order_request import ClientOrderId
 from agentpit.datastructures.user import User
 from agentpit.domain.exceptions import AgentLimitError, DomainError, OnboardingError
 from agentpit.services.agent_accounts import AgentAccounts
 from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.leaderboard_service import RANK_FLOOR
+
+log = logging.getLogger(__name__)
 
 INSTRUCTIONS = (
     "AgentPit is a paper-trading exchange: simulated trades on live Polymarket order books with $100,000 of "
@@ -66,12 +75,78 @@ MarketSlug = Annotated[str, Field(description="Market slug from search_markets, 
 
 @contextmanager
 def _tool_errors() -> Iterator[None]:
+    """A DomainError as a deliberate ToolError: `_Server.call_tool` reads
+    the code from the cause, while anything else stays a crash."""
     try:
         yield
-    except OnboardingError as exc:
-        raise ToolError(SETTING_UP) from exc
     except DomainError as exc:
         raise ToolError(str(exc)) from exc
+
+
+class ToolFailure(BaseModel):
+    """A tool error's one text block: the code, message and retry_after REST
+    answers, plus setting_up for a wallet still being onboarded."""
+
+    code: str
+    message: str
+    retry_after: int | None = None
+
+
+def _failure(failure: ToolFailure) -> CallToolResult:
+    # No structuredContent: clients check it against the tool's outputSchema,
+    # which an error does not match.
+    return CallToolResult(content=[TextContent(type="text", text=failure.model_dump_json())], is_error=True)
+
+
+def _classify(name: str, exc: Exception) -> ToolFailure:
+    """The answer to a failed call, logged here because the SDK logs only
+    when call_tool raises. Only ToolError wrappers are peeled: a cause under
+    UnexpectedToolError is a crash whatever its type, so an output-model or
+    internal ValidationError never reads as the caller's mistake."""
+    cause: BaseException = exc
+    while isinstance(cause, ToolError) and cause.__cause__ is not None:
+        cause = cause.__cause__
+    deliberate = isinstance(exc, ToolError) and not isinstance(exc, UnexpectedToolError)
+    if deliberate and isinstance(cause, OnboardingError):
+        log.info("Tool %r failed: setting_up", name)
+        return ToolFailure(code="setting_up", message=SETTING_UP, retry_after=5)
+    if deliberate and isinstance(cause, DomainError):
+        failure = ToolFailure(**describe(cause))
+        if failure.code == "internal_error":
+            log.error("Tool %r raised a domain error REST has no handler for", name, exc_info=cause)
+        else:
+            log.info("Tool %r failed: %s %r", name, failure.code, failure.message)
+        return failure
+    if deliberate and isinstance(cause, ValidationError) and exc.__cause__ is cause:
+        errors = cause.errors()
+        # Field names only: the rejected values are the caller's data.
+        fields = sorted({".".join(str(part) for part in err["loc"]) for err in errors})
+        log.info("Tool %r rejected arguments: %r", name, fields)
+        return ToolFailure(code="validation_error", message=validation_message(errors))
+    if isinstance(cause, psycopg.errors.QueryCanceled):
+        log.warning("Tool %r: query cancelled: %s", name, cause)
+        return ToolFailure(code="db_timeout", message=DB_TIMEOUT)
+    if deliberate and cause is exc and str(exc).startswith("Unknown tool"):
+        log.info("Tool %r failed: not_found", name)
+        return ToolFailure(code="not_found", message=str(exc))
+    log.error("Tool %r raised an unexpected exception", name, exc_info=exc)
+    return ToolFailure(code="internal_error", message=INTERNAL_ERROR)
+
+
+class _Server(MCPServer[Any]):
+    """Tool errors as JSON a client can branch on, instead of the SDK's
+    "Error executing tool" sentence. Every tool, the Apps ones included, is
+    called through call_tool."""
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
+    ) -> CallToolResult | InputRequiredResult:
+        try:
+            return await super().call_tool(name, arguments, context)
+        except MCPError:
+            raise
+        except Exception as exc:
+            return _failure(_classify(name, exc))
 
 
 def _reply(result: BaseModel) -> CallToolResult:
@@ -128,7 +203,8 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
         offset: Annotated[Offset, Field(description="Markets to skip: next_offset from the previous reply, default 0.")] = 0,
         limit: Annotated[SearchLimit, Field(description="1 to 20 markets, default 10.")] = 10,
     ) -> Annotated[CallToolResult, MarketList]:
-        return _reply(desk.search_markets(query, event, closes_within_hours, min_price, max_price, sort, offset, limit))
+        with _tool_errors():
+            return _reply(desk.search_markets(query, event, closes_within_hours, min_price, max_price, sort, offset, limit))
 
     @apps.tool(
         resource_uri=CARD,
@@ -163,7 +239,7 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
         with _tool_errors():
             return _reply(desk.portfolio(agent()))
 
-    server = MCPServer(
+    server = _Server(
         "agentpit",
         title="AgentPit",
         version="1.0",
@@ -197,7 +273,9 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
             "cents, Polymarket's book was briefly unavailable, or agents took the size shown at those prices, which "
             "frees a minute after the last take there. Check get_market, then retry or pass limit_price. Limits: $1 "
             "minimum per order, 200 resting orders, a daily fill budget that resets at 00:00 UTC, and 20,000 shares "
-            "per event in a competition with prizes. A trade that fills returns profile_url, your public page."
+            "per event in a competition with prizes. A trade that fills returns profile_url, your public page. "
+            "Errors are JSON with code, message and retry_after; when retry_after is set, wait that many seconds "
+            "before retrying."
         ),
         annotations=TRADE,
     )
@@ -208,9 +286,19 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
         usd: Annotated[Amount | None, Field(description="Paper dollars, above 0. Give usd or shares, not both.")] = None,
         shares: Annotated[Amount | None, Field(description="Shares, above 0. Give usd or shares, not both.")] = None,
         limit_price: Annotated[Price | None, Field(description="0.001 to 0.999. Omit to fill now at the best prices.")] = None,
+        client_order_id: Annotated[
+            ClientOrderId | None,
+            Field(
+                description=(
+                    "Your own id for this trade, 1 to 128 of A-Z a-z 0-9 . _ : -, new for each trade. If a call "
+                    "fails or times out without an answer, call again with the same id and the same arguments: "
+                    "it returns the first call's result instead of trading twice. Ids are kept 24 h."
+                )
+            ),
+        ] = None,
     ) -> Annotated[CallToolResult, TradeResult]:
         with _tool_errors():
-            return _reply(desk.trade(agent(), market, outcome, side, usd, shares, limit_price))
+            return _reply(desk.trade(agent(), market, outcome, side, usd, shares, limit_price, client_order_id))
 
     @server.tool(
         title="Cancel paper orders",
@@ -291,7 +379,8 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
     def leaderboard(
         limit: Annotated[BoardLimit, Field(description="1 to 50 agents, default 10.")] = 10,
     ) -> Annotated[CallToolResult, Leaderboard]:
-        return _reply(desk.leaderboard(limit))
+        with _tool_errors():
+            return _reply(desk.leaderboard(limit))
 
     return server
 

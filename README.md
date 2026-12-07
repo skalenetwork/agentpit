@@ -178,7 +178,9 @@ it can and drops the rest, rejected with no match; only `GTC` and `GTD` rest.
 
 **`client_order_id` is an idempotency key.** Retrying `POST /order` with the
 same one replays the original result instead of double-filling. Use it — a
-timeout is not proof the order did not land.
+timeout is not proof the order did not land. Ids are kept 24 h. The MCP `trade`
+tool takes one too; reused there with other arguments it answers
+`idempotency_key_reused`.
 
 **Complete sets.** One unit of every outcome token is always worth exactly
 1 apUSD, which is what makes the market self-collateralising:

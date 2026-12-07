@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import time
 from datetime import UTC, datetime
@@ -19,10 +20,19 @@ from agentpit.datastructures.market_state import MarketState
 from agentpit.datastructures.user import User
 from agentpit.db.table_read import TableRead
 from agentpit.db.table_write import TableWrite
-from agentpit.domain.exceptions import AgentLimitError
+from agentpit.domain.exceptions import (
+    AgentLimitError,
+    IdempotencyKeyReusedError,
+    OnboardingError,
+    RateLimitedError,
+    SettlementPendingError,
+    TradingPausedError,
+)
 from agentpit.services.agent_accounts import AgentAccounts
+from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.leaderboard_service import RANK_FLOOR
 from tests.db_helpers import fresh_test_db
+from tests.onchain._helpers import create_market, fresh_client, house, register
 from tests.schema_compat import breaks
 
 MODERN = "2026-07-28"
@@ -36,6 +46,22 @@ def _agent() -> User:
     return AgentAccounts(fresh_test_db(), lambda *_: pytest.fail("agent_for must not onboard")).agent_for(
         "user_owner", "Claude", None, None
     )
+
+
+def _ready() -> User:
+    agent = _agent()
+    with fresh_test_db().write() as conn:
+        TableWrite.mark_user_onboarded(conn, agent.user_id)
+    return agent
+
+
+def _error(result: dict[str, Any]) -> dict[str, Any]:
+    """A tool error: isError, no structuredContent, one text block of JSON."""
+    assert result["isError"] is True and "structuredContent" not in result
+    [block] = result["content"]
+    body = json.loads(block["text"])
+    assert set(body) == {"code", "message", "retry_after"}
+    return body
 
 
 def _call(client: TestClient, key: str, method: str, params: dict[str, Any], name: str | None = None) -> Any:
@@ -100,6 +126,11 @@ def test_modern_tools_list_carries_nine_annotated_tools():
     assert tools["cancel"]["annotations"]["destructiveHint"] is False
     assert tools["enroll"]["annotations"]["idempotentHint"] is True
     assert (result["ttlMs"], result["cacheScope"]) == (3_600_000, "public")
+    trade = tools["trade"]["inputSchema"]
+    assert trade["properties"]["client_order_id"]["anyOf"][0] == {
+        "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"
+    }
+    assert "client_order_id" not in trade["required"]
 
 
 def test_replies_still_pass_the_output_schemas_clients_cached():
@@ -212,6 +243,7 @@ def test_trade_refuses_an_amount_above_1e15_with_the_validation_message(house_bo
     text = result["content"][0]["text"]
     assert result["isError"] is True
     assert "less than or equal" in text and text != "Error executing tool trade"
+    assert _error(result)["code"] == "validation_error" and "1e+303" not in text
 
 
 def test_legacy_initialize_carries_the_instructions_and_served_icons():
@@ -274,7 +306,11 @@ def test_rename_changes_the_name_and_refuses_a_taken_or_malformed_one():
 
     assert renamed["isError"] is False and renamed["structuredContent"] == {"agent": "Ziggy"}
     assert taken["isError"] is True and "already in use" in taken["content"][0]["text"]
+    assert _error(taken) == {"code": "conflict", "message": f"Handle '{other.handle}' is already in use", "retry_after": None}
     assert malformed["isError"] is True
+    refused = _error(malformed)
+    assert refused["code"] == "validation_error" and refused["message"].startswith("name: ")
+    assert "two words" not in malformed["content"][0]["text"]
     with db.read() as conn:
         stored = TableRead.get_user_by_userid(conn, agent.user_id)
     assert stored is not None and stored.handle == "Ziggy"
@@ -360,3 +396,88 @@ def test_with_no_room_for_its_agent_a_tool_says_why_and_reads_still_work(monkeyp
     assert refused["isError"] is True
     assert "at most 10 agents per account" in refused["content"][0]["text"]
     assert board["isError"] is False
+
+
+TRADE_ARGS = {"market": "will-it-rain", "outcome": "Yes", "side": "buy", "shares": 1}
+
+
+@pytest.mark.parametrize(
+    ("raised", "code", "retry_after"),
+    [
+        (RateLimitedError("rate_limited", "slow down", 2.5), "rate_limited", 3),
+        (RateLimitedError("too_many_inflight_orders", "too many orders in flight", 1), "too_many_inflight_orders", 1),
+        (TradingPausedError(), "trading_paused", 30),
+        (SettlementPendingError(), "settlement_pending", 5),
+        (IdempotencyKeyReusedError("c-1"), "idempotency_key_reused", None),
+    ],
+    ids=["rate-limited", "inflight", "trading-paused", "settlement-pending", "idempotency-key-reused"],
+)
+def test_a_refused_trade_answers_rests_code_and_wait(monkeypatch, raised, code, retry_after):
+    def refuse(*_args, **_kwargs):
+        raise raised
+
+    monkeypatch.setattr(AgentDesk, "trade", refuse)
+    key = _ready().api_key
+    with TestClient(app) as client:
+        result = _call(client, key, "tools/call", {"name": "trade", "arguments": TRADE_ARGS}, "trade")
+
+    assert _error(result) == {"code": code, "message": str(raised), "retry_after": retry_after}
+
+
+def test_a_wallet_still_onboarding_says_setting_up_and_when_to_retry(monkeypatch):
+    def onboarding(self, user):
+        raise OnboardingError("the chain refused the approval at block 12")
+
+    monkeypatch.setattr(AgentAccounts, "ready", onboarding)
+    key = _agent().api_key
+    with TestClient(app) as client:
+        result = _call(client, key, "tools/call", {"name": "portfolio", "arguments": {}}, "portfolio")
+
+    body = _error(result)
+    assert (body["code"], body["retry_after"]) == ("setting_up", 5)
+    assert "block 12" not in result["content"][0]["text"]
+
+
+def test_an_unknown_tool_is_not_found():
+    key = _agent().api_key
+    with TestClient(app) as client:
+        result = _call(client, key, "tools/call", {"name": "buy_everything", "arguments": {}}, "buy_everything")
+
+    assert _error(result)["code"] == "not_found"
+
+
+def test_a_crash_is_an_internal_error_that_keeps_its_traceback_in_the_log(monkeypatch, caplog):
+    def broken(self, limit=10):
+        raise ZeroDivisionError("internal detail")
+
+    monkeypatch.setattr(AgentDesk, "leaderboard", broken)
+    key = _agent().api_key
+    with caplog.at_level(logging.INFO, logger="agentpit.api.mcp_server"), TestClient(app) as client:
+        result = _call(client, key, "tools/call", {"name": "leaderboard", "arguments": {}}, "leaderboard")
+
+    assert _error(result) == {"code": "internal_error", "message": "Internal Server Error", "retry_after": None}
+    assert "internal detail" not in result["content"][0]["text"]
+    [record] = [r for r in caplog.records if r.name == "agentpit.api.mcp_server" and r.levelno == logging.ERROR]
+    assert record.exc_info is not None
+
+
+def test_a_trade_retried_with_its_client_order_id_trades_once(house_book):
+    client = fresh_client()
+    key = register(client)["api_key"]
+    market = create_market(client)
+    house_book(market["erc1155_tokens"][0][0], asks=(("0.4", "50"),), user=house(client))
+    args = {"market": market["slug"], "outcome": "YES", "side": "buy", "shares": 10, "client_order_id": "retry-1"}
+
+    with TestClient(app) as mcp:
+        first, again, other = (
+            _call(mcp, key, "tools/call", {"name": "trade", "arguments": arguments}, "trade")
+            for arguments in (args, args, {**args, "shares": 11})
+        )
+
+    answer = ("order_id", "status", "filled_shares", "avg_price", "usd")
+    assert first["isError"] is False and first["structuredContent"]["status"] == "filled"
+    assert [again["structuredContent"][k] for k in answer] == [first["structuredContent"][k] for k in answer]
+    assert _error(other)["code"] == "idempotency_key_reused"
+    with fresh_test_db().read() as conn:
+        orders = conn.execute("SELECT COUNT(*) AS n FROM orders WHERE API_KEY = %s", (key,)).fetchone()["n"]
+    assert orders == 1
