@@ -39,7 +39,10 @@
     };
     const sheet = (key) => {
       if (!sheets.has(key)) {
-        const html = fetch(`${src}/${encodeURIComponent(key)}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))));
+        // A sheet that has not come in ten seconds counts as failed, so the wait always ends in the sheet or Try again.
+        const html = fetch(`${src}/${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) }).then((r) =>
+          r.ok ? r.text() : Promise.reject(new Error(String(r.status))),
+        );
         html.catch(() => sheets.delete(key));
         sheets.set(key, html);
       }
@@ -60,6 +63,8 @@
           fill(next.firstElementChild, [...next.parentElement.children].filter((part) => part !== next));
         })
         .catch(() => {
+          // A reply that was not a sheet is not kept either, so the next open asks again.
+          sheets.delete(key);
           if (key !== shown) return;
           state = "failed";
           wait(failed);
@@ -70,8 +75,14 @@
     document.addEventListener("click", (event) => {
       const opener = event.target instanceof Element ? event.target.closest("[popovertarget][data-item]") : null;
       if (!opener || opener.getAttribute("popovertarget") !== dialog.id) return;
+      // The shown bet's own opener is left to the browser, whose toggle closes the dialog.
       const key = opener.getAttribute("data-item") || "";
-      if (key && (key !== shown || state === "failed")) open(key);
+      if (!key || (key === shown && state !== "failed")) return;
+      // Another bet's opener (or a failed one's), reached from the keyboard while the dialog is open (a click would have
+      // closed it first): the browser would toggle the open dialog shut. Closing it here makes that toggle open it
+      // again, on this bet.
+      if (dialog.matches(":popover-open") && !dialog.contains(opener)) dialog.hidePopover();
+      open(key);
     });
   }
 }
