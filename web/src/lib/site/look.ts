@@ -33,6 +33,14 @@ const clients: Readonly<Record<Client, Sticker>> = {
 const tilted = <T extends { label: string; sticker: Sticker }>(list: readonly T[], first: Tilt): Option[] =>
   list.map((o, i) => ({ label: o.label, sticker: o.sticker, tilt: i % 2 ? (-first as Tilt) : first }));
 
+/**
+ * The most letters the trade sentence's two rotating chips may hold between them, the longest "who" with the longest
+ * "what": the page reserves their room from the first paint (Sentence's hidden copy), so a longer pair would leave a
+ * blank row under the words, and push a word onto it each time the chips came round to it. Measured at display size
+ * with wide letters (M, W): 22 keep one line from lg (1440 and up is tightest), 20 keep a 360px phone to two rows.
+ */
+export const TRADE_LETTERS = 20;
+
 /** A worded outcome (a team, a name): not Yes/No or a direction, not "Not …", not a bare threshold like "↓ 1,750". */
 export const worded = (f: Fill): boolean =>
   !["Yes", "No", "Up", "Down", "Over", "Under"].includes(f.label) && !f.label.startsWith("Not ") && /^[\p{L}][\p{L}\s.'&-]*$/u.test(f.label) && f.label.length <= 12 && f.name.length <= 12;
@@ -82,18 +90,22 @@ export const look = ({ held, days, list, agents, now }: LookInput): Look => {
   const live = race?.phase === "live";
   const prizes = race && race.prizes.length > 0 ? race.prizes : undefined;
   // The newest worded trades, each with its ticket (the agent's position on that outcome and side), so who, what and
-  // the tickets that flip beside them always line up.
+  // the tickets that flip beside them always line up. A trade that would take the longest who and what past
+  // TRADE_LETTERS is passed over.
   const ticketFor = (f: Fill) => {
     const card = held?.cards.find((c) => c.slug === f.slug);
     return card ? ticketOf(card, card.bets.filter((b) => b.agent === f.address && b.row === f.row && b.side === f.side)) : null;
   };
-  const trades = fills(held, 30, 1)
-    .filter(worded)
-    .flatMap((f) => {
-      const ticket = ticketFor(f);
-      return ticket ? [{ ...f, ticket }] : [];
-    })
-    .slice(0, 6);
+  const trades: (Fill & { ticket: Ticket })[] = [];
+  let [who, what] = [0, 0];
+  for (const f of fills(held, 30, 1).filter(worded)) {
+    if (trades.length === 6) break;
+    const [longest, longestWhat] = [Math.max(who, f.name.length), Math.max(what, f.label.length)];
+    const ticket = longest + longestWhat <= TRADE_LETTERS ? ticketFor(f) : null;
+    if (!ticket) continue;
+    trades.push({ ...f, ticket });
+    [who, what] = [longest, longestWhat];
+  }
 
   // The rival rotates through roles a stranger understands, each true right now: the size of the field, the #1 agent,
   // the best agent on an app the "Your …" chip never shows, and the last champion. A role whose data is missing is

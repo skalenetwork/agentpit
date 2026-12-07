@@ -44,7 +44,8 @@
     return span;
   };
 
-  const all = [...root.querySelectorAll("[data-token], [data-copy]")].map((el) => {
+  // The sentence's hidden copy (Sentence's data-ghost) only keeps room for the chips: it never moves.
+  const all = [...root.querySelectorAll("[data-token], [data-copy]")].filter((el) => !el.closest("[data-ghost]")).map((el) => {
     const text = el.querySelector(".text");
     text.replaceChildren(...keyed(text.textContent).map(letter));
     return { el, text, sizer: el.querySelector(".sizer"), layers: [...el.querySelectorAll(".layer")], labels: JSON.parse(el.dataset.labels), at: 0 };

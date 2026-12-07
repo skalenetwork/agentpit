@@ -6,10 +6,12 @@
  * (small, behind), each at its own angle and floating on its own beat. As the page scrolls they fly off, up and out,
  * the near ones fastest, turning and fading, so the next screens are clear; a ticket under the pointer stops floating
  * and tilts (Ticket). Each place keeps a set distance from the screen's middle, so on a narrower screen the tickets
- * close in on the edges rather than on the words. Below lg the five biggest lie smaller above and below the words instead
- * (no room beside them), the words leaving them their room on any screen (reveal.js). Still with reduced motion; without a scroll timeline they
- * stay where they lie. Last in the page (Landing's `decor` slot), so it paints over the sentences with no stacking of
- * its own and under the fixed header.
+ * close in on the edges rather than on the words. Below lg the five biggest lie smaller above and below the words
+ * instead (no room beside them), the words leaving them their room on any screen (the room it asks of the first
+ * Sentence, which Landing marks shared); without anchor positioning only those above, since the two below hang
+ * from the words' foot. All of it is placed by the style, so the first paint has every ticket where it
+ * stays. Still with reduced motion; without a scroll timeline they stay where they lie. Last in the page (Landing's
+ * `decor` slot), so it paints over the sentences with no stacking of its own and under the fixed header.
  *
  *   <Landing … hero="display"><TicketScatter slot="decor" set={tickets(held)} now={now} /></Landing>
  */
@@ -40,11 +42,6 @@ const places: readonly { place: number; depth: Depth; side: "left" | "right"; to
   { place: 5, depth: "far", side: "left", tone: "dark" },
   { place: 11, depth: "far", side: "right", tone: "dark" },
 ];
-// Below lg, the room the tickets above and below the words take, in px: the left one's foot under the header (its centre
-// 240px down, half a tilted near ticket 106px, 14px clear), and the right one's under the words (168px down to its
-// centre, 106px, 16px clear). reveal.js keeps the words out of it.
-const ROOM_TOP = 360;
-const ROOM_BOTTOM = 290;
 // Drawn back to front (far, mid, near), so the near tickets lie on top.
 const behind: Record<Depth, number> = { far: 0, mid: 1, near: 2 };
 const shown = places
@@ -55,7 +52,7 @@ const shown = places
 
 {
   shown.length > 0 && (
-    <div aria-label="How agents bet right now" role="group" data-scatter data-room-top={ROOM_TOP} data-room-bottom={ROOM_BOTTOM}>
+    <div aria-label="How agents bet right now" role="group" data-scatter>
       {shown.map((p) => (
         <div data-place={p.place} data-depth={p.depth} data-side={p.side}>
           <div data-float>
@@ -135,16 +132,40 @@ const shown = places
 
     /* Below lg the sides have no room beside the words, so the tickets lie above and below them instead: the first five
        (the near ones and one mid, the biggest bets), the mid one under the header, the two near ones past the screen's
-       sides below it, and two under the words. They are placed from the page's top and from the words' foot (--foot,
-       which reveal.js sets), never by the screen's height, and the words leave them their room (--bands asks reveal.js
-       for data-room-top and data-room-bottom), so a short screen (a folded phone, a tablet on its side) moves the words
-       down rather than under a ticket. On a tall screen the two under the words hang past the first screen instead (90
-       and 93% of it), a hint to scroll on. The far ones, and the mid one that would lie at the foot's middle over the
-       words, stay out. */
+       sides below it, and two under the words. They are placed from the page's top and from the words' foot (--foot),
+       never by the screen's height, and the words leave them their room (--room-top and --room-bottom, which the first
+       Sentence keeps over and under its words), so a short screen (a folded phone, a tablet on its side) moves the
+       words down rather than under a ticket. On a tall screen the two under the words hang past the first screen
+       instead (90 and 93% of it), a hint to scroll on. The far ones, and the mid one that would lie at the foot's
+       middle over the words, stay out. */
     @media (width < 64rem) {
-      [data-scatter] {
-        --bands: 1;
-        --foot: 70svh;
+      /* The room: over the words, the left one's foot under the header (its centre 240px down, half a tilted near
+         ticket 106px, 14px clear), 360px; under them, the right one's (168px down to its centre, 106px, 16px clear),
+         290px. It goes on the first Sentence, which Landing marks shared, so it is there from the first paint while
+         this layer comes last in the page. */
+      :global([data-page-main] > [data-shared]) {
+        --room-top: calc(var(--spacing-16) * 5.625);
+        --room-bottom: calc(var(--spacing-16) * 4.53125);
+      }
+      /* The layer runs from the page's top down to the words' foot (the first Sentence's anchor), so --foot is its
+         height. Where anchors are missing the foot is unknown (the words, the line over them and the copy line under
+         them differ in height from screen to screen), so the two under the words stay out rather than guess and lie
+         over the copy line, and the words keep no room under them. */
+      @supports (anchor-name: --first-words) {
+        [data-scatter] {
+          --foot: 100%;
+          height: auto;
+          bottom: anchor(--first-words bottom, 30svh);
+        }
+      }
+      @supports not (anchor-name: --first-words) {
+        :global([data-page-main] > [data-shared]) {
+          --room-bottom: var(--spacing-0);
+        }
+        [data-place="4"],
+        [data-place="10"] {
+          display: none;
+        }
       }
       [data-side="left"],
       [data-side="right"] {
