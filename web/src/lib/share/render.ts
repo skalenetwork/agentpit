@@ -43,8 +43,22 @@ export const toSvg = async (node: Node, w: number, h: number): Promise<string> =
   return satori(node as never, { width: w, height: h, fonts });
 };
 
-/** The view as PNG, w by h. */
+/**
+ * The view as PNG, w by h. resvg's tree and its pixels live in its WebAssembly memory until freed, and that memory never
+ * shrinks: left to the garbage collector they pile up a render at a time (an og card's pixels are 3 MB) until the
+ * isolate runs out. So both are freed here, the PNG being a copy in JavaScript's memory.
+ */
 export const toPng = async (node: Node, w: number, h: number): Promise<Uint8Array> => {
   const svg = await toSvg(node, w, h);
-  return new Resvg(svg, { fitTo: { mode: "width", value: w } }).render().asPng();
+  const tree = new Resvg(svg, { fitTo: { mode: "width", value: w } });
+  try {
+    const pixels = tree.render();
+    try {
+      return pixels.asPng();
+    } finally {
+      pixels.free();
+    }
+  } finally {
+    tree.free();
+  }
 };

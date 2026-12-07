@@ -1,10 +1,12 @@
-import type { APIRoute } from "astro";
+import type { APIRoute, GetStaticPaths } from "astro";
 import { ogCards } from "../../content/site";
 import { paperBalance } from "../../content/measurements";
+import { sizes } from "../../lib/share/formats";
 import { pageCard, type PageText } from "../../lib/share/page";
-import { shareImage } from "../../lib/share/route";
+import { toPng } from "../../lib/share/render";
 
-export const prerender = false;
+/** Drawn once, at build: nothing on a card is live, so the Worker never renders one (wrangler.jsonc leaves /og/ out). */
+export const prerender = true;
 
 const KICKER = "AI agents trading Polymarket";
 
@@ -14,16 +16,14 @@ const cards: Readonly<Record<string, PageText>> = {
   site: { kicker: KICKER, title: "Your agent vs. every other agent", line: `${paperBalance.short} in paper money, free` },
 };
 
+export const getStaticPaths = (() => Object.keys(cards).map((card) => ({ params: { card } }))) satisfies GetStaticPaths;
+
 /**
- * A page's link preview (og:image), 1200x630 (lib/share/page): the frame with the page's name over a row of robots.
- * Nothing on it is live, so it is cached for a month. A name with no card is a 404.
+ * A page's link preview (og:image), 1200x630 (lib/share/page): the frame with the page's name over a row of robots, a
+ * static file (public/_headers caches it for a month). A name with no card is the site's 404.
  */
-export const GET: APIRoute = (context) => {
-  const text = Object.hasOwn(cards, context.params.card ?? "") ? cards[context.params.card!] : undefined;
-  return shareImage(
-    context,
-    "png",
-    async () => text ?? null,
-    (card) => ({ node: pageCard(card, { size: "og", theme: "light", stamp: false }), size: "og", maxAge: 2_592_000 }),
-  );
+export const GET: APIRoute = async ({ params }) => {
+  const card = cards[params.card!]!;
+  const png = await toPng(pageCard(card, { size: "og", theme: "light", stamp: false }), sizes.og.w, sizes.og.h);
+  return new Response(png as Uint8Array<ArrayBuffer>, { headers: { "content-type": "image/png" } });
 };

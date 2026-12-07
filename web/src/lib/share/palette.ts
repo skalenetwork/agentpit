@@ -1,15 +1,17 @@
 /**
  * The share images' colours (lib/share), read from the design system's own tokens (theme.css, through the brand's
  * contrast tools) so an image is the site's light or dark scheme exactly, never a copy of it; and their skies
- * (components/chips/fields, cardSky) as CSS gradient layers for the renderer. blue is the one theme with no scheme of
- * its own: white type on the poster blue, and for the figures the dark scheme's tones (drawn for dark paper), the gain
- * and the loss lifted toward white until they read on its panels (lifted); the live dot keeps the dark scheme's own.
+ * (components/chips/fields, cardSky) as pictures of plain gradients for the renderer. blue is the one theme with no
+ * scheme of its own: white type on the poster blue, and for the figures the dark scheme's tones (drawn for dark paper),
+ * the gain and the loss lifted toward white until they read on its panels (lifted); the live dot keeps the dark
+ * scheme's own.
  */
 import css from "@agentpit/brand/system/theme.css?raw";
 import { color, hex, oklabToRgb, over, parseColor, ratio, rgbToOklab, swatch } from "@agentpit/brand/system/contrast.ts";
 import { parseTheme } from "@agentpit/brand/system/tokens.ts";
 import { cardSky, type Rgb } from "../../components/chips/fields";
 import type { Theme } from "./formats";
+import { svgUri } from "./h";
 
 const theme = parseTheme(css);
 type Scheme = "light" | "dark";
@@ -20,7 +22,7 @@ export type Hue = (typeof HUES)[number];
 
 export interface Palette {
   readonly theme: Theme;
-  /** The image's paper and its sky (CSS background-image layers, over the paper). */
+  /** The image's paper and its sky (an SVG as a data URI, laid over the paper under everything else). */
   readonly paper: string;
   readonly sky: string;
   readonly ink: string;
@@ -62,20 +64,35 @@ const twoWashes = (scheme: Scheme) => {
 };
 
 /**
- * A sky's pools as radial-gradient layers. Each pool's stops run from its core to the paper; drawn as a circle at its
- * point whose stops are placed along the gradient's ray (to the farthest corner), the last stop the pool's own colour
- * at nothing, so it fades into whatever is under it without a grey edge.
+ * A sky as a picture of w by h, its pools as plain radial gradients, the first pool on top. Each pool's stops run from
+ * its core to the paper; drawn as a circle at its point whose stops are placed along the gradient's ray (to the
+ * farthest corner, as CSS sizes a circle), the last stop the pool's own colour at nothing, so it fades into whatever is
+ * under it without a grey edge. Not CSS background layers: satori draws each as a pattern masked by a circle that
+ * reaches past the farthest corner, which resvg renders through layers the circle's size, about 70 MB and half a second
+ * of an og card. Kept per sky and size.
  */
-const layers = (key: keyof typeof cardSky, w = 1, h = 1) =>
-  cardSky[key].pools
-    .map(({ stops, at: [x, y], radius }) => {
-      const far = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([cx, cy]) => Math.hypot(cx! - x * w, cy! - y * h)));
-      const reach = (radius * Math.max(w, h)) / far;
-      const last = stops.at(-1)![1];
-      const ramp = stops.map(([t, c], i) => `${rgb(i === stops.length - 1 ? last : c, i === stops.length - 1 ? 0 : 1)} ${(t * reach * 100).toFixed(1)}%`);
-      return `radial-gradient(circle at ${(x * 100).toFixed(1)}% ${(y * 100).toFixed(1)}%, ${ramp.join(", ")})`;
-    })
-    .join(", ");
+const skies = new Map<string, string>();
+const skyOf = (key: keyof typeof cardSky, w: number, h: number): string => {
+  const id = `${key}:${w}x${h}`;
+  const kept = skies.get(id);
+  if (kept) return kept;
+  const pools = cardSky[key].pools.map(({ stops, at: [x, y], radius }, i) => {
+    const far = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([cx, cy]) => Math.hypot(cx! - x * w, cy! - y * h)));
+    // A stop past the farthest corner runs on past it in CSS; the circle grows to keep it.
+    const reach = radius * Math.max(w, h);
+    const r = Math.max(far, reach);
+    const last = stops.at(-1)![1];
+    const ramp = stops.map(([t, c], k) => {
+      const end = k === stops.length - 1;
+      return `<stop offset="${((t * reach * 100) / r).toFixed(1)}%" stop-color="${rgb(end ? last : c)}" stop-opacity="${end ? 0 : 1}"/>`;
+    });
+    return `<radialGradient id="p${i}" gradientUnits="userSpaceOnUse" cx="${x * w}" cy="${y * h}" r="${r}">${ramp.join("")}</radialGradient>`;
+  });
+  const fills = pools.map((_, i) => `<rect width="${w}" height="${h}" fill="url(#p${i})"/>`).toReversed();
+  const sky = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs>${pools.join("")}</defs>${fills.join("")}</svg>`);
+  skies.set(id, sky);
+  return sky;
+};
 
 /** One scheme's own colours, for an object that keeps its scheme whatever the image's theme (a ticket by day or night). */
 export interface Scheme_ {
@@ -120,7 +137,7 @@ const lifted = (name: "positive" | "negative"): string => {
 const blueTones = { positive: lifted("positive"), negative: lifted("negative") };
 
 /**
- * The sky's colour at a point of a w-by-h image, as layers() draws it: the paper, then each pool over it from the
+ * The sky's colour at a point of a w-by-h image, as skyOf draws it: the paper, then each pool over it from the
  * bottom layer up, each pool's stops along its ray to the farthest corner, fading out at its last.
  */
 const skyAt = (key: keyof typeof cardSky, paper: Rgb, w: number, h: number, px: number, py: number): Rgb => {
@@ -180,7 +197,7 @@ export const palette = (name: Theme, w: number, h: number): Palette => {
     return {
       theme: name,
       paper: rgb(cardSky.blue.paper!),
-      sky: layers("blue", w, h),
+      sky: skyOf("blue", w, h),
       ink: "#ffffff",
       muted: mutedOn("blue", cardSky.blue.paper!, [191 / 255, 219 / 255, 254 / 255], [1, 1, 1], w, h),
       line: "rgba(255, 255, 255, 0.2)",
@@ -201,7 +218,7 @@ export const palette = (name: Theme, w: number, h: number): Palette => {
   return {
     theme: name,
     paper,
-    sky: layers(night ? "night" : "light", w, h),
+    sky: skyOf(night ? "night" : "light", w, h),
     ink: token("ink", scheme),
     muted: mutedOn(night ? "night" : "light", rgb255(paper), parseColor(token("muted", scheme)).rgb, parseColor(token("ink", scheme)).rgb, w, h),
     line: token("line", scheme),
