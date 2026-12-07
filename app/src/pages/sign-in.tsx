@@ -5,9 +5,7 @@ import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { landing } from "../attribution";
 import { CODE_LENGTH, sendCodeError, signInError, startGoogle } from "../auth";
 import { useNow } from "../now";
-import { RUNNERS } from "../runners";
 import { ApiError, open, type Session, start } from "../session";
-import { AppStack } from "../site/AppStack";
 import { Button } from "../system/Button";
 import { CodeInput } from "../system/CodeInput";
 import { Input } from "../system/Input";
@@ -15,8 +13,8 @@ import { Page } from "../system/Page";
 
 /*
  * Sign-in: the site's own frame (its header with My agents current and Join now, its footer), so following My agents
- * from the site changes only the column: one narrow column in the middle of the first screen, opening on the apps that
- * run an agent over a title and one line. Email first (Google under an "or"), the terms in fine print at the foot; then
+ * from the site changes only the column: one narrow column in the middle of the first screen, opening on a title and one
+ * line. Email first (Google under an "or"), the terms in fine print at the foot; then
  * the 6-digit code sent to it, which signs in by itself once whole, with the email to change beside it and a new code
  * after a minute. The agent's public page at the foot of both when the way back is an agent's page.
  */
@@ -34,20 +32,14 @@ const Google = () => (
 
 /**
  * The frame the sign-in and its callback share: the site's header and footer around a centred Page, whose narrow
- * column opens on the apps that run an agent, the title and one line, then holds the step.
+ * column opens on the title and one line, then holds the step.
  */
 export const SignInFrame = ({ title, line, children }: { readonly title: string; readonly line: ReactNode; readonly children?: ReactNode }) => (
   <Page current primary={{ label: "Join now", href: `${ORIGIN}/start` }} centred>
     <div className="mx-auto flex w-full max-w-narrow flex-col gap-8">
-      <div className="flex flex-col items-center gap-4 text-center">
-        {/* The apps are a picture over the title, nothing to read or press, so a reader skips them. */}
-        <div aria-hidden="true">
-          <AppStack apps={RUNNERS} size={8} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <h1 className="text-title text-ink">{title}</h1>
-          <p className="text-body text-muted wrap-anywhere">{line}</p>
-        </div>
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h1 className="text-title text-ink">{title}</h1>
+        <p className="text-body text-muted wrap-anywhere">{line}</p>
       </div>
       {children}
     </div>

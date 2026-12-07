@@ -817,13 +817,13 @@ moving between the two apps it never changes: My agents is current there and its
 <Page title="AgentPit" sky column="none">…Sentences…</Page>
 <Page title="Leaderboard" sky="top" column="page">…PageHead, the podium…<section data-sky-end>…</section>…</Page>
 <Page title="Rules" sky={false} column="text"><article class="prose">…</article></Page>
-<Page title="Sign in" sky={false} column="page" centred><div class="mx-auto w-full max-w-narrow">…a picture, the h1, one line, the task…</div></Page>
+<Page title="Sign in" sky={false} column="page" centred><div class="mx-auto w-full max-w-narrow">…the h1, one line, the task…</div></Page>
 ```
 
 **PageHead**: the head of every page that is not a Sentence page: the data pages, the Reading pages (about, terms,
 privacy, the competition rules), /start and the guides; never the home page or the 404 (Sentence pages), a Card, a
-Sheet or a centred page (Page `centred`, the console's sign-in), whose head is its own: a picture, the h1 in
-`text-title` and one muted line, centred over the task. One per page, first in Page's column; it always renders the h1, in
+Sheet or a centred page (Page `centred`, the console's sign-in), whose head is its own: the h1 in `text-title`
+and one muted line, centred over the task, no picture. One per page, first in Page's column; it always renders the h1, in
 `text-title`. `title` (a long one wraps; beside a lead it ends in an ellipsis) and `trail`, the ancestors outermost
 first, which make a breadcrumb ending on the title. Slots: `lead` (an Avatar at size `fill`, always with a meta line:
 the head is then a lockup, Rules 7, and sizes the picture to the title's cap height, 12px and a Badge's 20px, with a
