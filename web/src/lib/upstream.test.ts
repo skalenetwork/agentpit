@@ -29,11 +29,16 @@ const world = (overrides: Partial<Deps> = {}) => {
   const deferred: Promise<unknown>[] = [];
   const kept = new Map<string, Response>();
   const puts: string[] = [];
+  const deletes: string[] = [];
   const store: Store = {
     match: async (url) => kept.get(url)?.clone(),
     put: async (url, response) => {
       puts.push(url);
       kept.set(url, response);
+    },
+    delete: async (url) => {
+      deletes.push(url);
+      return kept.delete(url);
     },
   };
   const deps: Deps = {
@@ -77,6 +82,7 @@ const world = (overrides: Partial<Deps> = {}) => {
     settle: () => Promise.all(deferred),
     kept,
     puts,
+    deletes,
     asked,
     timeouts,
     slept,
@@ -115,13 +121,27 @@ test("an answer comes back mapped, and its copy is kept with our own headers onl
   expect(await copy?.json()).toEqual({ n: 7 });
 });
 
-test("a 404 is null at once: one read, no copy written, and none served", async () => {
+test("a 404 is null at once and deletes the copy: what the API no longer knows never comes back from one", async () => {
   const w = world();
-  w.seed("/agents/0xabc", { n: 1 });
+  w.seed("/competitions/spring", { n: 1 });
   w.script(status(404));
-  expect(await w.load("/agents/0xabc", n)).toBeNull();
+  expect(await w.load("/competitions/spring", n)).toBeNull();
   await w.settle();
-  expect([w.asked.length, w.puts, w.slept, warned]).toEqual([1, [], [], []]);
+  expect([w.asked.length, w.puts, w.deletes, w.slept, warned]).toEqual([1, [], [`${BASE}/competitions/spring`], [], []]);
+  // A failure after it finds no copy to serve.
+  w.script(status(503), status(503));
+  expect(await w.load("/competitions/spring", n)).toBeUndefined();
+  expect(warned).toEqual([]);
+});
+
+test("after a 404 the next good answer is written at once, not a minute later", async () => {
+  const w = world();
+  w.script(json({ n: 1 }), status(404), json({ n: 2 }));
+  await w.load("/competitions/spring", n);
+  await w.load("/competitions/spring", n);
+  await w.load("/competitions/spring", n);
+  await w.settle();
+  expect([w.puts.length, await w.kept.get(`${BASE}/competitions/spring`)?.json()]).toEqual([2, { n: 2 }]);
 });
 
 test("a 5xx is asked once more after a short wait, with a whole try's time", async () => {
@@ -223,24 +243,6 @@ test("an answer keep refuses is returned but never becomes the copy", async () =
   expect(w.puts).toEqual([`${BASE}/b`]);
 });
 
-test("a key keeps one copy for every letter case: only the canonical answer writes it, and any case reads it", async () => {
-  const w = world();
-  const address = (wire: { readonly address: string }) => wire.address;
-  // As lib/api asks for an agent: the lowercase key, kept only when the API's address is the one asked for.
-  const options = (asked: string) => ({ key: `/agents/${asked.toLowerCase()}`, keep: (wire: { readonly address: string }) => wire.address === asked });
-  w.script(json({ address: "0xAbC" }), json({ address: "0xAbC" }));
-  // Another case first, so only keep can stop its write: answered, not kept, and no bar to the canonical write after.
-  expect(await w.load("/agents/0xABC", address, options("0xABC"))).toBe("0xAbC");
-  await w.settle();
-  expect(w.puts).toEqual([]);
-  expect(await w.load("/agents/0xAbC", address, options("0xAbC"))).toBe("0xAbC");
-  await w.settle();
-  expect(w.puts).toEqual([`${BASE}/agents/0xabc`]);
-  w.script(status(503), status(503));
-  expect(await w.load("/agents/0xabc", address, options("0xabc"))).toBe("0xAbC");
-  expect(w.asked.at(-1)).toBe(`${BASE}/agents/0xabc`);
-});
-
 test("one isolate writes a copy at most once a minute", async () => {
   const w = world();
   w.script(json({ n: 1 }), json({ n: 2 }), json({ n: 3 }));
@@ -261,8 +263,8 @@ test("after a failure the next read asks at once, and while it does the others k
   const back = Promise.withResolvers<Response>();
   w.script({ answer: back.promise });
   const probe = w.load("/stats", n);
-  // Every path keeps to its copy meanwhile, or to nothing where none is kept.
-  expect([await w.load("/stats", n), await w.load("/leaderboard", n), w.asked.length]).toEqual([1, undefined, 2]);
+  // A path with a copy keeps to it meanwhile.
+  expect([await w.load("/stats", n), w.asked.length]).toEqual([1, 2]);
   back.resolve(respond({ n: 2 }));
   expect(await probe).toBe(2);
   // Back: reads ask together again.
@@ -305,15 +307,47 @@ test("a probe that never comes back holds the others off for its lease, not for 
   expect([await w.load("/stats", n), w.asked.length]).toEqual([2, 3]);
 });
 
+test("while one read asks, a read with no copy asks too, without taking or giving up the turn", async () => {
+  const w = world();
+  w.seed("/stats", { n: 1 });
+  w.script(timeout());
+  await w.load("/stats", n);
+  const held = Promise.withResolvers<Response>();
+  w.script({ answer: held.promise }, status(503), status(503));
+  const probe = w.load("/stats", n);
+  // A search, an entrant's view or an agent's page has no copy: it asks rather than answer a 503 for another failure.
+  expect([await w.load("/markets/board?q=fed", n), w.asked.length]).toEqual([undefined, 4]);
+  // Its failure leaves the turn with the probe: a read with a copy still keeps to it.
+  expect([await w.load("/stats", n), w.asked.length]).toEqual([1, 4]);
+  held.resolve(respond({ n: 2 }));
+  expect(await probe).toBe(2);
+});
+
+test("a read with no copy that gets an answer shows the API is back", async () => {
+  const w = world();
+  w.seed("/stats", { n: 1 });
+  w.script(timeout());
+  await w.load("/stats", n);
+  const held = Promise.withResolvers<Response>();
+  w.script({ answer: held.promise }, json({ n: 5 }), json({ n: 3 }));
+  const probe = w.load("/stats", n);
+  expect(await w.load("/markets/board?q=fed", n)).toBe(5);
+  // The next read asks, though the probe is still out.
+  expect([await w.load("/stats", n), w.asked.length]).toEqual([3, 4]);
+  held.resolve(respond({ n: 2 }));
+  expect(await probe).toBe(2);
+});
+
 test("a probe whose answer the mapper cannot take gives up its turn", async () => {
   const w = world();
+  w.seed("/stats", { n: 1 });
   w.script(status(503), status(503));
-  await w.load("/stats", n);
+  expect(await w.load("/stats", n)).toBe(1);
   w.script(json({ old: true }));
   await expect(w.load("/stats", n)).rejects.toThrow("not the shape");
-  // Tripped again, still inside that probe's lease: had it kept its turn, the next read would find no copy, not ask.
+  // Still inside that probe's lease: had it kept its turn, this read would keep to the copy without asking.
   w.script(status(503), status(503));
-  await w.load("/stats", n);
+  expect([await w.load("/stats", n), w.asked.length]).toEqual([1, 5]);
   w.script(json({ n: 2 }));
   expect([await w.load("/stats", n), w.asked.length]).toEqual([2, 6]);
 });
@@ -331,12 +365,16 @@ test("without a Cache API, or with one that throws, the answer still comes back"
     () => {
       throw new Error("no cache");
     },
-    async () => ({ match: () => Promise.reject(new Error("broken")), put: () => Promise.reject(new Error("broken")) }),
+    async () => ({
+      match: () => Promise.reject(new Error("broken")),
+      put: () => Promise.reject(new Error("broken")),
+      delete: () => Promise.reject(new Error("broken")),
+    }),
   ];
   for (const store of broken) {
     const w = world({ store });
-    w.script(json({ n: 1 }), status(503), status(503));
-    expect([await w.load("/stats", n), await w.load("/stats", n)]).toEqual([1, undefined]);
+    w.script(json({ n: 1 }), status(503), status(503), status(404));
+    expect([await w.load("/stats", n), await w.load("/stats", n), await w.load("/stats", n)]).toEqual([1, undefined, null]);
     // The writes settle quietly: nothing rejects, here or unhandled.
     await w.settle();
   }

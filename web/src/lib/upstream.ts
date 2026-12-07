@@ -1,10 +1,12 @@
 /**
  * How the landing reads the API (lib/api): one try with a 5 s timeout, a second only after a quick failure (a 5xx, a
  * dropped connection, a body that is not JSON) while the 6 s budget still holds one, and else the last good copy of
- * that read, kept in this data centre's Cache API for six hours. A 404 is an answer (null) and never served from a
- * copy; a timeout and a 429 go straight to the copy, since asking again only loads an API that is already struggling;
- * any other 4xx stays undefined. For 10 s after a failure the isolate asks one read at a time, the others keeping to
- * their copies, until an answer shows the API is back. No astro:* imports, so bun tests it with its parts stood in for.
+ * that read, kept in this data centre's Cache API for six hours. A 404 is an answer (null): it is never served from a
+ * copy, and it deletes the copy, so what the API no longer knows does not come back from one. A timeout and a 429 go
+ * straight to the copy, since asking again only loads an API that is already struggling; any other 4xx stays
+ * undefined. For 10 s after a failure the isolate asks one read at a time, and a read with a copy keeps to it until an
+ * answer shows the API is back; a read with no copy still asks. No astro:* imports, so bun tests it with its parts
+ * stood in for.
  */
 
 /** The longest one read may take, both tries and the wait between them. */
@@ -17,7 +19,7 @@ export const MIN_RETRY_MS = 1500;
 export const KEEP_S = 21_600;
 /** How often one isolate rewrites one copy. */
 export const WRITE_EVERY_MS = 60_000;
-/** How long after a failure the isolate lets only one read at a time ask, the rest keeping to their copies. */
+/** How long after a failure the isolate lets only one read at a time ask, the rest keeping to their copies if any. */
 export const BREAK_MS = 10_000;
 /**
  * How long that one read holds its turn: the budget and a little over. A lease rather than a flag, since a request
@@ -33,6 +35,7 @@ const WRITTEN_MAX = 1000;
 export interface Store {
   match(url: string): Promise<Response | undefined>;
   put(url: string, response: Response): Promise<void>;
+  delete(url: string): Promise<boolean>;
 }
 
 export interface Deps {
@@ -49,9 +52,7 @@ export interface Deps {
 }
 
 export interface LoadOptions<W> {
-  /** Where the copy lives when not under the path: one copy for every letter case of an address. */
-  readonly key?: string;
-  /** Whether this answer may become the copy (it is returned either way). */
+  /** Whether this answer may become the path's copy (it is returned either way). */
   readonly keep?: (wire: W) => boolean;
 }
 
@@ -147,12 +148,22 @@ export const createLoader = (base: string, deps: Deps = live): Load => {
     }
   };
 
-  const remember = (key: string, text: string, asOf: string | null): void => {
+  // Keeps a write to the copies going after the page has answered.
+  const hold = (work: Promise<unknown>): void => {
+    const settled = work.catch(() => {});
+    try {
+      deps.defer(settled);
+    } catch {
+      // The work still runs, only not held open.
+    }
+  };
+
+  const remember = (path: string, text: string, asOf: string | null): void => {
     const now = deps.now();
-    const last = written.get(key);
+    const last = written.get(path);
     if (last !== undefined && now - last < WRITE_EVERY_MS) return;
     if (written.size >= WRITTEN_MAX) written.clear();
-    written.set(key, now);
+    written.set(path, now);
     // Our own headers only: the API's (its ETag, `public, no-cache`) would change what the cache keeps and answers.
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -160,20 +171,28 @@ export const createLoader = (base: string, deps: Deps = live): Load => {
       "x-stored-at": String(Math.floor(now / 1000)),
     };
     if (asOf) headers["x-as-of"] = asOf;
-    const work = (async () => {
-      const store = await deps.store();
-      await store?.put(base + key, new Response(text, { headers }));
-    })().catch(() => {});
-    try {
-      deps.defer(work);
-    } catch {
-      // The write still runs, only not held open.
-    }
+    hold(
+      (async () => {
+        const store = await deps.store();
+        await store?.put(base + path, new Response(text, { headers }));
+      })(),
+    );
   };
 
-  const recall = async <W, T>(path: string, key: string, map: (wire: W) => T): Promise<T | undefined> => {
+  // Only this data centre's copy: another keeps its own until a read there gets the 404 too.
+  const forget = (path: string): void => {
+    written.delete(path);
+    hold(
+      (async () => {
+        const store = await deps.store();
+        await store?.delete(base + path);
+      })(),
+    );
+  };
+
+  const recall = async <W, T>(path: string, map: (wire: W) => T): Promise<T | undefined> => {
     try {
-      const copy = await (await deps.store())?.match(base + key);
+      const copy = await (await deps.store())?.match(base + path);
       if (!copy) return undefined;
       const value = map(JSON.parse(await copy.text()) as W);
       const age = Math.round(deps.now() / 1000 - Number(copy.headers.get("x-stored-at")));
@@ -186,13 +205,17 @@ export const createLoader = (base: string, deps: Deps = live): Load => {
   };
 
   return async <W, T>(path: string, map: (wire: W) => T, options: LoadOptions<W> = {}): Promise<T | null | undefined> => {
-    const key = options.key ?? path;
     const start = deps.now();
-    // Open: the next read asks at once, and while it does the others keep to their copies.
+    // Open: the next read asks at once, and while it does the others keep to their copies. One with no copy asks too,
+    // outside the turn, rather than answer a 503 for whatever failed elsewhere.
     const open = start < downUntil;
-    if (open && start < probeUntil) return recall(path, key, map);
+    if (open && start < probeUntil) {
+      const copy = await recall(path, map);
+      if (copy !== undefined) return copy;
+    }
+    const probe = open && start >= probeUntil;
     const lease = start + PROBE_MS;
-    if (open) probeUntil = lease;
+    if (probe) probeUntil = lease;
     try {
       const deadline = start + BUDGET_MS;
       let result = await attempt(path, Math.min(TRY_MS, deadline - deps.now()));
@@ -208,18 +231,23 @@ export const createLoader = (base: string, deps: Deps = live): Load => {
         const wire = result.wire as W;
         // A live body the mappers cannot take throws, as before: a contract bug should show.
         const value = map(wire);
-        if (options.keep?.(wire) !== false) remember(key, result.text, result.asOf);
+        if (options.keep?.(wire) !== false) remember(path, result.text, result.asOf);
         return value;
       }
-      if (result.kind === "missing" || result.kind === "refused") {
+      if (result.kind === "missing") {
         downUntil = 0;
-        return result.kind === "missing" ? null : undefined;
+        forget(path);
+        return null;
+      }
+      if (result.kind === "refused") {
+        downUntil = 0;
+        return undefined;
       }
       downUntil = deps.now() + BREAK_MS;
-      return recall(path, key, map);
+      return recall(path, map);
     } finally {
       // Only its own turn: a probe that outlived its lease leaves the next one's alone.
-      if (open && probeUntil === lease) probeUntil = 0;
+      if (probe && probeUntil === lease) probeUntil = 0;
     }
   };
 };
