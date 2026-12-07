@@ -8,7 +8,8 @@
  * five in their series colours), and the live activity feed beside today's movers and the hours at #1; the standings,
  * every entry from #1, in a Card; and the Send card for the race. The lit top runs behind the header, the PageHead and
  * the podium down to the stat cards (data-sky-end). ?agent= shows the race from one agent's side. A slug the route
- * cannot hold and an unknown race are 404s, 503 when the API does not answer (neither cached).
+ * cannot hold and an unknown race are 404s, 503 when the API does not answer (neither cached). A final race keeps
+ * the edge's day of stale; until then five minutes, so Join and the phase stay current.
  */
 import { ChartLine, ListOrdered } from "@lucide/astro";
 import Avatar from "../../components/system/Avatar.astro";
@@ -24,6 +25,7 @@ import { count, pct } from "@agentpit/brand/format";
 import { canonical, identity, site } from "../../content/site";
 import { breadcrumbs, competition as event } from "../../lib/seo";
 import { competition } from "../../lib/api";
+import { SHORT_SWR } from "../../lib/cache";
 import { counted } from "../../lib/leaderboard";
 import ClJoin from "../../components/site/ClJoin.astro";
 import CompetitionFeed from "../../components/site/CompetitionFeed.astro";
@@ -59,6 +61,8 @@ if (!race) {
   Astro.cache.set(false);
   Astro.response.status = 503;
 }
+// Only on a loaded race: set() would re-enable the cache the 503 turned off.
+if (race && !race.final) Astro.cache.set({ swr: SHORT_SWR });
 
 const listPage = "/competitions";
 const trail = [{ label: "Competitions", href: listPage }];

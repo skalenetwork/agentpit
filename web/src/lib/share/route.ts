@@ -43,6 +43,9 @@ export const shareImage = async <T>(
   draw: (subject: T) => Drawn | Promise<Drawn>,
   unless?: (subject: T) => Response | undefined,
 ): Promise<Response> => {
+  // Drop the page rule a share route falls under by path (/agents/share.png matches /agents/[address]): a 404 or 503
+  // must not be cached, and an image is cached for as long as its subject says, without a page's stale window.
+  cache.set(false);
   const subject = await load();
   if (subject === null) return gone(404);
   if (subject === undefined) return gone(503);

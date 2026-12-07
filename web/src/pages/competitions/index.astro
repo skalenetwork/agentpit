@@ -8,7 +8,8 @@
  * (CompetitionCard). Then how a race runs in four tiled steps, and the Send card (for the featured race while it is
  * open, else to join AgentPit). The header's Join now opens the featured race's entry dialog while it is open. The lit
  * top runs behind the header, the PageHead and the featured race down to the next block (data-sky-end). 503 when the
- * API does not answer (not cached).
+ * API does not answer (not cached). Between competitions the edge keeps a day of stale; while a race is open five
+ * minutes, so the featured race and Join follow its phase.
  */
 import Badge from "../../components/system/Badge.astro";
 import Button from "../../components/system/Button.astro";
@@ -17,6 +18,7 @@ import PageHead from "../../components/system/PageHead.astro";
 import ShareStudio from "../../components/system/ShareStudio.astro";
 import { count, pool } from "@agentpit/brand/format";
 import { competitions } from "../../lib/api";
+import { SHORT_SWR } from "../../lib/cache";
 import { counted } from "../../lib/leaderboard";
 import ClJoin from "../../components/site/ClJoin.astro";
 import CompetitionCard from "../../components/site/CompetitionCard.astro";
@@ -38,6 +40,8 @@ if (loaded === undefined) {
   Astro.response.status = 503;
 }
 const races = loaded && sortRaces(loaded);
+// Only with races loaded: set() would re-enable the cache the 503 turned off.
+if (races?.some((r) => r.phase !== "ended")) Astro.cache.set({ swr: SHORT_SWR });
 // The featured slot: the live race, else the next one to start, else the latest result (sortRaces puts the newest
 // prize race first among the ended), so the page always opens on a race.
 const hero =
