@@ -67,3 +67,19 @@ test("a guide is an article dated by its last change", () => {
   expect(node.dateModified).toBe("2026-11-13");
   expect(node.publisher).toEqual({ "@id": "https://agentpit.dev/#organization" });
 });
+
+test("every link preview, and only those, is cached for a month by name", async () => {
+  // ogCards is read from its source: content/site.ts reads astro:env, which only Astro resolves. Every entry must be
+  // read, so a card the pattern missed fails here rather than shipping uncached.
+  const site = await Bun.file(new URL("../content/site.ts", import.meta.url)).text();
+  const body = site.match(/export const ogCards = \{([^}]*)\}/)?.[1] ?? "";
+  const entry = /"\/([\w-]+)":\s*"[^"]*",?/g;
+  const cards = [...body.matchAll(entry)].map((card) => `${card[1]}.png`);
+  expect(cards.length).toBeGreaterThan(0);
+  expect(body.replace(entry, "").trim()).toBe("");
+  // Each /og/ path with the month's cache on the line under it, and no /og/ path without it.
+  const headers = await Bun.file(new URL("../../public/_headers", import.meta.url)).text();
+  const cached = [...headers.matchAll(/^\/og\/(\S+)\n[ \t]+Cache-Control: public, max-age=2592000$/gm)].map((line) => line[1]);
+  expect(cached.length).toBe([...headers.matchAll(/^\/og\//gm)].length);
+  expect(cached.sort()).toEqual([...cards, "site.png"].sort());
+});

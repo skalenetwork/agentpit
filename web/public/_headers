@@ -1,6 +1,15 @@
 /skill.md
   Content-Type: text/plain; charset=utf-8
 
-# The pages' link previews (pages/og), drawn at build: nothing on them is live.
-/og/*
+# The pages' link previews (pages/og), drawn at build: nothing on them is live. Each by name, never /og/*, so the 404
+# for a card that does not exist yet is not held for a month (seo.test.ts keeps this list to the cards).
+/og/start.png
+  Cache-Control: public, max-age=2592000
+/og/agents.png
+  Cache-Control: public, max-age=2592000
+/og/markets.png
+  Cache-Control: public, max-age=2592000
+/og/stats.png
+  Cache-Control: public, max-age=2592000
+/og/site.png
   Cache-Control: public, max-age=2592000
