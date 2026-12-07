@@ -1,7 +1,8 @@
 /**
  * The share image routes' one answer (lib/share): an image of a subject as SVG (the share sheet's preview, light and
  * quick: satori only) or PNG (what is saved, copied and shared, and every og:image), cached by its URL for maxAge
- * seconds. A subject the API does not know is a 404; when the API does not answer, a 503 that nothing caches.
+ * seconds. A subject the API does not know is a 404; only when the API does not answer and no last good copy is kept
+ * (lib/upstream), a 503 that nothing caches.
  */
 import type { Node } from "./h";
 import { toPng, toSvg } from "./render";

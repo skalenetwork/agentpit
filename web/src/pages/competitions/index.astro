@@ -7,9 +7,9 @@
  * live" (watch, any other live race), "Coming up" (join), then "Results" (see who won), cards three across from lg
  * (CompetitionCard). Then how a race runs in four tiled steps, and the Send card (for the featured race while it is
  * open, else to join AgentPit). The header's Join now opens the featured race's entry dialog while it is open. The lit
- * top runs behind the header, the PageHead and the featured race down to the next block (data-sky-end). 503 when the
- * API does not answer (not cached). Between competitions the edge keeps a day of stale; while a race is open five
- * minutes, so the featured race and Join follow its phase.
+ * top runs behind the header, the PageHead and the featured race down to the next block (data-sky-end). 503 only when
+ * the API does not answer and no last good copy is kept (not cached). Between competitions the edge keeps a day of
+ * stale; while a race is open five minutes, so the featured race and Join follow its phase.
  */
 import Badge from "../../components/system/Badge.astro";
 import Button from "../../components/system/Button.astro";

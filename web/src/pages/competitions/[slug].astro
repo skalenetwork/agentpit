@@ -8,8 +8,9 @@
  * five in their series colours), and the live activity feed beside today's movers and the hours at #1; the standings,
  * every entry from #1, in a Card; and the Send card for the race. The lit top runs behind the header, the PageHead and
  * the podium down to the stat cards (data-sky-end). ?agent= shows the race from one agent's side. A slug the route
- * cannot hold and an unknown race are 404s, 503 when the API does not answer (neither cached). A final race keeps
- * the edge's day of stale; until then five minutes, so Join and the phase stay current.
+ * cannot hold and an unknown race are 404s, 503 only when the API does not answer and no last good copy is kept
+ * (neither cached). A final race keeps the edge's day of stale; until then five minutes, so Join and the phase stay
+ * current.
  */
 import { ChartLine, ListOrdered } from "@lucide/astro";
 import Avatar from "../../components/system/Avatar.astro";

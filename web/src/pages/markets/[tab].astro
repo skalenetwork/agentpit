@@ -1,8 +1,8 @@
 ---
 /**
  * /markets/<tab>: one view or category of the markets (components/site/Markets). /markets/trending and a bare page
- * number redirect to /markets; a tab the API does not know is a 404 and 503 when it does not answer (neither cached).
- * Sports has its own route (sports/[...item]).
+ * number redirect to /markets; a tab the API does not know is a 404, and 503 only when it does not answer and no
+ * last good copy is kept (lib/upstream; neither cached). Sports has its own route (sports/[...item]).
  */
 import Markets from "../../components/site/Markets.astro";
 import { boardQuery, marketBoard } from "../../lib/api";

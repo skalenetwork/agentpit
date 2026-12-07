@@ -2,7 +2,8 @@
 /**
  * /markets/sports and /markets/sports/<item>: the Sports markets page (components/site/Sports). <item> is a view
  * (agents, futures, settled), a sport, or a league (<sport>/<league>); the bare path is the API's upcoming games. 404
- * for a scope the API does not know, 503 when it does not answer, and not cached without a board.
+ * for a scope the API does not know, 503 only when it does not answer and no last good copy is kept (lib/upstream),
+ * and not cached without a board.
  */
 import Sports from "../../../components/site/Sports.astro";
 import { boardQuery, marketBoard } from "../../../lib/api";

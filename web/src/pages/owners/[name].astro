@@ -4,8 +4,8 @@
  * agents, since when and their last trade; Share, which opens ShareStudio: the summary and the agents as pictures),
  * four figure cards (return, earned, best rank, trades), then the owner's agents as a Card of Rows, each its rank,
  * robot, name, trades, app and return, linking its own page. The Send card closes it. A name the route cannot hold and
- * an unknown owner are 404s, a name in the wrong case redirects to the owner's own, and 503 when the API does not
- * answer (neither cached). Kept out of search (noindex), as before.
+ * an unknown owner are 404s, a name in the wrong case redirects to the owner's own, and 503 only when the API does
+ * not answer and no last good copy is kept (lib/upstream; neither cached). Kept out of search (noindex), as before.
  */
 import { ArrowLeftRight, Bot, ChartLine, TrendingDown, TrendingUp, Trophy } from "@lucide/astro";
 import { ago, count, pct, signedDollars } from "@agentpit/brand/format";
