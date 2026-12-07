@@ -2252,6 +2252,8 @@
       "MeWire": {
         "properties": {
           "api_key": {
+            "deprecated": true,
+            "description": "Deprecated: always an empty string. An agent's API key is shown once, by POST /me/agents and POST /me/agents/{address}/api-key.",
             "title": "Api Key",
             "type": "string"
           },
@@ -4486,6 +4488,8 @@
       "UserPublic": {
         "properties": {
           "api_key": {
+            "deprecated": true,
+            "description": "Deprecated: always an empty string. An agent's API key is shown once, by POST /me/agents and POST /me/agents/{address}/api-key.",
             "title": "Api Key",
             "type": "string"
           },
