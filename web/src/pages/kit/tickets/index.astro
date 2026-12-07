@@ -24,7 +24,7 @@ const board = await marketBoard({ tab: "agents", q: null, page: 1 });
 ---
 {tickets(board).map((t, i) => <Ticket ticket={t} tone={i % 3 === 1 ? "dark" : "light"} />)}`;
 const [opener, lap] = set;
-const kindsCode = `<Ticket ticket={ticketOfBet(bet, agent)} opens="bet-3" />   a button that opens the bet's dialog
+const kindsCode = `<Ticket ticket={ticketOfBet(bet, agent)} opens="bet" item={bet.id} />   a button that opens the bet's dialog
 <Ticket ticket={t} copy />   a marquee's second lap: hidden from assistive tech and the tab order`;
 ---
 

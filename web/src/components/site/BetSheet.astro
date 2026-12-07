@@ -1,135 +1,181 @@
 ---
 /**
- * BetSheet: one bet in a dialog (a bottom sheet on phones), opened by any Button or Row with popovertarget="bet-{i}".
+ * BetSheet: one bet in a dialog (a bottom sheet on phones). An agent's page (/agents/<address>) holds one empty sheet,
+ * given `src` (the page's bets route); every bet's opener, a Row or a Ticket, points at it with the bet's id as its
+ * item (popovertarget="bet" item={bet.id}), and bets.js (hashed) fetches that bet's sheet from <src>/<id>
+ * (pages/agents/[address]/bets/[key], which renders this with `bet`) into it as it opens. The page then carries no
+ * sheet per bet: a busy agent's hundred made it 2MB, more than a Worker renders reliably under load.
  * Each fact once, most telling first:
  *   - the title row: the question, and under it where the bet stands ("Open · Closes in 12h 6m");
  *   - the result: the market's picture beside its P&L and the share of the stake, over what was put on what and how
  *     the price moved ("$936 on Yes · 12% → 9%"), a lockup;
- *   - the price over the time it was held, scaled to its own range, the buy price dashed. No hover tips here: an agent
- *     page renders every bet's sheet up front (77 on a busy agent), and a tip per point made the page 2.3MB, more than
- *     a Worker renders reliably. The console's twin opens one sheet at a time and keeps them;
+ *   - the price over the time it was held, scaled to its own range, the buy price dashed, with hover tips: one sheet is
+ *     on the page at a time, so a tip per point costs little;
  *   - three figures: what went in, what it is worth (or came back), what it pays if right (or how long it was held);
  *   - the latest fills under Activity, each with the activity card's toned glyph tile (two, then the rest behind
  *     "Show N more");
  *   - the market on Polymarket, a full-width action.
- * One per bet on an agent's page (/agents/<address>).
+ * The empty sheet keeps its own title row (its ✕ holds the focus the dialog gave it) and says Loading while the bet's
+ * comes, or that it did not come, with Try again. Without script an opener still opens it: the title "The bet" and a
+ * line saying the bet opens with JavaScript on.
  *
- *   {p.bets.map((bet, i) => <BetSheet bet={bet} i={i} now={now} />)}
+ *   <BetSheet src={`/agents/${p.address}/bets`} />   once, on the agent's page
+ *   <BetSheet bet={bet} now={now} />                 the bet's own, from its route
  */
 import { sheetOfBet } from "@agentpit/brand/bets";
 import Polymarket from "@agentpit/brand/polymarket.svg";
-import { betSheet as part, betSheetId, fillTones } from "@agentpit/brand/system/components/BetSheet.ts";
+import { betDialog, betSheet as part, fillTones } from "@agentpit/brand/system/components/BetSheet.ts";
 import { CircleDollarSign, CircleMinus, CirclePlus } from "@lucide/astro";
 import Button from "../system/Button.astro";
 import IconTile from "../system/IconTile.astro";
 import Row from "../system/Row.astro";
 import Sheet from "../system/Sheet.astro";
 import type { Bet } from "../../lib/api";
+import bets from "../../scripts/bets.js?raw";
 import MarketTile from "./MarketTile.astro";
 import Signed from "./Signed.astro";
 import Expander from "./Expander.astro";
 import TrendChart from "./TrendChart.astro";
 
-interface Props {
-  bet: Bet;
-  /** The bet's index in the profile's bets: the dialog is #bet-{i}. */
-  i: number;
-  /** Now, in seconds. */
-  now: number;
-}
+type Props =
+  | {
+      bet: Bet;
+      /** Now, in seconds. */
+      now: number;
+      src?: never;
+    }
+  | {
+      /** The page's bets route: the bet with id <id> is <src>/<id>. */
+      src: string;
+      bet?: never;
+      now?: never;
+    };
 
-const { bet, i, now } = Astro.props;
-const id = betSheetId(i);
+const { bet, now = 0, src } = Astro.props;
+const id = betDialog;
 // Each fact once (@agentpit/brand/bets, sheetOfBet): the title row's status, the result, the price line, the three
 // figures and the fills, the latest two (all three when there are three) before "Show N more".
-const s = sheetOfBet(bet, now);
+const s = bet ? sheetOfBet(bet, now) : null;
 // Each fill leads with the activity card's toned tile and glyph: CirclePlus bought, CircleMinus sold, CircleDollarSign paid.
 const GLYPHS = { BUY: CirclePlus, SELL: CircleMinus, REDEEM: CircleDollarSign } as const;
-const fill = (f: (typeof s.shown)[number]) => ({ ...f, tone: fillTones[f.side], Icon: GLYPHS[f.side] });
-const shown = s.shown.map(fill);
-const rest = s.rest.map(fill);
+type Fill = NonNullable<typeof s>["shown"][number];
+const fill = (f: Fill) => ({ ...f, tone: fillTones[f.side], Icon: GLYPHS[f.side] });
+const shown = s?.shown.map(fill) ?? [];
+const rest = s?.rest.map(fill) ?? [];
 ---
 
-<Sheet kind="dialog" id={id} title={bet.title} sub={s.sub}>
-  <div class={part.result}>
-    <MarketTile icon={bet.icon} title={bet.title} category={bet.category} size={12} />
-    <div {...part.words.hooks} class={part.words.className}>
-      <p class={part.pnl}>
-        <span class={part.amount}><Signed value={bet.pnl} format="dollars" /></span>
-        <span class={part.percent}>{s.percent}</span>
-      </p>
-      <p {...part.line.hooks} class={part.line.className}>{s.line}</p>
-    </div>
-  </div>
-
-  <TrendChart
-    id={`${id}-price`}
-    tone="ink"
-    points={s.chart.points}
-    reference={s.chart.reference}
-    floor={s.chart.floor}
-    axis={s.chart.axis}
-    label={s.chart.label}
-    live={s.chart.live}
-  />
-
-  {/* Over a divider, so the three read as one strip apart from the chart's days above them. */}
-  <dl class={part.figures}>
-    {
-      s.figures.map((f) => (
-        <div class={part.figure}>
-          <dt {...part.term.hooks} class={part.term.className}>
-            {f.term}
-          </dt>
-          <dd class={part.value}>{f.value}</dd>
-          {f.note && (
-            <dd {...part.note.hooks} class={part.note.className}>
-              {f.note}
-            </dd>
-          )}
+{
+  bet && s ? (
+    <Sheet kind="dialog" id={id} title={bet.title} sub={s.sub}>
+      <div class={part.result}>
+        <MarketTile icon={bet.icon} title={bet.title} category={bet.category} size={12} />
+        <div {...part.words.hooks} class={part.words.className}>
+          <p class={part.pnl}>
+            <span class={part.amount}>
+              <Signed value={bet.pnl} format="dollars" />
+            </span>
+            <span class={part.percent}>{s.percent}</span>
+          </p>
+          <p {...part.line.hooks} class={part.line.className}>
+            {s.line}
+          </p>
         </div>
-      ))
-    }
-  </dl>
+      </div>
 
-  <section class={part.activity} aria-labelledby={`${id}-activity`}>
-    <div class={part.head}>
-      <h3 {...part.title.hooks} id={`${id}-activity`} class={part.title.className}>Activity</h3>
-      <p {...part.counts.hooks} class={part.counts.className}>{s.counts}</p>
-    </div>
-    <ul class={part.list}>
-      {shown.map((f) => (
-        <Row density="default" title={f.title} sub={f.sub} value={f.value}>
-          <IconTile slot="lead" tone={f.tone} size="lg">
-            <f.Icon />
-          </IconTile>
-        </Row>
-      ))}
-    </ul>
-    {
-      rest.length > 0 && (
-        <details>
-          <Expander label={s.more} under="sheet" />
-          <ul class={part.rest}>
-            {rest.map((f) => (
-              <Row density="default" title={f.title} sub={f.sub} value={f.value}>
-                <IconTile slot="lead" tone={f.tone} size="lg">
-                  <f.Icon />
-                </IconTile>
-              </Row>
-            ))}
-          </ul>
-        </details>
-      )
-    }
-  </section>
+      <TrendChart
+        id={`${id}-price`}
+        tone="ink"
+        points={s.chart.points}
+        reference={s.chart.reference}
+        floor={s.chart.floor}
+        axis={s.chart.axis}
+        label={s.chart.label}
+        tips={s.chart.tips}
+        live={s.chart.live}
+      />
 
-  {
-    bet.url && (
-      <Button slot="actions" tone="secondary" size="lg" href={bet.url} target="_blank" rel="noopener">
-        <Polymarket width="1em" height="1em" aria-hidden="true" />
-        Open on Polymarket
-      </Button>
-    )
-  }
-</Sheet>
+      {/* Over a divider, so the three read as one strip apart from the chart's days above them. */}
+      <dl class={part.figures}>
+        {s.figures.map((f) => (
+          <div class={part.figure}>
+            <dt {...part.term.hooks} class={part.term.className}>
+              {f.term}
+            </dt>
+            <dd class={part.value}>{f.value}</dd>
+            {f.note && (
+              <dd {...part.note.hooks} class={part.note.className}>
+                {f.note}
+              </dd>
+            )}
+          </div>
+        ))}
+      </dl>
+
+      <section class={part.activity} aria-labelledby={`${id}-activity`}>
+        <div class={part.head}>
+          <h3 {...part.title.hooks} id={`${id}-activity`} class={part.title.className}>
+            Activity
+          </h3>
+          <p {...part.counts.hooks} class={part.counts.className}>
+            {s.counts}
+          </p>
+        </div>
+        <ul class={part.list}>
+          {shown.map((f) => (
+            <Row density="default" title={f.title} sub={f.sub} value={f.value}>
+              <IconTile slot="lead" tone={f.tone} size="lg">
+                <f.Icon />
+              </IconTile>
+            </Row>
+          ))}
+        </ul>
+        {rest.length > 0 && (
+          <details>
+            <Expander label={s.more} under="sheet" />
+            <ul class={part.rest}>
+              {rest.map((f) => (
+                <Row density="default" title={f.title} sub={f.sub} value={f.value}>
+                  <IconTile slot="lead" tone={f.tone} size="lg">
+                    <f.Icon />
+                  </IconTile>
+                </Row>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+
+      {bet.url && (
+        <Button slot="actions" tone="secondary" size="lg" href={bet.url} target="_blank" rel="noopener">
+          <Polymarket width="1em" height="1em" aria-hidden="true" />
+          Open on Polymarket
+        </Button>
+      )}
+    </Sheet>
+  ) : (
+    <>
+      <Sheet kind="dialog" id={id} title="The bet">
+        <noscript>
+          <p {...part.status.hooks} class={part.status.className}>
+            The bet's chart and fills open with JavaScript on.
+          </p>
+        </noscript>
+      </Sheet>
+      {/* What the sheet says while a bet's comes, and when it did not: bets.js copies one in under the title row. */}
+      <template data-bet-sheet={src} data-bet-sheet-dialog={id}>
+        <p {...part.status.hooks} class={part.status.className} role="status" aria-busy="true" data-bet-sheet-loading>
+          Loading…
+        </p>
+        <div class={part.failed} role="alert" data-bet-sheet-failed>
+          <p {...part.status.hooks} class={part.status.className}>
+            The bet did not load.
+          </p>
+          <Button tone="secondary" size="sm" data-bet-sheet-retry>
+            Try again
+          </Button>
+        </div>
+      </template>
+      <script is:inline set:html={bets} />
+    </>
+  )
+}

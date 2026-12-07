@@ -1,15 +1,22 @@
 ---
 /**
  * /kit/sheet: a live dialog (a short one, and one with a sub line whose body scrolls), menu and tooltip (centred, and
- * hung inward at a row's two ends), then a locked dialog and a menu whose items act, each with its code. Development
- * only (404 in production) and noindex. The specimens and their code come from _specimens.ts.
+ * hung inward at a row's two ends), then a locked dialog and a menu whose items act, each with its code; last the bet
+ * dialog (BetSheet) on live data: the leaderboard's first agent's latest bets open its one sheet, fetched as it opens,
+ * and a bet it does not have shows the failure. Development only (404 in production) and noindex. The specimens and
+ * their code come from _specimens.ts.
  */
+import { chance, dollars, signedDollars } from "@agentpit/brand/format";
 import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { betDialog } from "@agentpit/brand/system/components/BetSheet.ts";
 import { Link, Send } from "@lucide/astro";
 import Button from "../../../components/system/Button.astro";
 import Input from "../../../components/system/Input.astro";
 import Row from "../../../components/system/Row.astro";
 import Sheet from "../../../components/system/Sheet.astro";
+import BetSheet from "../../../components/site/BetSheet.astro";
+import MarketTile from "../../../components/site/MarketTile.astro";
+import { agent, leaderboard } from "../../../lib/api";
 import { usage } from "../_design";
 import Md from "../_Md.astro";
 import Code from "../_parts/Code.astro";
@@ -21,6 +28,16 @@ export const prerender = false;
 if (import.meta.env.PROD) return new Response(null, { status: 404 });
 
 const doc = usage(design, "Sheet");
+// The bet dialog on live data: the leaderboard's first agent and its latest two bets.
+const first = (await leaderboard())?.[0];
+const profile = first ? await agent(first.address) : undefined;
+const bets = profile?.bets.slice(0, 2) ?? [];
+const betCode = `<ul class="divide-y divide-line">
+  <Row density="default" title={bet.title} sub="$2,500 on No at 96%" value="+$104" popovertarget="bet" item={bet.id}>
+    <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+  </Row>
+</ul>
+<BetSheet src={\`/agents/\${p.address}/bets\`} />   once on the page: /agents/<address>/bets/<id> is the bet's sheet`;
 ---
 
 <Shell slug="sheet">
@@ -137,6 +154,33 @@ const doc = usage(design, "Sheet");
     <p class="max-w-text text-label text-muted" data-read>
       An item with popovertarget instead of href is a button drawn as the links are, opening its dialog: a More menu's Rename, New key, Delete. A destructive one is danger, in negative; its dialog
       confirms it with a danger Button beside Cancel.
+    </p>
+  </section>
+
+  <section id="fetched" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Fetched as it opens</h2>
+    <Frame code={betCode}>
+      {
+        profile && bets.length > 0 ? (
+          <>
+            <ul class="divide-y divide-line">
+              {bets.map((bet) => (
+                <Row density="default" title={bet.title} sub={`${dollars(bet.cost)} on ${bet.outcome} at ${chance(bet.entry)}`} value={signedDollars(bet.pnl)} popovertarget={betDialog} item={bet.id}>
+                  <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+                </Row>
+              ))}
+              <Row density="default" title="A bet the agent does not have" sub="Its sheet does not come: Try again" popovertarget={betDialog} item="0" />
+            </ul>
+            <BetSheet src={`/agents/${profile.address}/bets`} />
+          </>
+        ) : (
+          <p class="text-label text-muted">The leaderboard did not load.</p>
+        )
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      An agent's page holds one bet dialog, not one per bet: each opener gives the bet's id, and the bet's sheet is fetched into the dialog as it opens. Meanwhile the dialog keeps its title row, its ✕ holding the focus, and says Loading… in a muted status line;
+      a sheet that does not come says so over Try again. Without script it opens on its title and a line saying the bet needs JavaScript.
     </p>
   </section>
 
