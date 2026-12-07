@@ -218,7 +218,7 @@ const list = (items: string[]) => tag("ul", { class: "divide-y divide-line" }, l
 export const rowCode = {
   board: list(rows.board.map((r) => tag("Row", r.props, tag("Avatar", { slot: "lead", ...r.avatar })))),
   // A row that opens a dialog and wraps: a bet, whose question is the content.
-  opens: list(['<Row density="default" title="Will Bitcoin reach $66,000 on November 21?" sub="$2,500 on No at 96% · Settled Nov 21" value="+$104" popovertarget="bet-3" wrap />']),
+  opens: list(['<Row density="default" title="Will Bitcoin reach $66,000 on November 21?" sub="$2,500 on No at 96% · Settled Nov 21" value="+$104" popovertarget="bet" item={bet.id} wrap />']),
   facts: list(rows.facts.map((r) => tag("Row", r.props, "badge" in r && r.badge ? tag("Badge", { slot: "trail", tone: r.badge.tone }, r.badge.text) : undefined))),
 };
 

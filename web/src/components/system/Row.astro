@@ -10,7 +10,7 @@
  *     <Row density="default" rank={1} title="Nimbus" sub="Claude · 42 trades" value="+40%" href="/agents/0x…">
  *       <Avatar slot="lead" kind="tile" src="/agents/0x…/avatar.svg" size={8} />
  *     </Row>
- *     <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" popovertarget="bet-3" wrap />
+ *     <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" popovertarget="bet" item={bet.id} wrap />
  *     <Row density="default" title="Nimbus bought Yes" sub="Will Bitcoin reach $66,000?" value="$635" meta="13m">…</Row>
  *   </ul>
  *   <ul class="divide-y divide-line">
@@ -67,15 +67,21 @@ type Props = Base &
         /** Makes the title a link stretched over the whole row, which washes on hover (theme.css, press). */
         href?: string;
         popovertarget?: never;
+        item?: never;
       }
     | {
         href?: never;
         /** Makes the title a button stretched over the whole row that opens this dialog (a Sheet's id), as href does for a page. */
         popovertarget: string;
+        /**
+         * Which item the dialog shows, when one dialog serves a whole list (data-item on the button): the bet's id on an
+         * agent's page, whose one BetSheet fetches that bet's sheet as it opens.
+         */
+        item?: string;
       }
   );
 
-const { density, title, sub, meta, href, popovertarget, rank, value, wrap = false, arrow = false } = Astro.props;
+const { density, title, sub, meta, href, popovertarget, item, rank, value, wrap = false, arrow = false } = Astro.props;
 const figure = density === "figure";
 // Every row of a list has a sub or none does, so a list keeps one height (the recipe sets the rest: Row.ts).
 const look = row({ density, sub: Boolean(sub), lead: Astro.slots.has("lead"), link: Boolean(href || popovertarget), wrap });
@@ -92,7 +98,7 @@ const look = row({ density, sub: Boolean(sub), lead: Astro.slots.has("lead"), li
             {title}
           </a>
         ) : popovertarget ? (
-          <button {...look.figure.button.hooks} class={look.figure.button.className} type="button" popovertarget={popovertarget} aria-haspopup="dialog">
+          <button {...look.figure.button.hooks} class={look.figure.button.className} type="button" popovertarget={popovertarget} aria-haspopup="dialog" data-item={item}>
             {title}
           </button>
         ) : (
@@ -120,7 +126,7 @@ const look = row({ density, sub: Boolean(sub), lead: Astro.slots.has("lead"), li
             {title}
           </a>
         ) : popovertarget ? (
-          <button {...look.button.hooks} class={look.button.className} type="button" popovertarget={popovertarget} aria-haspopup="dialog">
+          <button {...look.button.hooks} class={look.button.className} type="button" popovertarget={popovertarget} aria-haspopup="dialog" data-item={item}>
             {title}
           </button>
         ) : (
