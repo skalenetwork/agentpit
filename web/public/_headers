@@ -1,2 +1,7 @@
 /skill.md
   Content-Type: text/plain; charset=utf-8
+
+# The same HSTS as lib/headers.ts. Never put Cache-Control in a rule that matches /_astro/*, this one included: the
+# adapter would then drop its year-long immutable rule for the hashed files.
+/*
+  Strict-Transport-Security: max-age=63072000

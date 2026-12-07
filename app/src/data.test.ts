@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { account } from "./api";
 import { stale, describe as trouble } from "./errors";
 import { freshness, interval, POLL, RECOVER, retry, STALE } from "./freshness";
 import { reloadOnce, shouldReload, WINDOW } from "./reload";
@@ -120,6 +121,19 @@ test("the account, orders and competitions degrade the same way", () =>
     expect(schemas.check<unknown>(schemas.orders, "orders", [{ id: "1", side: 0 }])).toEqual([{ id: "1", title: "", side: "", outcome: "", price: "", original_size: "" }]);
     expect(schemas.check(schemas.competitions, "competitions", { competitions: [{ slug: "s", phase: 3 }] })).toMatchObject({ competitions: [{ slug: "s", phase: "ended", prizes: [] }] });
     expect(reported).toHaveLength(3);
+  }));
+
+// The one object that is not loose: it is saved in the browser, so an API key in the reply must stop here.
+test("the account keeps only its own fields, never an API key the server sends", () =>
+  quiet((reported) => {
+    const fields = { user_id: "u", email: "a@example.com", created_at: 1, show_owner: true, owner_name: "owner" };
+    const kept = account({ ...fields, api_key: "secret-k", eth_address: "0x1", has_password: false, brand_new_field: 1 });
+    expect(kept).toEqual(fields);
+    expect(Object.keys(kept).sort()).toEqual(Object.keys(fields).sort());
+    expect("api_key" in kept).toBe(false);
+    expect(JSON.stringify(kept)).not.toContain("secret-k");
+    expect(reported).toEqual([]);
+    expect(() => account({ api_key: "secret-k" })).toThrow(ApiError);
   }));
 
 /*

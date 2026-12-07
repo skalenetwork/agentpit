@@ -154,6 +154,14 @@ class Hit(NamedTuple):
     more: int | None
 
 
+class OrderSize(NamedTuple):
+    """An order's status and outcome-share amounts, in base units."""
+
+    status: str
+    size: int
+    remaining: int
+
+
 class PendingUserTx(BaseModel):
     """A `pending_user_txs` row: a signed user transaction whose outcome is not
     known yet, and the `transactions` row it becomes once it mines."""
@@ -580,6 +588,33 @@ class TableRead:
             (api_key, client_order_id),
         ).fetchone()
         return row["ORDER_ID"] if row else None
+
+    @staticmethod
+    def get_idempotency_claim(
+        db: psycopg.Connection, api_key: str, client_order_id: str
+    ) -> "tuple[str, str | None] | None":
+        """(order id, request hash) of a claimed client_order_id, or None.
+        The hash is NULL for a REST claim."""
+        row = db.execute(
+            "SELECT ORDER_ID, REQUEST_HASH FROM idempotency_keys "
+            "WHERE API_KEY = %s AND CLIENT_ORDER_ID = %s",
+            (api_key, client_order_id),
+        ).fetchone()
+        return (row["ORDER_ID"], row["REQUEST_HASH"]) if row else None
+
+    @staticmethod
+    def get_order_size(db: psycopg.Connection, order_id: str) -> "OrderSize | None":
+        """One order's status, its size in outcome shares (TAKER_AMOUNT for a
+        BUY, MAKER_AMOUNT for a SELL) and what of it is still unmatched."""
+        row = db.execute(
+            "SELECT STATUS, "
+            "CASE WHEN SIDE = 'BUY' THEN TAKER_AMOUNT ELSE MAKER_AMOUNT END AS SIZE, "
+            "REMAINING_AMOUNT FROM orders WHERE ORDER_ID = %s",
+            (order_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return OrderSize(row["STATUS"], int(row["SIZE"]), int(row["REMAINING_AMOUNT"]))
 
     @staticmethod
     def get_user_by_email(db: psycopg.Connection, email: str) -> "User | None":

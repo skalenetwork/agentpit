@@ -9,8 +9,8 @@
  * size="card"): four stat cards with toned tiles (ranked, in profit, trades, best day), the movers since the last UTC
  * close beside the runs of rising closes, and the live competition's latest trades. The Send card closes it. The lit
  * top runs behind the header, the PageHead and the podium down to the standings (data-sky-end). Every number is read or
- * derived from the board, the competitions and the live competition (lib/site/board.ts). 503 when the board does not
- * load (not cached); the competitions are optional.
+ * derived from the board, the competitions and the live competition (lib/site/board.ts). 503 only when the board
+ * does not load and no last good copy of it is kept (lib/upstream; not cached); the competitions are optional.
  */
 import { ArrowLeftRight, Bot, ChevronsUp, ListOrdered, Rocket, TrendingUp } from "@lucide/astro";
 import { ago, count, pct, signedDollars, tone } from "@agentpit/brand/format";
