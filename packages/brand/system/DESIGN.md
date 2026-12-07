@@ -981,7 +981,9 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
 - **Sharing.** A page shares as a picture drawn on the server, never a screenshot of the DOM: lib/share lays a view out
   as SVG (satori: the type as paths, so it needs no fonts) and PNG (resvg), both WebAssembly modules a Worker imports at
   build time, in Allo (static cuts of the site's faces, assets/share/fonts), in theme.css's colours read through the
-  brand's contrast tools (lib/share/palette) over fields.ts `cardSky`. Sizes: Horizontal 1600×900, Square 1080, Vertical
+  brand's contrast tools (lib/share/palette) over fields.ts `cardSky`. The sky is a picture of plain gradients laid
+  under the frame, never a CSS background (satori's gradients cost resvg about 70 MB and half a second a card), and
+  each render frees resvg's tree and pixels: a Worker has 128 MB. Sizes: Horizontal 1600×900, Square 1080, Vertical
   1080×1350, Story 1080×1920 (its top and foot kept clear for the app's bars) and the link preview 1200×630, never
   offered, each at its own pixels on a unit of a hundredth of its shorter side; themes: Light (the share sky), Dark (the
   night sky), Blue (a deep poster blue, white type; the gain and the loss are the dark scheme's tones mixed toward white
@@ -1031,9 +1033,9 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   there is something to draw. A page with no picture of its own links its card (lib/share/page, `/og/<card>.png` for the
   paths in ogCards: its name over a calm row of robots on their plates, nothing live, cached a month), else
   `/og/site.png`. Market pictures come only from Polymarket's bucket, fetched by the server, told by their bytes (PNG,
-  JPEG, GIF) and inlined as data URIs (lib/share/images), so the renderer never reaches out; one that does not load
-  draws as a letter tile. People open a picture from the page head's Share (`<ShareStudio>`); marketing uses the same
-  dialog (a headline of its own, any view, size and theme). Specimens: `/kit/share`.
+  JPEG, GIF) and inlined as data URIs (lib/share/images, 8 MB of them kept at most), so the renderer never reaches out;
+  one that does not load draws as a letter tile. People open a picture from the page head's Share (`<ShareStudio>`);
+  marketing uses the same dialog (a headline of its own, any view, size and theme). Specimens: `/kit/share`.
 - **The Leaderboard's stage.** The podium stands on its own stage: `<SkyCard config={stage} whole>`, the field over
   the whole card (a spotlight on #1 from above, a haze at the floor's corners; at night the same glowing), the steps
   standing on the card's floor. The standings follow as their own Card ("The chase"), closing on

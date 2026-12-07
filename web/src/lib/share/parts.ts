@@ -141,11 +141,12 @@ export const frame = (c: Canvas, text: FrameText, view: (room: Room) => Child): 
       flexDirection: "column",
       padding: `${Math.round(m.padY[0]!)}px ${Math.round(m.padX)}px ${Math.round(m.padY[1]!)}px`,
       backgroundColor: c.p.paper,
-      backgroundImage: c.p.sky,
       color: c.p.ink,
       fontFamily: "UI",
       fontWeight: 500,
     },
+    // The sky as a picture under everything (palette, skyOf), not a background: satori's gradients cost resvg dearly.
+    pic(c.p.sky, c.w, c.h, { position: "absolute", top: 0, left: 0 }),
     box({ height: m.head, justifyContent: "space-between", alignItems: "center" }, brand, box({ fontSize: c.u * 2.4, fontWeight: 600 }, "agentpit.dev")),
     box(
       { flexDirection: "column", marginTop: m.titleGap, gap: c.u * 1.6 },
