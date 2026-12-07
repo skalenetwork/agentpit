@@ -775,7 +775,8 @@ link preview, a path: the page's share image at 1200×630, stamped by the hour (
 FAQ, breadcrumbs; Organization and WebSite are always there); `noindex` keeps the page out of search, with no canonical
 link. The header: the nav, a quiet My agents link (the console) and the one primary, Join now; on a phone all of them in
 the menu, Join now its filled last item. The bar docks into the capsule over the first 80px of scroll; a page too
-short to scroll keeps the open bar (Page marks it on the root, data-page-short, with a small script in each app). The console's header (Page.tsx, the twin) is the same header, item for item, so
+short to scroll keeps the open bar (Page marks it on the root, data-page-short, with a small script in each app). Where
+it cannot dock (no scroll timelines, or reduced motion) the header is the capsule throughout, short page or not. The console's header (Page.tsx, the twin) is the same header, item for item, so
 moving between the two apps it never changes: My agents is current there and its primary is New agent.
 
 ```astro
