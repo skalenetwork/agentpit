@@ -6,8 +6,8 @@
  * header (TabBar: the views, then every sport and, once a sport is picked, its leagues, each behind a menu), the games
  * as GameCards three across from lg in sections with their own heads (by league, the ones agents are in first, each head
  * a link to the league; by day on a league's page), the futures as MarketCards last (alone on /markets/sports/futures),
- * and the Send card. The route fetches the board and sets the status (404 for a scope the API does not know, 503 when
- * it does not answer), then renders this with what it got.
+ * and the Send card. The route fetches the board and sets the status (404 for a scope the API does not know, 503 only
+ * when it does not answer and no last good copy is kept), then renders this with what it got.
  *
  *   <Sports board={board} item={item} />
  */

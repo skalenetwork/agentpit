@@ -1051,7 +1051,7 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   `pictured` says whether there is a picture, and the route and the landing both ask it. Each answers `share.svg` (the
   studio's preview) and `share.png` (what is saved and shared) at its page's path plus `/share`, cached by URL for five
   minutes (a final race a month; a picture missing a part whose source is down, 30 seconds), a 404 for a subject the API
-  does not know and an uncached 503 when it does not answer. The og:image is the default view as a PNG at 1200×630,
+  does not know and an uncached 503 when it does not answer and no last good copy is kept. The og:image is the default view as a PNG at 1200×630,
   stamped by the UTC hour so a cached preview never goes stale: in the path for an agent and a race
   (`/agents/<address>/og/<hour>.png`, an old hour moving on to this one; a race's `final` slot keeps its final card a
   month), in the query for the page-level subjects (`/agents/share.png?size=og&hour=<hour>`, which parse ignores), while

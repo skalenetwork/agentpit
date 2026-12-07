@@ -244,6 +244,43 @@ def test_only_the_owner_s_dashboard_session_regenerates_a_key(sign_in):
     assert still.status_code == theirs.status_code == 200
 
 
+def test_only_creating_or_regenerating_an_agent_shows_a_key(sign_in):
+    # Account replies used to carry the caller's ledger id: an agent's original
+    # key, or a person's own key, which the console saved in localStorage.
+    # Each reply is checked against every key in play.
+    with TestClient(app) as client:
+        session = sign_in(client, "owner@example.com")
+        headers = {"Authorization": f"Bearer {session['access_token']}"}
+        owner = session["access_token"].removeprefix("at-")
+
+        created = client.post("/me/agents", headers=headers)
+        first = created.json()["api_key"]
+        replies = {"first key": client.get("/me", headers={"X-API-Key": first})}
+        renewed = client.post(f"/me/agents/{created.json()['eth_address']}/api-key", headers=headers)
+        live = renewed.json()["api_key"]
+        replies |= {
+            "new key": client.get("/me", headers={"X-API-Key": live}),
+            "session": client.get("/me", headers=headers),
+            "owner": client.patch("/me/owner", json={"shown": True}, headers=headers),
+            "refresh": client.post("/auth/refresh", json={"refresh_token": session["refresh_token"]}),
+        }
+        with fresh_test_db().read() as conn:
+            agent = TableRead.get_owned_agent(conn, owner, created.json()["eth_address"])
+            human = TableRead.get_user_by_workos_id(conn, owner)
+
+    assert created.status_code == 201 and renewed.status_code == 200
+    assert agent is not None and human is not None
+    keys = (first, live, agent.api_key, human.api_key)
+    assert all(keys) and first != live
+    for name, resp in replies.items():
+        assert resp.status_code == 200, f"{name}: {resp.text}"
+        wire = resp.json()["user"] if name == "refresh" else resp.json()
+        assert wire["api_key"] == "", name
+        assert not [k for k in keys if k in resp.text], name
+    assert replies["first key"].json()["user_id"] == replies["new key"].json()["user_id"] == agent.user_id
+    assert replies["session"].json()["user_id"] == replies["refresh"].json()["user"]["user_id"] == human.user_id
+
+
 def test_an_owner_renames_only_their_own_agents(sign_in):
     accounts = _accounts()
     with TestClient(app) as client:

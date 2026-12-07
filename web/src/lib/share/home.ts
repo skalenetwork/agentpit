@@ -145,10 +145,10 @@ export const homeCard = (data: Live, now: number, o: Options): Node => {
 
 /**
  * The route (pages/share.svg and share.png): the landing's four sources from the API, drawn and cached for five
- * minutes. When a source does not answer, the picture is drawn without its part (no tickets, no leader, the title
- * without its count, the pill without its race) and cached for 30 seconds only, so a partial picture is soon redrawn
- * whole; when there is neither a leader nor a ticket to draw (pictured), there is no picture, never an empty body: a
- * 503 that nothing caches.
+ * minutes. A source that does not answer gives its last good copy (lib/upstream); with none kept, the picture is
+ * drawn without its part (no tickets, no leader, the title without its count, the pill without its race) and cached
+ * for 30 seconds only, so a partial picture is soon redrawn whole; when there is neither a leader nor a ticket to draw
+ * (pictured), there is no picture, never an empty body: a 503 that nothing caches.
  */
 export const homeImage = (context: APIContext, kind: Kind, query = context.url.searchParams): Promise<Response> =>
   shareImage(

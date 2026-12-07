@@ -25,6 +25,7 @@ from agentpit.domain.exceptions import (
     GasBudgetExceededError,
     GasPriceMovedError,
     GasTopUpTimeoutError,
+    IdempotencyKeyReusedError,
     InsufficientGasError,
     InvalidCredentialsError,
     NotFoundError,
@@ -68,6 +69,10 @@ CODES = {
     504: "timeout",
 }
 
+# Shared with the MCP tool errors, which answer in the same words.
+INTERNAL_ERROR = "Internal Server Error"
+DB_TIMEOUT = "the database took too long to answer"
+
 
 def _message(status: int, detail: Any) -> str:
     if isinstance(detail, str) and detail:
@@ -83,6 +88,12 @@ def _message(status: int, detail: Any) -> str:
         return HTTPStatus(status).phrase
     except ValueError:
         return "error"
+
+
+def validation_message(errors: list[Any]) -> str:
+    """The 422's `message` for pydantic errors: field and reason only, never
+    the rejected value, which is the caller's own data."""
+    return _message(422, [{"loc": e.get("loc", ()), "msg": e.get("msg", "invalid")} for e in errors])
 
 
 def envelope(status: int, detail: Any, *, code: str | None = None, retry_after: int | None = None) -> dict[str, Any]:
@@ -133,7 +144,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
         """A bug: the envelope instead of a bare text 500. Starlette still
         re-raises after this answers, so the traceback is logged as before."""
-        return error_response(500, "Internal Server Error")
+        return error_response(500, INTERNAL_ERROR)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -178,6 +189,10 @@ def register_exception_handlers(app: FastAPI) -> None:
         log.info("daily gas budget refused a request: %s", exc)
         return error_response(429, str(exc), headers={"Retry-After": str(exc.retry_after)})
 
+    @app.exception_handler(IdempotencyKeyReusedError)
+    async def _idempotency_key_reused(_: Request, exc: IdempotencyKeyReusedError) -> JSONResponse:
+        return error_response(409, str(exc), code="idempotency_key_reused")
+
     @app.exception_handler(TransactionInProgressError)
     async def _transaction_in_progress(
         _: Request, exc: TransactionInProgressError
@@ -213,7 +228,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         log.warning(
             "query cancelled on %s %s: %s", request.method, request.url.path, exc
         )
-        return error_response(503, "the database took too long to answer", code="db_timeout")
+        return error_response(503, DB_TIMEOUT, code="db_timeout")
 
     # Registered ahead of the generic BusinessRuleError handler below it, but
     # order doesn't actually matter to Starlette's lookup -- it walks the

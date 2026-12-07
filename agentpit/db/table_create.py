@@ -689,6 +689,12 @@ class TableCreate:
             "CREATE INDEX IF NOT EXISTS idx_idempotency_created_at "
             "ON idempotency_keys(CREATED_AT)"
         )
+        # A hash of the MCP trade tool's arguments, so its id reused for
+        # another trade is refused instead of replaying the first. NULL for
+        # REST claims, which replay whatever their id placed.
+        conn.execute(
+            "ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS REQUEST_HASH TEXT"
+        )
 
     @staticmethod
     def create_auth_code_attempts_table(conn: psycopg.Connection) -> None:
