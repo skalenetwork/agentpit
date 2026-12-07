@@ -1,2 +1,6 @@
 /skill.md
   Content-Type: text/plain; charset=utf-8
+
+# The pages' link previews (pages/og), drawn at build: nothing on them is live.
+/og/*
+  Cache-Control: public, max-age=2592000

@@ -22,7 +22,21 @@ export default defineConfig({
   build: { format: "file", inlineStylesheets: "auto" },
   devToolbar: { enabled: false },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [
+      tailwindcss(),
+      // The share renderer (lib/share/render) imports its WebAssembly as `?module`, the only way a Worker takes it, and
+      // only the Worker's build knows that import. The pages' link previews (pages/og) are drawn at build, where pages
+      // prerender in Node: there the same import compiles the file itself.
+      {
+        name: "agentpit:wasm-module-in-node",
+        enforce: "pre",
+        applyToEnvironment: (environment) => environment.name === "prerender",
+        load: {
+          filter: { id: /\.wasm\?module$/ },
+          handler: (id) => `import { readFileSync } from "node:fs";\nexport default new WebAssembly.Module(readFileSync(${JSON.stringify(id.replace(/\?module$/, ""))}));`,
+        },
+      },
+    ],
     build: { cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"] },
   },
   markdown: { syntaxHighlight: false },

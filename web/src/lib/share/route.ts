@@ -1,6 +1,6 @@
 /**
  * Every share image route's one shape (lib/share): load the subject from the API, read the options from the query,
- * draw it and answer as SVG (the studio's preview) or PNG (what is saved and shared, and every og:image), cached by
+ * draw it and answer as SVG (the studio's preview) or PNG (what is saved and shared, and a live og:image), cached by
  * URL for as long as the subject says. A subject the API does not know is a 404; when the API does not answer, a 503
  * that nothing caches.
  */

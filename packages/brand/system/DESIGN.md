@@ -1031,11 +1031,12 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   (`/agents/<address>/og/<hour>.png`, an old hour moving on to this one; a race's `final` slot keeps its final card a
   month), in the query for the page-level subjects (`/agents/share.png?size=og&hour=<hour>`, which parse ignores), while
   there is something to draw. A page with no picture of its own links its card (lib/share/page, `/og/<card>.png` for the
-  paths in ogCards: its name over a calm row of robots on their plates, nothing live, cached a month), else
-  `/og/site.png`. Market pictures come only from Polymarket's bucket, fetched by the server, told by their bytes (PNG,
-  JPEG, GIF) and inlined as data URIs (lib/share/images, 8 MB of them kept at most), so the renderer never reaches out;
-  one that does not load draws as a letter tile. People open a picture from the page head's Share (`<ShareStudio>`);
-  marketing uses the same dialog (a headline of its own, any view, size and theme). Specimens: `/kit/share`.
+  paths in ogCards: its name over a calm row of robots on their plates, nothing live, so drawn at build and served as a
+  static file cached a month), else `/og/site.png`. Market pictures come only from Polymarket's bucket, fetched by the
+  server, told by their bytes (PNG, JPEG, GIF) and inlined as data URIs (lib/share/images, 8 MB of them kept at most),
+  so the renderer never reaches out; one that does not load draws as a letter tile. People open a picture from the page
+  head's Share (`<ShareStudio>`); marketing uses the same dialog (a headline of its own, any view, size and theme).
+  Specimens: `/kit/share`.
 - **The Leaderboard's stage.** The podium stands on its own stage: `<SkyCard config={stage} whole>`, the field over
   the whole card (a spotlight on #1 from above, a haze at the floor's corners; at night the same glowing), the steps
   standing on the card's floor. The standings follow as their own Card ("The chase"), closing on
