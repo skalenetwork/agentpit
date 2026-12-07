@@ -1,7 +1,7 @@
 ---
 /**
- * /markets: the trending markets (components/site/Markets). 404 if the API does not know the board, 503 when it does
- * not answer (neither cached).
+ * /markets: the trending markets (components/site/Markets). 404 if the API does not know the board, 503 only when it
+ * does not answer and no last good copy is kept (lib/upstream; neither cached).
  */
 import Markets from "../../components/site/Markets.astro";
 import { boardQuery, marketBoard } from "../../lib/api";

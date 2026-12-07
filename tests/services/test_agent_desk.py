@@ -17,14 +17,19 @@ from agentpit.datastructures.position_wire import PositionWire
 from agentpit.datastructures.user import User
 from agentpit.db.table_read import MarketFields, TableRead
 from agentpit.db.table_write import TableWrite
-from agentpit.domain.exceptions import BusinessRuleError, InsufficientBalanceError, NotFoundError
+from agentpit.domain.exceptions import (
+    BusinessRuleError,
+    IdempotencyKeyReusedError,
+    InsufficientBalanceError,
+    NotFoundError,
+)
 from agentpit.domain.text import clean
 from agentpit.liquidity.replica import BookReplica
 from agentpit.onchain.admin import OnchainAdmin
 from agentpit.onchain.contracts import Contracts
 from agentpit.onchain.deployment import Deployment
 from agentpit.onchain.web3_client import Web3Client
-from agentpit.services.agent_desk import ENTER_HINT, AgentDesk, shares_for_usd, snap
+from agentpit.services.agent_desk import ENTER_HINT, AgentDesk, fingerprint, shares_for_usd, snap
 from agentpit.services.competition_service import open_positions
 from agentpit.services.leaderboard_service import RANK_FLOOR, drain, pct
 from tests.db_helpers import fresh_test_db
@@ -399,8 +404,8 @@ def test_trade_reports_a_fill_still_settling_as_pending(house_book, monkeypatch)
     desk, agent, slug, _book = _asks(house_book)
     real = desk._orders.place_order
 
-    def still_settling(user, request):
-        placed = real(user, request)
+    def still_settling(user, request, *rest):
+        placed = real(user, request, *rest)
         return placed.model_copy(update={"settlement": "pending"})
 
     monkeypatch.setattr(desk._orders, "place_order", still_settling)
@@ -473,6 +478,143 @@ def test_trade_above_the_largest_order_says_so_without_placing_it(house_book, mo
         desk.trade(agent, slug, "YES", "buy", limit_price=limit_price, **amount)
 
     assert placed == []
+
+
+# --- trade's client_order_id ---------------------------------------------------
+
+
+def _orders_of(agent: User) -> int:
+    with fresh_test_db().read() as conn:
+        return conn.execute("SELECT COUNT(*) AS n FROM orders WHERE API_KEY = %s", (agent.api_key,)).fetchone()["n"]
+
+
+def _answer(result) -> tuple:
+    return (result.order_id, result.status, result.filled_shares, result.avg_price, result.usd, result.resting_shares)
+
+
+def test_the_fingerprint_is_the_arguments_not_their_spelling():
+    assert fingerprint("1", "buy", None, 10, None) == fingerprint("1", "buy", None, 10.0, None)
+    assert fingerprint("1", "buy", None, 10, None) != fingerprint("1", "buy", None, 11, None)
+    assert fingerprint("1", "buy", 10, None, None) != fingerprint("1", "buy", None, 10, None)
+    assert fingerprint("1", "buy", None, 10, 0.5) != fingerprint("1", "sell", None, 10, 0.5)
+
+
+def test_a_retry_with_the_same_client_order_id_replays_after_the_book_moved_and_the_market_closed(house_book):
+    desk, agent, slug, book = _asks(house_book)
+
+    first = desk.trade(agent, slug, "Yes", "buy", shares=30, client_order_id="once")
+    _drain(book, "0.4")
+    after_the_book_moved = desk.trade(agent, f"https://polymarket.com/market/{slug}", "yes", "buy", shares=30.0, client_order_id="once")
+    with fresh_test_db().write() as conn:
+        hit = TableRead.read_market_hit(conn, slug)
+        assert hit is not None
+        TableWrite.set_market_state(conn, hit.market.market_id, MarketState.ACTIVE, MarketState.CLOSED, None)
+    after_the_close = desk.trade(agent, slug, "Yes", "buy", shares=30, client_order_id="once")
+
+    assert (first.status, first.filled_shares, first.avg_price) == ("filled", 30, 0.4)
+    assert _answer(after_the_book_moved) == _answer(after_the_close) == _answer(first)
+    assert _orders_of(agent) == 1
+
+
+@pytest.mark.parametrize(
+    ("first", "retry"),
+    [
+        pytest.param({"shares": 10}, {"shares": 31}, id="shares"),
+        pytest.param({"shares": 10}, {"usd": 12}, id="usd-instead"),
+        # The row holds shares worked out from the book at the first call, so
+        # a retry's usd cannot be checked against it: the claim's hash can.
+        pytest.param({"usd": 10}, {"usd": 12}, id="other-usd"),
+        pytest.param({"shares": 10}, {"shares": 10, "side": "sell"}, id="side"),
+        pytest.param({"shares": 10}, {"shares": 10, "outcome": "No"}, id="outcome"),
+        pytest.param({"shares": 10}, {"shares": 10, "limit_price": 0.42}, id="limit-price"),
+    ],
+)
+def test_a_client_order_id_reused_for_another_trade_is_refused(house_book, first, retry):
+    desk, agent, slug, _ = _asks(house_book)
+    trade = {"outcome": "Yes", "side": "buy"}
+    desk.trade(agent, slug, client_order_id="mine", **{**trade, **first})
+
+    with pytest.raises(IdempotencyKeyReusedError, match="'mine' was already used for a different order"):
+        desk.trade(agent, slug, client_order_id="mine", **{**trade, **retry})
+
+    assert _orders_of(agent) == 1
+
+
+def test_an_unfilled_trade_keeps_no_claim_so_a_retry_under_its_id_trades(house_book, monkeypatch: pytest.MonkeyPatch):
+    client = fresh_client()
+    agent = _user(register(client)["api_key"])
+    market = create_market(client)
+    slug, token = market["slug"], market["erc1155_tokens"][0][0]
+    house_book(token, asks=(("0.5", "10"),), user=house(client))
+    desk = _desk()
+    real = desk._orders.get_book
+    stale = OrderBookSummary(
+        market="m", asset_id=token, timestamp="0", hash="h", asks=[OrderBookLevel(price="0.4", size="10")]
+    )
+    monkeypatch.setattr(desk._orders, "get_book", lambda _token: stale)
+
+    unfilled = desk.trade(agent, slug, "YES", "buy", shares=10, client_order_id="again")
+    with fresh_test_db().read() as conn:
+        assert TableRead.get_idempotency_order_id(conn, agent.api_key, "again") is None
+    monkeypatch.setattr(desk._orders, "get_book", real)
+    retried = desk.trade(agent, slug, "YES", "buy", shares=10, client_order_id="again")
+
+    assert unfilled.status == "unfilled"
+    assert (retried.status, retried.filled_shares) == ("filled", 10)
+
+
+def test_a_duplicate_that_loses_the_claim_race_answers_the_winners_order(house_book, monkeypatch: pytest.MonkeyPatch):
+    desk, agent, slug, _ = _asks(house_book)
+    first = desk.trade(agent, slug, "Yes", "buy", shares=10, client_order_id="raced")
+    real = desk._orders.replay
+    lookups: list[str] = []
+
+    def unseen_twice(user, coid, request_hash=None):
+        # The desk's and place_order's lookups miss, as if both ran before the
+        # winner committed; the read-back after the claim's UniqueViolation sees it.
+        lookups.append(coid)
+        return None if len(lookups) <= 2 else real(user, coid, request_hash)
+
+    monkeypatch.setattr(desk._orders, "replay", unseen_twice)
+    lost = desk.trade(agent, slug, "Yes", "buy", shares=10, client_order_id="raced")
+    lookups.clear()
+    with pytest.raises(IdempotencyKeyReusedError):
+        desk.trade(agent, slug, "Yes", "buy", shares=11, client_order_id="raced")
+
+    assert len(lookups) == 3
+    assert _answer(lost) == _answer(first)
+    assert _orders_of(agent) == 1
+
+
+def test_a_resting_order_replays_as_resting_and_once_cancelled_as_unfilled(house_book):
+    desk, agent, slug, _ = _asks(house_book)
+
+    first = desk.trade(agent, slug, "YES", "buy", usd=10, limit_price=0.2, client_order_id="rest")
+    again = desk.trade(agent, slug, "YES", "buy", usd=10, limit_price=0.2, client_order_id="rest")
+    desk.cancel(agent, first.order_id)
+    cancelled = desk.trade(agent, slug, "YES", "buy", usd=10, limit_price=0.2, client_order_id="rest")
+
+    assert _answer(again) == _answer(first) == (first.order_id, "resting", 0, None, 0, 50)
+    assert _answer(cancelled) == (first.order_id, "unfilled", 0, None, 0, 0)
+
+
+def test_a_failed_settlement_replays_its_failure_and_says_to_use_a_new_id(house_book, monkeypatch: pytest.MonkeyPatch):
+    desk, agent, slug, _ = _asks(house_book)
+
+    def fails(_order, _signature, match, *, wait):
+        with fresh_test_db().write() as conn:
+            TableWrite.settle_trades(conn, [match.trade_id], "FAILED", None)
+        return "settlement failed: reverted", None
+
+    with monkeypatch.context() as patch:
+        patch.setattr(desk._orders, "_settle", fails)
+        with pytest.raises(BusinessRuleError, match="nothing was traded; send a new client_order_id"):
+            desk.trade(agent, slug, "Yes", "buy", shares=10, client_order_id="doomed")
+    with pytest.raises(BusinessRuleError, match="nothing was traded; send a new client_order_id"):
+        desk.trade(agent, slug, "Yes", "buy", shares=10, client_order_id="doomed")
+    fresh = desk.trade(agent, slug, "Yes", "buy", shares=10, client_order_id="doomed-2")
+
+    assert fresh.status == "filled"
 
 
 def test_portfolio_matches_the_leaderboard(house_book):

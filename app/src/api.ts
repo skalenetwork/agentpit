@@ -68,9 +68,16 @@ const get = async <T>(what: string, schema: Parameters<typeof schemas.check>[0],
 
 const missing = (error: unknown) => error instanceof ApiError && error.kind === "http" && error.status === 404;
 
+/**
+ * The account as the console keeps it: the fields of `schemas.me` and nothing
+ * else. Every write to `KEYS.me` goes through here, so an API key in the
+ * server's reply never reaches the cache or the copy saved in this browser.
+ */
+export const account = (data: unknown): Me => schemas.check<Me>(schemas.me, "account", data);
+
 /** Every query the console makes: its key, its fetch and how fresh it must be (`freshness.ts`). Route loaders prefetch these. */
 export const queries = {
-  me: () => queryOptions({ queryKey: KEYS.me, queryFn: ({ signal }) => get<Me>("account", schemas.me, "/me", signal), ...freshness("account") }),
+  me: () => queryOptions({ queryKey: KEYS.me, queryFn: async ({ signal }) => account(await request<unknown>("/me", "GET", undefined, { signal })), ...freshness("account") }),
   agents: (cadence: Cadence = "live") =>
     queryOptions({ queryKey: KEYS.agents, queryFn: async ({ signal }) => (await get<readonly WireAgent[]>("agents", schemas.agents, "/me/agents", signal)).map(agent), ...freshness(cadence) }),
   /** `null` while the agent is not on the public board (no trades yet): the server answers 404 for that. */
@@ -111,7 +118,7 @@ export const useDeleteAccount = () => useMutation({ mutationFn: () => request("/
 export const useOwner = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (change: { readonly name?: string; readonly shown?: boolean }) => request<Me>("/me/owner", "PATCH", change),
+    mutationFn: async (change: { readonly name?: string; readonly shown?: boolean }) => account(await request<unknown>("/me/owner", "PATCH", change)),
     onSuccess: (me) => client.setQueryData(KEYS.me, me),
   });
 };

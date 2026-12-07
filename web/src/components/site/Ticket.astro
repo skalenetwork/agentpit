@@ -21,7 +21,7 @@
  *   <Ticket ticket={t} now={now} />
  *   <Ticket ticket={t} tone="dark" />
  *   <Ticket ticket={t} copy />
- *   <Ticket ticket={ticketOfBet(bet, agent)} opens="bet-3" />   a button that opens that bet's dialog (the agent's page)
+ *   <Ticket ticket={ticketOfBet(bet, agent)} opens="bet" item={bet.id} />   a button that opens that bet's dialog (the agent's page)
  */
 import { ticket as look, ticketSides } from "@agentpit/brand/system/components/Ticket.ts";
 import SkaleShort from "@agentpit/brand/system/skale-short.svg";
@@ -42,9 +42,11 @@ interface Props {
   now?: number;
   /** The id of a dialog the ticket opens (the bet's, on its own agent's page): it is then a button, not a link to the agent. */
   opens?: string;
+  /** With opens, which item the dialog shows (data-item): the bet's id, whose sheet the agent page's one BetSheet fetches. */
+  item?: string;
 }
 
-const { ticket: t, tone = "light", copy = false, now = Date.now() / 1000, opens } = Astro.props;
+const { ticket: t, tone = "light", copy = false, now = Date.now() / 1000, opens, item } = Astro.props;
 // A link to the agent, or (with opens) a button that opens a dialog on the page.
 const Root = opens ? "button" : "a";
 // Its words, the headline's fit (a long word steps the size down, so it never breaks mid-word), when it was last
@@ -64,6 +66,7 @@ scripts.tiltScript = true;
   href={opens ? undefined : agentHref(t.agent)}
   type={opens ? "button" : undefined}
   popovertarget={opens}
+  data-item={opens ? item : undefined}
   aria-label={face.label}
   aria-hidden={copy ? "true" : undefined}
   tabindex={copy ? -1 : undefined}

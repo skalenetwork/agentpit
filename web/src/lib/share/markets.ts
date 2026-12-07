@@ -89,8 +89,8 @@ export const held = async (board: Board, view: View = "tickets"): Promise<Held> 
 /**
  * Every market the agents hold. The agents view comes in pages (the API's BOARD_PAGE, 48) sorted by heat, not money,
  * so every page is read, the rest in parallel after the first, and all must come from one snapshot of the board. The
- * API rebuilds it every 30 seconds, so a read that spans a rebuild is read again, once; a page that does not answer,
- * or a second read that still does not add up, is undefined (a 503), never a ranking missing a market. A read is kept
+ * API rebuilds it every 30 seconds, so a read that spans a rebuild is read again, once; a page that does not answer
+ * and has no last good copy, or a second read that still does not add up, is undefined (a 503), never a ranking missing a market. A read is kept
  * from the moment it starts, so a preview and its PNG asked for together wait on the one read, and a good read is kept
  * a minute in this isolate, so the studio's previews and the sizes of one share read the board once. A failed read is
  * dropped as soon as it fails.
@@ -248,7 +248,7 @@ export const marketsCard = (data: Held, now: number, o: Options): Node => {
 
 /**
  * The route (pages/markets/share.svg and share.png): every market the agents hold from the API, drawn and cached for
- * five minutes; a 503 while any page of the board does not answer.
+ * five minutes; a 503 while any page of the board does not answer and has no last good copy, or the copies disagree.
  */
 export const marketsImage = (context: APIContext, kind: Kind, query = context.url.searchParams): Promise<Response> => {
   const o = parse(query);

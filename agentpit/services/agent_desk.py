@@ -1,3 +1,5 @@
+import hashlib
+import json
 import re
 import time
 from datetime import UTC, datetime
@@ -37,6 +39,7 @@ from agentpit.datastructures.competition import LOCK, RECAP, Competition
 from agentpit.datastructures.market import Market
 from agentpit.datastructures.market_state import MarketState
 from agentpit.datastructures.match_leg import MICRO, legs_for_user
+from agentpit.datastructures.order_response import OrderResponse
 from agentpit.datastructures.orderbook_summary import OrderBookLevel
 from agentpit.datastructures.place_order_request import MAX_ORDER_SIZE, PlaceOrderRequest
 from agentpit.datastructures.position_wire import PositionWire
@@ -99,6 +102,14 @@ def shares_for_usd(levels: list[tuple[int, int]], usd: int, limit: int, buy: boo
         if take < size:
             break
     return shares, spent
+
+
+def fingerprint(token: str, side: Side, usd: Amount | None, shares: Amount | None, limit_price: Price | None) -> str:
+    """What makes a retried trade the same trade, none of it read from the
+    book: the outcome token (so a slug and its link agree), the side and the
+    amounts in micro units (so 10 and 10.0 agree)."""
+    micro = [None if value is None else round(value * MICRO) for value in (usd, shares, limit_price)]
+    return hashlib.sha256(json.dumps(["trade", token, side, *micro]).encode()).hexdigest()
 
 
 def snap(price: int, buy: bool) -> int:
@@ -266,11 +277,20 @@ class AgentDesk:
         usd: Amount | None = None,
         shares: Amount | None = None,
         limit_price: Price | None = None,
+        client_order_id: str | None = None,
     ) -> TradeResult:
         m = self._market(market).market
+        token, label = self._outcome(m, outcome)
+        request_hash = None
+        if client_order_id is not None:
+            # Before the market's state and book are read: a retry after the
+            # market closed or the book moved still gets the first answer.
+            request_hash = fingerprint(token, side, usd, shares, limit_price)
+            replayed = self._orders.replay(user, client_order_id, request_hash)
+            if replayed is not None:
+                return self._result(user, replayed, client_order_id)
         if m.market_state != MarketState.ACTIVE:
             raise MarketStateError(f"'{m.slug}' is {m.market_state.value.lower()}, so it cannot be traded.")
-        token, label = self._outcome(m, outcome)
         buy = side == "buy"
         if limit_price is None:
             book = self._orders.get_book(token)
@@ -316,26 +336,48 @@ class AgentDesk:
             price=Decimal(limit) / MICRO,
             size=Decimal(size) / MICRO,
             order_type="FAK" if limit_price is None else "GTC",
+            client_order_id=client_order_id,
         )
         try:
-            placed = self._orders.place_order(user, request)
+            placed = self._orders.place_order(user, request, request_hash)
         except OrderNotFilledError:
+            # Rolled back with its claim, so a retry under the same id trades.
             return TradeResult(
                 order_id=None, status="unfilled", filled_shares=0, avg_price=None, usd=0, resting_shares=0, profile_url=None
             )
         except InsufficientBalanceError:
             raise self._shortfall(user, token, label, buy, limit, size) from None
-        if not placed.success:
-            raise BusinessRuleError("settlement failed, nothing was traded")
+        return self._result(user, placed, client_order_id, unspent)
+
+    def _result(self, user: User, placed: OrderResponse, client_order_id: str | None, unspent: int = 0) -> TradeResult:
+        """The answer for the order `placed` describes, read back from the
+        order and its fills: a fresh trade, a concurrent duplicate that lost
+        the claim and a replay all describe the order the id placed, as it
+        stands now. `unspent` is the cash this call's book walk left over;
+        only a fresh call knows it, so a usd-sized trade that answered partial
+        for leftover cash alone replays as filled."""
         with self._db.read() as conn:
+            order = TableRead.get_order_size(conn, placed.orderID)
             rows = TableRead.list_trades_for_api_key(conn, user.api_key, taker_order_id=placed.orderID)
+        if order is None:
+            raise RuntimeError(f"order {placed.orderID} is gone")
         legs = [leg for r in rows if r["STATUS"] != "FAILED" for leg in legs_for_user(r, user.api_key) if leg.is_taker]
+        live = order.status == "live"
+        # A failed fill on an order that still rests, or next to fills that
+        # stand, still left the agent an order: describe it instead.
+        if not placed.success and not legs and not live:
+            raise BusinessRuleError(
+                "settlement failed, nothing was traded"
+                + ("; send a new client_order_id to try again" if client_order_id is not None else "")
+            )
+        size = order.size
         filled = sum(leg.size_micro for leg in legs)
         cost = sum(leg.price_micro * leg.size_micro for leg in legs)
-        resting = size - filled if placed.status == "live" else 0
+        resting = order.remaining if live else 0
         return TradeResult(
             order_id=placed.orderID,
-            status="resting" if resting else "partial" if filled < size or unspent > LOT else "filled",
+            # unfilled with an order id: a replay of an order cancelled before anything filled
+            status="resting" if resting else "unfilled" if not filled else "partial" if filled < size or unspent > LOT else "filled",
             filled_shares=_shares(filled),
             avg_price=round(cost / filled / MICRO, 3) if filled else None,
             usd=_usd(cost // MICRO),

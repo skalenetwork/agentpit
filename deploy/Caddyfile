@@ -15,8 +15,20 @@
 # http://app.agentpit.dev to https:// before it sends a single packet. Without
 # a certificate the site does not merely lose the padlock -- it does not load.
 
+# HSTS for the two TLS hosts, two years with subdomains: the API's own value
+# (agentpit/ops/http.py). It adds no new way to break anything, since .dev is
+# preloaded with its subdomains anyway. Immediate rather than `?`-deferred, so
+# Caddy's own answers (a 413, a 502, a file_server error) carry it too; each
+# reverse_proxy drops the API's copy, so exactly one goes out. Not on the plain
+# http blocks below: browsers ignore HSTS there.
+(hsts) {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+}
+
 # --- UI: static SPA ------------------------------------------------------------
 app.agentpit.dev {
+	import hsts
+
 	# zstd where the browser takes it (Chrome, Firefox, Edge), gzip otherwise:
 	# the same pair the api block answers with.
 	encode zstd gzip
@@ -72,7 +84,9 @@ app.agentpit.dev {
 		}
 		@internal path /metrics /metrics/*
 		respond @internal 404
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			header_down -Strict-Transport-Security
+		}
 	}
 
 	handle {
@@ -83,6 +97,8 @@ app.agentpit.dev {
 
 # --- API: same-machine reverse proxy; uvicorn itself is never published -------
 api.agentpit.dev {
+	import hsts
+
 	# Every body the API accepts is small JSON; the largest are the capped
 	# POST /books and DELETE /orders lists, far under this. Larger bodies get
 	# 413 here instead of being parsed by the API.
@@ -99,7 +115,9 @@ api.agentpit.dev {
 	@internal path /metrics /metrics/*
 	respond @internal 404
 
-	reverse_proxy api:8000
+	reverse_proxy api:8000 {
+		header_down -Strict-Transport-Security
+	}
 }
 
 # --- Transitional: the bare IP redirects instead of serving -------------------

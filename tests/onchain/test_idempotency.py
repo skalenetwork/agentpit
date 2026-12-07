@@ -72,7 +72,7 @@ def test_x_api_key_with_client_order_id_dedups():
     """The bot's actual contract: authenticate with X-API-Key (no JWT) and dedup
     with client_order_id — exercised together end-to-end."""
     client = fresh_client()
-    api_key = register(client)["user"]["api_key"]
+    api_key = register(client)["api_key"]
     yes = _yes(create_market(client))
     headers = {"X-API-Key": api_key}
     body = {

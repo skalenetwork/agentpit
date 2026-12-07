@@ -36,6 +36,7 @@ from agentpit.domain.exceptions import (
     TradingPausedError,
     BusinessRuleError,
     GasBudgetExceededError,
+    IdempotencyKeyReusedError,
     InsufficientBalanceError,
     MarketNotFoundError,
     MarketStateError,
@@ -124,7 +125,12 @@ class OrderService:
 
     # --- public API -----------------------------------------------------
 
-    def place_order(self, user: User, payload: PlaceOrderRequest) -> OrderResponse:
+    def place_order(
+        self, user: User, payload: PlaceOrderRequest, request_hash: str | None = None
+    ) -> OrderResponse:
+        """`request_hash` is the MCP trade tool's fingerprint of its own
+        arguments, stored with the claim. REST passes none and replays
+        whatever its client_order_id placed, as it always has."""
         if payload.order_type == "GTD":
             earliest = int(time.time()) + _EXPIRY_MIN_LEAD_SECONDS
             if payload.expiration < earliest:
@@ -133,19 +139,36 @@ class OrderService:
                 )
         coid = payload.client_order_id
         if coid is not None:
-            with self._db.read() as conn:
-                existing = TableRead.get_idempotency_order_id(conn, user.api_key, coid)
-                if existing is not None:
-                    return self._build_replay_response(conn, existing)
+            replayed = self.replay(user, coid, request_hash)
+            if replayed is not None:
+                return replayed
         # After the replay, so a client retrying an order that already went
         # through gets its answer even while the feed is down or it is at its cap.
         if self._feed_stalled():
             metrics.TRADING_PAUSED.inc()
             raise TradingPausedError()
         if user.is_bot:
-            return self._place(user, payload, coid)
+            return self._place(user, payload, coid, request_hash)
         with order_admission(user.user_id, self._settings):
-            return self._place(user, payload, coid)
+            return self._place(user, payload, coid, request_hash)
+
+    def replay(
+        self, user: User, coid: str, request_hash: str | None = None
+    ) -> OrderResponse | None:
+        """The answer for the order `coid` already placed, or None when it
+        placed none. A claim and a caller that both carry a request hash must
+        agree on it: the same id for another trade is refused, not replayed."""
+        with self._db.read() as conn:
+            if request_hash is None:
+                existing = TableRead.get_idempotency_order_id(conn, user.api_key, coid)
+            else:
+                claim = TableRead.get_idempotency_claim(conn, user.api_key, coid)
+                existing = None if claim is None else claim[0]
+                if claim is not None and claim[1] is not None and claim[1] != request_hash:
+                    raise IdempotencyKeyReusedError(coid)
+            if existing is None:
+                return None
+            return self._build_replay_response(conn, existing)
 
     def _feed_stalled(self) -> bool:
         """The kill switch: the mirror's prices are older than
@@ -155,7 +178,11 @@ class OrderService:
         )
 
     def _place(
-        self, user: User, payload: PlaceOrderRequest, coid: str | None
+        self,
+        user: User,
+        payload: PlaceOrderRequest,
+        coid: str | None,
+        request_hash: str | None = None,
     ) -> OrderResponse:
         resolved = self._resolve_token(payload)
         token_id_int = int(resolved.token_id)
@@ -222,6 +249,7 @@ class OrderService:
                             client_order_id=coid,
                             order_id=order_id,
                             created_at=int(time.time()),
+                            request_hash=request_hash,
                         )
                     self._insert_order(
                         conn,
@@ -257,11 +285,10 @@ class OrderService:
             # re-raise rather than mis-replay against a NULL key.
             if coid is None:
                 raise
-            with self._db.read() as conn:
-                existing = TableRead.get_idempotency_order_id(conn, user.api_key, coid)
-                if existing is None:
-                    raise
-                return self._build_replay_response(conn, existing)
+            replayed = self.replay(user, coid, request_hash)
+            if replayed is None:
+                raise
+            return replayed
 
         error, tx_hash = "", None
         if match is not None:
