@@ -95,7 +95,8 @@ Every JSON error has the same shape (`ErrorEnvelope` in `openapi.json`):
 - `detail` is what the API always answered (a sentence, or for `422` the list of field errors). Kept for old clients.
 - `code` is stable and machine-readable: `bad_request`, `unauthorized`, `insufficient_gas`, `forbidden`, `not_found`,
   `method_not_allowed`, `conflict`, `payload_too_large`, `validation_error`, `rate_limited`, `internal_error`,
-  `unavailable`, `db_timeout`, `timeout`, or `http_<status>` for anything else.
+  `unavailable`, `db_timeout`, `timeout`, `too_many_inflight_orders`, `settlement_pending`, `trading_paused`, or
+  `http_<status>` for anything else.
 - `message` is one human sentence.
 - `retry_after` is seconds to wait before retrying when known (also the `Retry-After` header), else `null`.
 
