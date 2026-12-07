@@ -13,7 +13,10 @@ import { ApiError } from "./session";
  *   renders with what it has. One odd field must not blank `/me/agents` for
  *   everyone.
  *
- * Objects are loose: fields the server adds pass through untouched.
+ * Objects are loose: fields the server adds pass through untouched. The one
+ * exception is `me`, which keeps only its own fields: it is saved to
+ * localStorage (`persist.ts`), and the server's account reply carries fields
+ * the console must never store (`api_key`).
  * Checked against `packages/contract/fixtures` (see `data.test.ts`).
  */
 
@@ -38,7 +41,8 @@ const softMaybe = <T extends z.core.SomeType>(name: string, schema: T) => soft(n
 const softList = <T extends z.core.SomeType>(name: string, schema: T) => soft(name, z.array(schema), []);
 const runner = (name: string) => soft(name, z.looseObject({ slug: text, label: text, host: z.optional(nullable(text)) }), { slug: "unknown", label: "Agent", host: null });
 
-export const me = z.looseObject({
+// Not loose: a plain object drops every key outside this shape.
+export const me = z.object({
   user_id: text,
   email: softMaybe("me.email", text),
   created_at: softNum("me.created_at"),
@@ -137,8 +141,9 @@ export const onMismatch = (handler: typeof report) => {
 };
 
 /**
- * The response with its soft fields made safe, extra fields kept. Fails with
- * an `invalid` error naming where, only when a core field does not fit.
+ * The response with its soft fields made safe, extra fields kept (except where
+ * the schema drops them, as `me` does). Fails with an `invalid` error naming
+ * where, only when a core field does not fit.
  */
 export const check = <T = unknown>(schema: z.core.$ZodType, what: string, data: unknown): T => {
   mismatches = [];
