@@ -73,14 +73,18 @@
        the scroll one, which it outranks (a timed animation always does, whatever the order) while the mark lasts. Every
        page starts marked, since a scroll timeline only comes alive the frame after the first layout: the scroll
        animation is there from the start, never switched to another clock (an animation moved onto a scroll timeline
-       does nothing for a frame), so dropping the copy hands the bar to the scroll without a jump. */
-    [data-page-short] [data-page-capsule] {
-      animation-name: page-dock, page-dock;
-      animation-duration: auto, var(--duration-slow);
-      animation-delay: calc(var(--duration-slow) * 0), calc(var(--duration-slow) * 6000);
-      animation-play-state: running, paused;
-      animation-timeline: scroll(), auto;
-      animation-range: 0 80px, normal;
+       does nothing for a frame), so dropping the copy hands the bar to the scroll without a jump. Only where scroll
+       timelines exist: elsewhere the bar never docks, and the copy would hold a short page's bar open and flash a long
+       page's open on its first frame, so there every header rests as the capsule, short page or not. */
+    @supports (animation-timeline: scroll()) {
+      [data-page-short] [data-page-capsule] {
+        animation-name: page-dock, page-dock;
+        animation-duration: auto, var(--duration-slow);
+        animation-delay: calc(var(--duration-slow) * 0), calc(var(--duration-slow) * 6000);
+        animation-play-state: running, paused;
+        animation-timeline: scroll(), auto;
+        animation-range: 0 80px, normal;
+      }
     }
   }
   /* Over the sky the text runs in the Sentence column, so the undocked bar keeps to it: the logo and Sign in sit over
