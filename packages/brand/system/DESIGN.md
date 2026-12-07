@@ -33,9 +33,9 @@ page renders through `Page`, the console's through its React twin. The dev-only 
    exceptions, each kept to its own place: the partner fills, on their own tiles (Avatar) and on that partner's part
    of a Meter (Runs on), and team colours on a game's price chips.
 2. Components first. The props that shape a component are required. Never restyle one from outside; add a variant.
-   Long-form text uses `prose`; tabular data is a plain `<table>` (the base layer styles it). A page's main table (the
-   Leaderboard's standings) sits in a `<Card size="card">` with a titled head, like the cards around it, never bare on
-   paper.
+   Long-form text uses `prose`; tabular data is a plain `<table>` (the base layer styles it, each column head on one
+   line). A page's main table (the Leaderboard's standings) sits in a `<Card size="card">` with a titled head, like the
+   cards around it, never bare on paper.
 3. One type role per text element. The role sets family, size, line height, tracking and weight. The only additions
    are `font-semibold` and the two weight hooks, attributes on the element that carries the role: `data-heading` sets the
    interface weight (500), `data-read` the reading weight (440). There are no other weight classes. Code-like text that carries a role also takes `font-mono`. Interface text is `text-label`
@@ -774,7 +774,8 @@ link preview, a path: the page's share image at 1200×630, stamped by the hour (
 (`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`); `schema` adds schema.org nodes (an article, an
 FAQ, breadcrumbs; Organization and WebSite are always there); `noindex` keeps the page out of search, with no canonical
 link. The header: the nav, a quiet My agents link (the console) and the one primary, Join now; on a phone all of them in
-the menu, Join now its filled last item. The console's header (Page.tsx, the twin) is the same header, item for item, so
+the menu, Join now its filled last item. The bar docks into the capsule over the first 80px of scroll; a page too
+short to scroll keeps the open bar. The console's header (Page.tsx, the twin) is the same header, item for item, so
 moving between the two apps it never changes: My agents is current there and its primary is New agent.
 
 ```astro
