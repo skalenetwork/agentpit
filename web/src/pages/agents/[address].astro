@@ -21,13 +21,15 @@
  * each opening the bet's dialog. The bets by status are radio Tabs in the Bets card's head (Card's control slot; Tabs
  * shows the checked status's panel through data-tab-panels, each panel opening on its status's total), each row the
  * question over the stake and side, its money over when it closes (the row's meta, at a glance), opening the bet's
- * dialog; "Send your agent in" at the foot. Every picture beside two lines (the head's robot, the activity's tiles, the
- * robots around it, the markets' pictures) is a lockup (DESIGN.md, Rules 7), through PageHead and Row. The head's meta
- * line keeps one line beside the robot and only a long runner ends in an ellipsis; the paper shows from md, and on a
- * phone each phrase drops its words for its value (#5 of 102 · API · ada · 3h ago). A bad address and an unknown one
- * are 404s, an address in the wrong case redirects to the agent's own, and 503 when the API does not answer (none
- * cached, and no last good copy is kept of an agent: lib/api). Every figure is the profile's or worked out from it
- * (lib/site/figures). Kept out of search (noindex) until it has the markets a rank takes (RANK_FLOOR).
+ * dialog; "Send your agent in" at the foot. The bet's dialog is the page's one BetSheet, which fetches the bet's sheet
+ * as it opens (each opener gives the bet's id), so the page carries no sheet per bet. Every picture beside two lines
+ * (the head's robot, the activity's tiles, the robots around it, the markets' pictures) is a lockup (DESIGN.md, Rules
+ * 7), through PageHead and Row. The head's meta line keeps one line beside the robot and only a long runner ends in an
+ * ellipsis; the paper shows from md, and on a phone each phrase drops its words for its value (#5 of 102 · API · ada ·
+ * 3h ago). A bad address and an unknown one are 404s, an address in the wrong case redirects to the agent's own, and
+ * 503 when the API does not answer (none cached, and no last good copy is kept of an agent: lib/api). Every figure
+ * is the profile's or worked out from it (lib/site/figures). Kept out of search (noindex) until it has the markets a
+ * rank takes (RANK_FLOOR).
  */
 import {
   Activity,
@@ -54,6 +56,7 @@ import type { BetStatus } from "@agentpit/brand/api";
 import { betTabs, highlights as betHighlights, rowCaption, SHOWN, STATUS, today, visible } from "@agentpit/brand/bets";
 import { ago, chance, count, dollars, pct, shortAddress, signedDollars, utcTime } from "@agentpit/brand/format";
 import { isActive } from "@agentpit/brand/standing";
+import { betDialog } from "@agentpit/brand/system/components/BetSheet.ts";
 import Avatar from "../../components/system/Avatar.astro";
 import Badge from "../../components/system/Badge.astro";
 import Button from "../../components/system/Button.astro";
@@ -109,8 +112,6 @@ const neighbours = p ? neighboursOf(p) : [];
 
 const view = p ? betTabs(p) : null;
 const pair = p ? betHighlights(p.bets) : null;
-const index = new Map((p?.bets ?? []).map((bet, i) => [bet.id, i]));
-const at = (bet: Bet) => index.get(bet.id) ?? 0;
 // A bet row's subline: the stake and side as the bet's dialog heads it ($3,969 on Knicks at 62%), short enough to stay
 // whole beside the market's picture on a phone (the lockup: one line each). The price now, or the price it sold at, is
 // the dialog's (its chart and facts); the row's value already says what the move made.
@@ -438,7 +439,7 @@ const moved = p?.standing.placeChange ?? null;
                       )}
                       <ul class="divide-y divide-line">
                         {feed.slice(0, AROUND).map((e) => (
-                          <Row density="default" title={`${e.verb} ${e.bet.outcome}`} sub={e.bet.title} value={e.value} meta={age(e.at, now)} popovertarget={`bet-${at(e.bet)}`}>
+                          <Row density="default" title={`${e.verb} ${e.bet.outcome}`} sub={e.bet.title} value={e.value} meta={age(e.at, now)} popovertarget={betDialog} item={e.bet.id}>
                             <IconTile slot="lead" tone={e.tone} size="lg">
                               <e.Icon />
                             </IconTile>
@@ -471,7 +472,7 @@ const moved = p?.standing.placeChange ?? null;
                     {/* The bet as a ticket, as the landing's: the best on paper, the worst at night, each tipped a
                         little its own way. The ticket opens the bet's dialog, as a Bets row does. */}
                     <div class="flex justify-center py-4" data-bet-ticket={tone}>
-                      <Ticket ticket={ticketOfBet(bet, p)} tone={tone} now={now} opens={`bet-${at(bet)}`} />
+                      <Ticket ticket={ticketOfBet(bet, p)} tone={tone} now={now} opens={betDialog} item={bet.id} />
                     </div>
                   </Card>
                 ))}
@@ -513,7 +514,8 @@ const moved = p?.standing.placeChange ?? null;
                               sub={stake(bet)}
                               meta={glance(rowCaption(bet, now).text)}
                               value={signedDollars(bet.pnl)}
-                              popovertarget={`bet-${at(bet)}`}
+                              popovertarget={betDialog}
+                              item={bet.id}
                             >
                               <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
                             </Row>
@@ -530,7 +532,8 @@ const moved = p?.standing.placeChange ?? null;
                                   sub={stake(bet)}
                                   meta={glance(rowCaption(bet, now).text)}
                                   value={signedDollars(bet.pnl)}
-                                  popovertarget={`bet-${at(bet)}`}
+                                  popovertarget={betDialog}
+                                  item={bet.id}
                                 >
                                   <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
                                 </Row>
@@ -586,9 +589,8 @@ const moved = p?.standing.placeChange ?? null;
             toggles={["stamp"]}
           />
         )}
-        {p.bets.map((bet, i) => (
-          <BetSheet bet={bet} i={i} now={now} />
-        ))}
+        {/* One bet dialog for every bet: each bet's sheet is fetched into it as it opens (BetSheet). */}
+        {p.bets.length > 0 && <BetSheet src={`${path}/bets`} />}
       </>
     )
   }

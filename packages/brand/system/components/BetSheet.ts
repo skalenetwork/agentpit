@@ -6,8 +6,14 @@
 import type { BetFill } from "../../api";
 import type { IconTileTone } from "./IconTile";
 
-/** The dialog an opener points at for the profile's bet at i (popovertarget="bet-3"). */
+/** The dialog an opener points at for the profile's bet at i (popovertarget="bet-3"): the console's, one bet mounted. */
 export const betSheetId = (i: number) => `bet-${i}`;
+
+/**
+ * The site's one bet dialog: an agent page holds a single empty sheet, every opener points at it with the bet's id as
+ * its item (popovertarget="bet" item={bet.id}), and the bet's own sheet is fetched into it as it opens.
+ */
+export const betDialog = "bet";
 
 /** Each fill's lg IconTile, the activity card's: bought and sold teal (CirclePlus, CircleMinus), paid positive (CircleDollarSign). */
 export const fillTones = { BUY: "teal", SELL: "teal", REDEEM: "positive" } as const satisfies Record<BetFill["side"], IconTileTone>;
@@ -36,4 +42,8 @@ export const betSheet = {
   counts: { className: "text-label text-muted tabular-nums", hooks: { "data-read": "" } },
   list: "divide-y divide-line",
   rest: "divide-y divide-line border-t border-line",
+  // The site's empty sheet while a bet's is fetched: the system's loading line (muted, a status), or the line saying it
+  // did not come over Try again.
+  status: { className: "text-label text-muted", hooks: { "data-read": "" } },
+  failed: "flex flex-col items-start gap-3",
 } as const;

@@ -33,9 +33,9 @@ page renders through `Page`, the console's through its React twin. The dev-only 
    exceptions, each kept to its own place: the partner fills, on their own tiles (Avatar) and on that partner's part
    of a Meter (Runs on), and team colours on a game's price chips.
 2. Components first. The props that shape a component are required. Never restyle one from outside; add a variant.
-   Long-form text uses `prose`; tabular data is a plain `<table>` (the base layer styles it). A page's main table (the
-   Leaderboard's standings) sits in a `<Card size="card">` with a titled head, like the cards around it, never bare on
-   paper.
+   Long-form text uses `prose`; tabular data is a plain `<table>` (the base layer styles it, each column head on one
+   line). A page's main table (the Leaderboard's standings) sits in a `<Card size="card">` with a titled head, like the
+   cards around it, never bare on paper.
 3. One type role per text element. The role sets family, size, line height, tracking and weight. The only additions
    are `font-semibold` and the two weight hooks, attributes on the element that carries the role: `data-heading` sets the
    interface weight (500), `data-read` the reading weight (440). There are no other weight classes. Code-like text that carries a role also takes `font-mono`. Interface text is `text-label`
@@ -575,8 +575,8 @@ links; their list is a plain `ul.divide-y.divide-line` and they keep their own h
 list");
 `title`, `sub`, `rank`, `value` (coloured by its sign), `meta` (a fine muted line under the value, right-aligned: an
 age, "Closes in 14h"; default and dense), `href` (links the whole row) or `popovertarget` (the whole row opens that
-dialog), `wrap` (a long title and subline wrap instead of truncating, for content such as a market question; rows
-without a lead only), slots `lead` and `trail`. Rows never fill at rest; a row that links or opens a dialog washes 8px around its content on hover (`press`), and `arrow` adds a muted → where pressing is not obvious (a figure row with `href` always has it). A two-line row with a lead is a
+dialog; `item` says which item it shows when one dialog serves a list, a bet's id for BetSheet), `wrap` (a long title
+and subline wrap instead of truncating, for content such as a market question; rows without a lead only), slots `lead` and `trail`. Rows never fill at rest; a row that links or opens a dialog washes 8px around its content on hover (`press`), and `arrow` adds a muted → where pressing is not obvious (a figure row with `href` always has it). A two-line row with a lead is a
 lockup (Rules 7): the lead is 32px (an Avatar at 8, a size lg IconTile, a MarketTile at 8), the title's cap height sits
 on its top edge and the sub's baseline on its foot, each one line with an ellipsis, and a value over a meta on the
 right takes the same two lines.
@@ -586,7 +586,7 @@ right takes the same two lines.
   <Row density="default" rank={1} title="Nimbus" sub="Claude · 42 trades" value="+40%" href="/agents/0x…">
     <Avatar slot="lead" kind="tile" src="/agents/0x…/avatar.svg" size={8} />
   </Row>
-  <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" popovertarget="bet-3" wrap />
+  <Row density="default" title="Will Bitcoin reach $66,000?" sub="$2,500 on No at 96%" value="+$104" popovertarget="bet" item={bet.id} wrap />
   <Row density="default" title="Nimbus was paid on No" sub="Will Bitcoin reach $66,000?" value="+$1,363" meta="23m">
     <IconTile slot="lead" tone="positive" size="lg" label="Paid"><CircleDollarSign /></IconTile>
   </Row>
@@ -774,7 +774,8 @@ link preview, a path: the page's share image at 1200×630, stamped by the hour (
 (`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`); `schema` adds schema.org nodes (an article, an
 FAQ, breadcrumbs; Organization and WebSite are always there); `noindex` keeps the page out of search, with no canonical
 link. The header: the nav, a quiet My agents link (the console) and the one primary, Join now; on a phone all of them in
-the menu, Join now its filled last item. The console's header (Page.tsx, the twin) is the same header, item for item, so
+the menu, Join now its filled last item. The bar docks into the capsule over the first 80px of scroll; a page too
+short to scroll keeps the open bar (Page marks it on the root, data-page-short, with a small script in each app). The console's header (Page.tsx, the twin) is the same header, item for item, so
 moving between the two apps it never changes: My agents is current there and its primary is New agent.
 
 ```astro
@@ -974,8 +975,8 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   saying, flipping (turned edge-on, the next landing on a spring) on the same step as those chips (chips.js drives both;
   lib/site/look's `bets` lines up with its `who` and `what`). Specimens: /kit/tickets. An agent's page shows its Best
   bet and Worst bet as tickets too (`ticketOfBet`; the best on paper, the worst at night, tipped two degrees apart),
-  each a button that opens its bet's dialog (`<Ticket opens="bet-3">`). The agent's share studio offers both as pictures
-  (see Sharing). Its classes and hooks are the recipe `Ticket.ts`, its look `Ticket.css`, its words `ticketFace`; the console's twin
+  each a button that opens its bet's dialog (`<Ticket opens="bet" item={bet.id}>`). The agent's share studio offers
+  both as pictures (see Sharing). Its classes and hooks are the recipe `Ticket.ts`, its look `Ticket.css`, its words `ticketFace`; the console's twin
   tilts through `useTilt` (tilt.js's twin: change the two together) and opens its bet's dialog by state.
 - **Sharing.** A page shares as a picture drawn on the server, never a screenshot of the DOM: lib/share lays a view out
   as SVG (satori: the type as paths, so it needs no fonts) and PNG (resvg), both WebAssembly modules a Worker imports at
@@ -1125,9 +1126,13 @@ Each header gives its props and an example. Reach for one of these before writin
   competition's feed. On `/kit/dashboard#parts`.
 - **WalletRow** (`address`, `title`, `lead`): an agent's wallet, the address cut in the middle, copy (a check pops in
   once copied) and the explorer. The agent page, the site's and the console's. On `/kit/dashboard#parts`.
-- **BetSheet** (`bet`, `i`, `now`): one bet's dialog (`bet-{i}`): its figures, its price over time and its fills. The
-  agent page; the console mounts one for the bet that is open. The site's price chart has no hover tips: the agent
-  page renders every bet's sheet up front, and a tip per point made a busy agent's page 2.3MB. The console's keeps them.
+- **BetSheet** (`bet`, `now`): one bet's dialog: its figures, its price over time with hover tips, and its fills. An
+  agent page holds one empty sheet (`src`, the page's bets route) and every opener points at it with the bet's id
+  (`popovertarget="bet" item={bet.id}`, a Row or a Ticket); bets.js fetches the bet's sheet from
+  `/agents/<address>/bets/<id>` as it opens, so the page carries no sheet per bet (a busy agent's hundred made it 2MB).
+  Meanwhile the sheet keeps its title row and says "Loading…" in a muted status line; one that did not come says so
+  over Try again. Without script it opens on its title and a line saying the bet needs JavaScript. The console mounts
+  one for the bet that is open (`bet-{i}`). On `/kit/sheet#fetched`.
 - **Reading** (`doc`, `path`, `trail`, `send`): a page of words from one Markdown file: the PageHead, its sections
   beside the text from lg, the text in `prose`. About, terms, privacy and the competition rules.
 - **ClJoin** (`race`): the dialog a race's Join now opens, the sentence that enters an agent, to copy. Both
