@@ -8,7 +8,8 @@
  * and tilts (Ticket). Each place keeps a set distance from the screen's middle, so on a narrower screen the tickets
  * close in on the edges rather than on the words. Below lg the five biggest lie smaller above and below the words
  * instead (no room beside them), the words leaving them their room on any screen (the room it asks of the first
- * Sentence, which Landing marks shared). All of it is placed by the style, so the first paint has every ticket where it
+ * Sentence, which Landing marks shared); without anchor positioning only those above, since the two below hang
+ * from the words' foot. All of it is placed by the style, so the first paint has every ticket where it
  * stays. Still with reduced motion; without a scroll timeline they stay where they lie. Last in the page (Landing's
  * `decor` slot), so it paints over the sentences with no stacking of its own and under the fixed header.
  *
@@ -147,16 +148,23 @@ const shown = places
         --room-bottom: calc(var(--spacing-16) * 4.53125);
       }
       /* The layer runs from the page's top down to the words' foot (the first Sentence's anchor), so --foot is its
-         height. Where anchors are missing it keeps a screen's height and guesses the foot: under the room over the
-         words and four lines of them, or 70% down, whichever is lower. */
-      [data-scatter] {
-        --foot: max(70svh, calc(var(--spacing-16) * 9.625));
-      }
+         height. Where anchors are missing the foot is unknown (the words, the line over them and the copy line under
+         them differ in height from screen to screen), so the two under the words stay out rather than guess and lie
+         over the copy line, and the words keep no room under them. */
       @supports (anchor-name: --first-words) {
         [data-scatter] {
           --foot: 100%;
           height: auto;
           bottom: anchor(--first-words bottom, 30svh);
+        }
+      }
+      @supports not (anchor-name: --first-words) {
+        :global([data-page-main] > [data-shared]) {
+          --room-bottom: var(--spacing-0);
+        }
+        [data-place="4"],
+        [data-place="10"] {
+          display: none;
         }
       }
       [data-side="left"],

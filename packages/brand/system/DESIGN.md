@@ -980,7 +980,8 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   Landing's `decor` slot (with `hero="display"`): up to eleven down both sides of the first screen, top edge to foot, at
   three depths (the biggest bets near), floating and flying off as the page scrolls; from lg, each place never nearer
   the middle than its depth allows; below lg the five biggest above and below the words, which keep them their room
-  from the first paint (Landing renders the layer first and marks the h1 Sentence `shared`). Landing's `drift` hangs
+  from the first paint (Landing renders the layer first and marks the h1 Sentence `shared`); the two below hang from
+  the words' foot by anchor positioning, and stay out where it is missing. Landing's `drift` hangs
   up to six more below lg, `<TicketDrift slot="gap" …/>` in the Sentences' gap slots, placed by the style. Beside
   "who is winning" (hidden for now: Landing's `FLIP` switch, off),
   `<TicketFlip slot="aside" group="trade" tickets={bets} />` shows the ticket of the trade the second line's chips are
