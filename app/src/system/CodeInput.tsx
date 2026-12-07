@@ -7,8 +7,8 @@
  *   <CodeInput label="6-digit code" labelHidden name="code" value={code} onChange={setCode} onComplete={check} error={fault} />
  *
  * It keeps digits only, at most `length` of them. A paste replaces the code when it holds a whole one ("123 456" from
- * an email), and is spliced in where the caret is otherwise; a tap pins the caret to the end, so a digit always lands
- * in the active slot. onComplete hears the code once each time it becomes whole and differs from what was there, never
+ * an email), and is spliced in where the caret is otherwise; a tap or an arrow key pins the caret to the end, so a digit
+ * always lands in the active slot. onComplete hears the code once each time it becomes whole and differs from what was there, never
  * while `pending`, which also turns typing away until the check is done.
  */
 import { CODE_LENGTH, codeDigits, codeInputIds, codeSlots, codeInputParts as part } from "@agentpit/brand/system/components/CodeInput.ts";
@@ -42,10 +42,13 @@ export interface CodeInputProps {
   readonly ref?: Ref<HTMLInputElement>;
 }
 
-/** The caret to the end, so the next digit lands in the active slot wherever the row was tapped. */
+/**
+ * The caret to the end, so the next digit lands in the active slot wherever the row was tapped or an arrow key moved
+ * it. A selection is left alone, so the whole code can still be selected and typed over.
+ */
 const pin = (event: SyntheticEvent<HTMLInputElement>) => {
   const field = event.currentTarget;
-  field.setSelectionRange(field.value.length, field.value.length);
+  if (field.selectionStart === field.selectionEnd) field.setSelectionRange(field.value.length, field.value.length);
 };
 
 export const CodeInput = ({
@@ -119,6 +122,7 @@ export const CodeInput = ({
           onPaste={paste}
           onFocus={pin}
           onClick={pin}
+          onKeyUp={pin}
           disabled={disabled}
           // biome-ignore lint/a11y/noAutofocus: a code just sent is the screen's one task, and focus lets a phone offer it.
           autoFocus={autoFocus}

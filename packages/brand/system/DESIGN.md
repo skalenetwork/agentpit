@@ -188,7 +188,7 @@ variant   sm md lg max-sm max-md max-lg hover focus-visible active disabled aria
 built-in  block inline inline-block flex inline-flex grid inline-grid contents hidden sr-only not-sr-only static relative
           absolute fixed sticky isolate invisible visible flex-{col,row,wrap,1,none} grow shrink-0
           {items,self}-{start,center,end,baseline,stretch} justify-{start,center,end,between} place-{items,content}-center
-          overflow-{hidden,auto,clip,visible,x-auto,y-auto} truncate break-words whitespace-{nowrap,pre,pre-wrap,normal}
+          overflow-{hidden,auto,clip,visible,x-auto,y-auto} truncate break-words wrap-anywhere whitespace-{nowrap,pre,pre-wrap,normal}
           text-{left,center,right,start,end,pretty,balance,wrap,nowrap} {tabular,lining,normal}-nums slashed-zero
           {w,h,size}-{full,auto} w-{1..9}/10 min-h-{dvh,screen} max-w-{none,full} aspect-square object-{cover,contain}
           rounded{,-t,-r,-b,-l}-{full,none} border{,-t,-r,-b,-l,-x,-y} divide-{x,y} m{,t,r,b,l,x,y}-auto
@@ -807,12 +807,13 @@ for item, so moving between the two apps it never changes: My agents is current 
 <Page title="AgentPit" sky column="none">…Sentences…</Page>
 <Page title="Leaderboard" sky="top" column="page">…PageHead, the podium…<section data-sky-end>…</section>…</Page>
 <Page title="Rules" sky={false} column="text"><article class="prose">…</article></Page>
-<Page title="Sign in" sky={false} column="page" centred><div class="mx-auto w-full max-w-narrow">…</div></Page>
+<Page title="Sign in" sky={false} column="page" centred><div class="mx-auto w-full max-w-narrow">…a picture, the h1, one line, the task…</div></Page>
 ```
 
 **PageHead**: the head of every page that is not a Sentence page: the data pages, the Reading pages (about, terms,
-privacy, the competition rules), /start and the guides; never the home page or the 404 (Sentence pages), a Card or a
-Sheet. One per page, first in Page's column; it always renders the h1, in
+privacy, the competition rules), /start and the guides; never the home page or the 404 (Sentence pages), a Card, a
+Sheet or a centred page (Page `centred`, the console's sign-in), whose head is its own: a picture, the h1 in
+`text-title` and one muted line, centred over the task. One per page, first in Page's column; it always renders the h1, in
 `text-title`. `title` (a long one wraps; beside a lead it ends in an ellipsis) and `trail`, the ancestors outermost
 first, which make a breadcrumb ending on the title. Slots: `lead` (an Avatar at size `fill`, always with a meta line:
 the head is then a lockup, Rules 7, and sizes the picture to the title's cap height, 12px and a Badge's 20px, with a

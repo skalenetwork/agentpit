@@ -6,7 +6,7 @@ import { landing } from "../attribution";
 import { CODE_LENGTH, sendCodeError, signInError, startGoogle } from "../auth";
 import { useNow } from "../now";
 import { RUNNERS } from "../runners";
-import { open, type Session, start } from "../session";
+import { ApiError, open, type Session, start } from "../session";
 import { AppStack } from "../site/AppStack";
 import { Button } from "../system/Button";
 import { CodeInput } from "../system/CodeInput";
@@ -40,10 +40,13 @@ export const SignInFrame = ({ title, line, children }: { readonly title: string;
   <Page current primary={{ label: "Join now", href: `${ORIGIN}/start` }} centred>
     <div className="mx-auto flex w-full max-w-narrow flex-col gap-8">
       <div className="flex flex-col items-center gap-4 text-center">
-        <AppStack apps={RUNNERS} size={8} />
+        {/* The apps are a picture over the title, nothing to read or press, so a reader skips them. */}
+        <div aria-hidden="true">
+          <AppStack apps={RUNNERS} size={8} />
+        </div>
         <div className="flex flex-col gap-2">
           <h1 className="text-title text-ink">{title}</h1>
-          <p className="text-body text-muted">{line}</p>
+          <p className="text-body text-muted wrap-anywhere">{line}</p>
         </div>
       </div>
       {children}
@@ -80,14 +83,19 @@ export const SignIn = () => {
       start(session);
       return navigate({ href: redirect ?? "/" });
     },
-    // A wrong code is cleared for the next try and the field focused again; its error stays until the next digit.
-    onError: () => {
+    // A wrong code (401) is cleared for the next try and the field focused again; its error stays until the next digit.
+    // Any other failure keeps the code, for Try again (or Enter).
+    onError: (error) => {
       checked.current = undefined;
+      if (!(error instanceof ApiError && error.status === 401)) return;
       setCode("");
       field.current?.focus();
     },
   });
   const sendFault = send.isError ? sendCodeError(send.error) : undefined;
+  // A failure that was not the code (offline, the server, too many tries) keeps it, with Try again: pasting or filling
+  // in the same code changes nothing in the field, so it cannot check itself again, and a phone's number pad has no Enter.
+  const retry = signIn.isError && !(signIn.error instanceof ApiError && signIn.error.status === 401);
 
   const check = (whole: string) => {
     if (whole.length < CODE_LENGTH || signIn.isPending || checked.current === whole) return;
@@ -173,7 +181,12 @@ export const SignIn = () => {
               autoFocus
             />
           </form>
-          <Resend sentAt={sentAt} busy={send.isPending} onClick={resend} />
+          {retry && (
+            <Button tone="secondary" size="sm" onClick={() => check(code)}>
+              Try again
+            </Button>
+          )}
+          <Resend sentAt={sentAt} busy={send.isPending || signIn.isPending} onClick={resend} />
           {sendFault && (
             <p role="alert" className="text-label text-negative">
               {sendFault}

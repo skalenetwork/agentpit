@@ -1,6 +1,7 @@
 {
   // CodeInput (components/system/CodeInput.astro): keeps the field to digits and draws them into the slots, as the
-  // console's twin does in React. A paste holding a whole code replaces it; a tap pins the caret to the end.
+  // console's twin does in React. A paste holding a whole code replaces it; a tap or an arrow key pins the caret to the
+  // end, leaving a selection alone so the whole code can be typed over.
   const box = document.currentScript.parentElement;
   const field = box.querySelector("[data-code-input]");
   const slots = [...box.querySelectorAll("[data-code-input-slot]")];
@@ -14,7 +15,9 @@
       slot.toggleAttribute("data-code-input-active", at === Math.min(value.length, length - 1));
     });
   };
-  const pin = () => field.setSelectionRange(field.value.length, field.value.length);
+  const pin = () => {
+    if (field.selectionStart === field.selectionEnd) field.setSelectionRange(field.value.length, field.value.length);
+  };
   field.addEventListener("input", () => draw(digits(field.value)));
   field.addEventListener("paste", (event) => {
     event.preventDefault();
@@ -25,4 +28,5 @@
   });
   field.addEventListener("focus", pin);
   field.addEventListener("click", pin);
+  field.addEventListener("keyup", pin);
 }
