@@ -1,0 +1,85 @@
+/* CodeInput (web/src/components/system/CodeInput.astro, app/src/system/CodeInput.tsx): the look its recipe
+   (CodeInput.ts) cannot say in classes. Global, so every hook is CodeInput's own (data-code-input on the field,
+   data-code-input-*). The states are hooks on the box (invalid, disabled, pending, focus), so one rule draws every
+   slot from them. */
+@layer properties, theme, base, components, utilities;
+@layer components {
+  /* One column per slot, each at most twice a control (56px) and narrower when the row is: six fit a 320px phone.
+     The slots are square, so a narrow row makes smaller circles, never ovals. */
+  [data-code-input-slots] {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, calc(var(--height-control) * 2));
+  }
+  /* The slot's edge is line here and transparent under the tint, which hands it back in a dialog or menu
+     (revert-layer), as Input's field does. Disabled drops it, on wash with quiet digits. */
+  [data-code-input-slot] {
+    border-color: var(--color-line);
+  }
+  [data-code-input-box][data-code-input-disabled] [data-code-input-slot] {
+    border-color: transparent;
+    color: var(--color-quiet);
+  }
+  [data-code-input-box][data-code-input-pending] [data-code-input-slots] {
+    opacity: var(--dimmed);
+  }
+
+  /* The field lies clear over the whole row and takes every tap, paste and autofill; only the slots are seen. Its
+     text, caret and selection are transparent and it draws no ring (the active slot carries it). It stays opaque:
+     iOS offers paste on a long press only over a field it can see. 16px, so iOS never zooms on focus. */
+  [data-code-input] {
+    appearance: none;
+    border-width: 0;
+    background-color: transparent;
+    color: transparent;
+    caret-color: transparent;
+    outline: none;
+    font-size: var(--spacing-4);
+    cursor: text;
+  }
+  [data-code-input]::selection {
+    background-color: transparent;
+    color: transparent;
+  }
+  /* A browser paints an autofilled field its own colour, over the slots; the slots already show the code. */
+  [data-code-input]:autofill {
+    opacity: 0;
+  }
+  [data-code-input]:disabled {
+    cursor: not-allowed;
+  }
+
+  /* The active slot (where the next digit lands, or the last once the code is whole) carries the focus ring while
+     the field has focus: the global 2px accent ring, hugging the circle as a field's does. Invalid, every slot takes a
+     negative edge and the ring turns negative. */
+  [data-code-input-box]:is(:focus-within, [data-code-input-focus]) [data-code-input-active] {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -1px;
+  }
+  [data-code-input-box][data-code-input-invalid] [data-code-input-slot] {
+    outline: 1px solid var(--color-negative);
+    outline-offset: -1px;
+  }
+  [data-code-input-box][data-code-input-invalid]:is(:focus-within, [data-code-input-focus]) [data-code-input-active] {
+    outline-width: 2px;
+  }
+
+  /* An empty active slot shows a caret, the digit's height, in its colour; it fades in and out while the field has
+     focus, and holds still under reduced motion. */
+  [data-code-input-box]:is(:focus-within, [data-code-input-focus]) [data-code-input-active][data-code-input-slot="empty"]::after {
+    content: "";
+    width: calc(var(--spacing-1) / 2);
+    height: 1em;
+    border-radius: var(--radius-item);
+    background-color: currentColor;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-code-input-box]:is(:focus-within, [data-code-input-focus]) [data-code-input-active][data-code-input-slot="empty"]::after {
+      animation: code-input-caret var(--duration-slow) var(--ease-in-out) infinite alternate;
+    }
+  }
+  @keyframes code-input-caret {
+    to {
+      opacity: 0;
+    }
+  }
+}

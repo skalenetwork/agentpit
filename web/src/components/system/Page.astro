@@ -10,6 +10,11 @@
  *   <Page title="AgentPit" sky column="none">…Sentences…</Page>
  *   <Page title="Leaderboard" sky="top" column="page"><PageHead … />…the main visual…<section data-sky-end>…</Page>
  *   <Page title="Rules" sky={false} column="text"><article class="prose">…</article></Page>
+ *   <Page title="Sign in" sky={false} column="page" centred>…one short task in a narrow column…</Page>
+ *
+ * A centred page (`centred`) is one short task, such as the console's sign-in: main is the first screen under the
+ * header (the small viewport, so a phone's browser bars never push it off centre), its column sits in the middle of it
+ * and the footer starts below the fold.
  *
  * The lit top (sky="top") lights a data page's first screen (behind a switch: LIT_TOP below, on): the field hangs
  * behind the header, the PageHead and the main visual, down to the top of the first [data-sky-end] the page shows (the
@@ -58,6 +63,8 @@ interface Props {
    * also turns on the scroll reveal.
    */
   column: "page" | "text" | "none";
+  /** Main fills the first screen under the header and holds the column in its middle; the footer starts below the fold. */
+  centred?: boolean;
   /** Keep the page out of search results (no canonical link either). */
   noindex?: boolean;
   /**
@@ -80,7 +87,7 @@ interface Props {
   send?: string;
 }
 
-const { title, description = site.description, sky, column, noindex = false, send, path: own, schema = [] } = Astro.props;
+const { title, description = site.description, sky, column, centred = false, noindex = false, send, path: own, schema = [] } = Astro.props;
 // Search and sharing, for a page that names its path: its canonical URL, its share card and the schema.org graph.
 const shared = own !== undefined;
 const url = shared ? canonical(own) : "";
@@ -88,7 +95,7 @@ const image = canonical(Astro.props.image ?? (own && own in ogCards ? `/og${own}
 const ld = shared ? graph([organization(identity()), website(identity()), ...schema]) : "";
 const path = Astro.url.pathname;
 const year = new Date().getFullYear();
-const p = page({ sky, column });
+const p = page({ sky, column, centred });
 const links = nav.map((link) => ({ ...link, current: path.startsWith(link.href) }));
 // The whole curtain (the landing) and the lit top (data pages). The lit top has a switch: LIT_TOP turns it on or off on
 // every page (on, and calm: components/chips/fields.ts, top).

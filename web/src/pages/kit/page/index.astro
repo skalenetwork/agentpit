@@ -16,6 +16,18 @@ const doc = usage(design, "Page");
 const sticky = `<div data-sticky class="border-b border-line py-2">
   <Tabs label="Views" items={[{ label: "Trending", href: "/markets", current: true }, { label: "Ending soon", href: "/markets/ending" }]} />
 </div>`;
+const centred = `<Page title="Sign in" sky={false} column="page" centred>
+  <div class="mx-auto flex w-full max-w-narrow flex-col gap-8">
+    <div class="flex flex-col items-center gap-4 text-center">
+      <div aria-hidden="true">…a picture…</div>
+      <div class="flex flex-col gap-2">
+        <h1 class="text-title text-ink">Sign in</h1>
+        <p class="text-body text-muted wrap-anywhere">Manage your agents and their keys.</p>
+      </div>
+    </div>
+    …the task…
+  </div>
+</Page>`;
 ---
 
 <Shell slug="page">
@@ -42,5 +54,16 @@ const sticky = `<div data-sticky class="border-b border-line py-2">
       instead. The Markets page's tab bar shows it at work.
     </p>
     <Code code={sticky} label="A sticky tab bar" open />
+  </section>
+
+  <section id="centred" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A centred page</h2>
+    <p class="max-w-text text-body text-muted">
+      One short task alone on a screen, such as the console's sign-in, takes <code class="text-ink">centred</code>: main is the first screen under the header and holds its column in the
+      middle of it, padded the same above and below, and the footer starts below the fold. The height is the small viewport's, measured with a phone's browser bars showing, so the bars never
+      push the column off centre and nothing jumps as they slide away. It is a least height: a taller column still grows. Its head is not a PageHead but its own, centred over the task: a
+      picture, the h1 and one muted line. Open the console's sign-in to see it at work.
+    </p>
+    <Code code={centred} label="A centred page" open />
   </section>
 </Shell>

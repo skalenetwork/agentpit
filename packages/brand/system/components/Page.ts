@@ -10,6 +10,8 @@ export interface PageLook {
   readonly sky: PageSky;
   /** page: a 1080px column with the gutter; text: a 720px reading column; none: a bare main (Sentence pages). */
   readonly column: PageColumn;
+  /** Main fills the first screen under the header and holds its column in the middle of it (the console's sign-in). */
+  readonly centred?: boolean;
 }
 export interface PagePart {
   readonly className: string;
@@ -26,9 +28,11 @@ const columns = { page: "max-w-page", text: "max-w-text" } as const;
 
 /**
  * The parts of a Page of this sky and column. Over the curtain (sky true) the header bar and the footer keep to the
- * Sentence column (data-page-over-sky), the footer on its own paper band.
+ * Sentence column (data-page-over-sky), the footer on its own paper band. A centred main (data-page-centred, which
+ * Page.css makes the first screen's height) stacks its column in the middle, padded the same above and below, so what
+ * it holds sits in the true middle of the screen under the header.
  */
-export const page = ({ sky, column }: PageLook) => {
+export const page = ({ sky, column, centred = false }: PageLook) => {
   const curtained = sky === true;
   const over = curtained ? "" : undefined;
   return {
@@ -49,7 +53,10 @@ export const page = ({ sky, column }: PageLook) => {
     toggle: part("flex md:hidden"),
     shut: part("size-5", { "data-page-shut": "" }),
     open: part("size-5", { "data-page-open": "" }),
-    main: part(column === "none" ? "grow" : "grow px-4 pt-8 pb-16 sm:px-12", { "data-page-main": "" }),
+    main: part(column === "none" ? "grow" : centred ? "flex grow flex-col justify-center px-4 py-8 sm:px-12" : "grow px-4 pt-8 pb-16 sm:px-12", {
+      "data-page-main": "",
+      "data-page-centred": centred ? "" : undefined,
+    }),
     /** The column inside main; none has no column. */
     column: column === "none" ? undefined : part(["mx-auto w-full", columns[column]].join(" ")),
     /** Four short columns (headings ink at the interface weight, links muted at the reading weight), one fine-print bar

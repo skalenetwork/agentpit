@@ -1,0 +1,80 @@
+---
+/**
+ * CodeInput: a one-time code (the console's sign-in, six digits). One real <input> lies clear over a row of slots that
+ * show its digits, so taps, paste, autofill from an email or a text and the phone's code suggestion all reach the one
+ * field, and a screen reader hears one field by its label. The slots are circles on the tint (paper inside a Card), at
+ * most twice a control and smaller on a narrow phone, the digits in the title role; the active slot (where the next digit
+ * lands, the last once the code is whole) carries the focus ring and, while empty, a caret that fades in and out (still
+ * under reduced motion). Invalid: every slot a negative edge and the error under them; disabled: wash and quiet digits.
+ * Centred in its column, with the note's line kept while empty, so nothing moves as an error comes and goes.
+ *
+ *   <CodeInput label="6-digit code" name="code" />
+ *   <CodeInput label="6-digit code" labelHidden name="code" value="482" focused />
+ *   <CodeInput label="6-digit code" name="code" error="That code is wrong or expired." />
+ *
+ * The site renders it for the kit: code-input.js (hashed in astro.config.ts) keeps the field to digits and draws them
+ * into the slots, as the console's twin (app/src/system/CodeInput.tsx) does, where onComplete hears the whole code.
+ */
+import { CODE_LENGTH, codeDigits, codeInputIds, codeInputParts as part, codeSlots } from "@agentpit/brand/system/components/CodeInput.ts";
+import script from "../../scripts/code-input.js?raw";
+
+interface Props {
+  /** Names the field ("6-digit code"); shown above the slots unless labelHidden. */
+  label: string;
+  /** Hide the label visually (screen readers still read it), where the line above already says what to enter. */
+  labelHidden?: boolean;
+  name: string;
+  /** The digits it starts with. */
+  value?: string;
+  /** How many digits; 6 when left out. */
+  length?: number;
+  /** A muted line under the slots. */
+  hint?: string;
+  /** An error message: every slot takes a negative edge, and it replaces the hint, in negative. */
+  error?: string;
+  disabled?: boolean;
+  /** Draws the active slot as focused without focus: a static specimen's. */
+  focused?: boolean;
+  /** The field's id; a random one otherwise. */
+  id?: string;
+}
+
+const { label, labelHidden = false, name, length = CODE_LENGTH, hint, error, disabled = false, focused = false } = Astro.props;
+const value = codeDigits(Astro.props.value ?? "", length);
+const id = Astro.props.id ?? `code-${Math.random().toString(36).slice(2, 8)}`;
+const ids = codeInputIds(id);
+const box = part.box({ invalid: Boolean(error), disabled, pending: false, focused });
+const note = error ?? hint;
+---
+
+<div class={part.group}>
+  <label class={part.label(labelHidden)} for={id}>{label}</label>
+  <div {...box.hooks} class={box.className}>
+    <div {...part.slots.hooks} class={part.slots.className} aria-hidden="true">
+      {
+        codeSlots(value, length).map((slot) => {
+          const look = part.slot(slot, disabled);
+          return <span {...look.hooks} class={look.className}>{slot.digit}</span>;
+        })
+      }
+    </div>
+    <input
+      {...part.field.hooks}
+      class={part.field.className}
+      id={id}
+      name={name}
+      type="text"
+      inputmode="numeric"
+      autocomplete="one-time-code"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
+      value={value}
+      disabled={disabled}
+      aria-invalid={error ? "true" : undefined}
+      aria-describedby={ids.note}
+    />
+    <script is:inline set:html={script} />
+  </div>
+  <p class={part.note(Boolean(error))} id={ids.note} aria-live="polite" data-read>{note}</p>
+</div>

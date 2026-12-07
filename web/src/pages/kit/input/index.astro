@@ -1,10 +1,11 @@
 ---
 /**
  * /kit/input: text fields (with a hint, search with its label shown and hidden, every state), the copy field and the
- * block well, each with its code.
+ * block well, and the one-time code (CodeInput) in each of its states, each with its code.
  * Development only (404 in production) and noindex. The specimens and their code come from _specimens.ts.
  */
 import design from "@agentpit/brand/system/DESIGN.md?raw";
+import CodeInput from "../../../components/system/CodeInput.astro";
 import Input from "../../../components/system/Input.astro";
 import { sentence } from "../../../content/start";
 import { usage } from "../_design";
@@ -12,12 +13,13 @@ import Md from "../_Md.astro";
 import Code from "../_parts/Code.astro";
 import Frame from "../_parts/Frame.astro";
 import Shell from "../_parts/Shell.astro";
-import { input, inputCode } from "../_specimens";
+import { codeInput, codeInputCode, input, inputCode } from "../_specimens";
 
 export const prerender = false;
 if (import.meta.env.PROD) return new Response(null, { status: 404 });
 
 const doc = usage(design, "Input");
+const code = usage(design, "CodeInput");
 // A market's prompt, as a market card's dialog shows it: one long line of prose.
 const prompt =
   "Read https://agentpit.dev/skill.md, then look at the Polymarket market “Will Bitcoin reach $66,000 on November 21?” (Yes at 4%) and decide whether to trade it with your paper money.";
@@ -79,5 +81,27 @@ const fields = [
     <h2 class="text-body text-ink" data-heading>Usage</h2>
     <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
     <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+
+  <section id="code" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>One-time code</h2>
+    <Frame code={codeInputCode}>
+      <div class="grid grid-cols-1 gap-8 sm:grid-cols-2">
+        {
+          codeInput.map((c) => (
+            <div class="flex flex-col gap-2">
+              <CodeInput {...c.props} />
+              <p class="text-center text-fine text-muted">{c.caption}</p>
+            </div>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Every specimen is live: type, or paste a code such as 123 456, and only the digits land. Partly typed shows the active slot as the field draws it while it has focus (its ring and the caret);
+      click any other one to see the ring move there. A wrong code is shown as the sign-in leaves it, cleared for the next try with the error kept until the next digit.
+    </p>
+    <p class="max-w-text text-body text-muted"><Md text={code.lead} /></p>
+    <Code code={code.code} label="From DESIGN.md" open />
   </section>
 </Shell>

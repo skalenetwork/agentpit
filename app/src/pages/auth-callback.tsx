@@ -4,11 +4,9 @@ import { attributionOf } from "../attribution";
 import { callbackCode, callbackError, takeRedirect, takeState } from "../auth";
 import { open, type Session, start } from "../session";
 import { Button } from "../system/Button";
-import { Card } from "../system/Card";
-import { PageHead } from "../system/PageHead";
-import { Narrow } from "./sign-in";
+import { SignInFrame } from "./sign-in";
 
-/* The way back from Google: the sign-in's frame, saying it signs you in, or why it could not, with the way back. */
+/* The way back from Google: the sign-in's centred frame, saying it signs you in, or why it could not, with the way back. */
 
 let exchange: Promise<Session> | undefined;
 
@@ -34,20 +32,19 @@ export const AuthCallback = () => {
   }, [navigate]);
 
   return (
-    <Narrow>
-      <PageHead title={fault ? "Could not sign you in" : "Signing you in"} />
-      <Card size="card">
-        <p className="text-label text-muted" role={fault ? "alert" : "status"} aria-busy={!fault}>
+    <SignInFrame
+      title={fault ? "Could not sign you in" : "Signing you in"}
+      line={
+        <span role={fault ? "alert" : "status"} aria-busy={!fault}>
           {fault ?? "One moment: your account is on its way."}
-        </p>
-        {fault && (
-          <div className="grid grid-cols-1">
-            <Button tone="primary" size="lg" onClick={() => navigate({ to: "/sign-in", search: { redirect: undefined }, replace: true })}>
-              Back to sign in
-            </Button>
-          </div>
-        )}
-      </Card>
-    </Narrow>
+        </span>
+      }
+    >
+      {fault && (
+        <Button tone="primary" size="lg" onClick={() => navigate({ to: "/sign-in", search: { redirect: undefined }, replace: true })}>
+          Back to sign in
+        </Button>
+      )}
+    </SignInFrame>
   );
 };

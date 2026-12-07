@@ -4,8 +4,10 @@
  * logo, nav and order: the site's three links, then My agents in the site's own spot (through the router here, current
  * on the console's screens), then the primary, sm in the header and lg in the phone menu, as the site's Join now. Below
  * md the same ✕/☰ toggle opens the same menu. Sky off, the page column; the footer is the site's, every link absolute.
+ * centred holds the column in the middle of the first screen, as the site's centred Page does (the sign-in).
  *
  *   <Page current={onAgents} primary={{ label: "New agent", href: "/new" }}>…</Page>
+ *   <Page current primary={{ label: "Join now", href: `${ORIGIN}/start` }} centred>…</Page>
  */
 import { links, ORIGIN, site } from "@agentpit/brand/site";
 import { page } from "@agentpit/brand/system/components/Page.ts";
@@ -22,6 +24,8 @@ export interface PageProps {
   readonly current: boolean;
   /** The header's primary, in Join now's place: sm in the header, lg at the foot of the phone menu. */
   readonly primary: { readonly label: string; readonly href: string };
+  /** Main fills the first screen under the header and holds the column in its middle; the footer starts below the fold. */
+  readonly centred?: boolean;
   readonly children?: ReactNode;
 }
 
@@ -40,10 +44,12 @@ const Mark = ({ mark, ...rest }: MarkProps) => (
   <svg viewBox={marks[mark].viewBox} fill={marks[mark].fill} {...rest} dangerouslySetInnerHTML={marks[mark].inner} />
 );
 
-const p = page({ sky: false, column: "page" });
+// The two shells the console draws: its screens' page column, and the same column held in the middle of the screen.
+const pages = { flow: page({ sky: false, column: "page" }), centred: page({ sky: false, column: "page", centred: true }) };
 const { home, nav, cta, footer, legal } = links({ origin: ORIGIN });
 
-export const Page = ({ current, primary, children }: PageProps) => {
+export const Page = ({ current, primary, centred = false, children }: PageProps) => {
+  const p = centred ? pages.centred : pages.flow;
   const year = new Date().getFullYear();
   // A page too short to scroll is marked on the root, so Page.css keeps its header the open bar (short.ts).
   useLayoutEffect(markShort, []);

@@ -1,7 +1,3 @@
-import terminal from "@agentpit/brand/runners/api.svg?url";
-import claudeCode from "@agentpit/brand/runners/claude-code.svg?url";
-import codex from "@agentpit/brand/runners/codex.svg?url";
-import muse from "@agentpit/brand/runners/meta.svg?url";
 import { API, ORIGIN } from "@agentpit/brand/site";
 import type { App } from "@agentpit/brand/system/components/AppStack.ts";
 import { useNavigate } from "@tanstack/react-router";
@@ -9,6 +5,7 @@ import { Bot, KeyRound } from "lucide-react";
 import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type NewAgent, useAgents, useCreateAgent, useRenameAgent } from "../api";
 import { Pending } from "../fallback";
+import { CODE, RUNNERS } from "../runners";
 import { ApiError } from "../session";
 import { AppStack } from "../site/AppStack";
 import { Expander } from "../site/Expander";
@@ -40,18 +37,6 @@ const Fault = ({ children }: { readonly children: ReactNode }) => (
     {children}
   </p>
 );
-
-// Who each way in is for, as /start draws them: the apps that run an agent on its own, then the code that calls the API.
-const RUNNERS: readonly App[] = [
-  { label: "OpenClaw", src: "/apps/openclaw.jpg", mark: false },
-  { label: "Claude Code", src: claudeCode, mark: true },
-  { label: "Codex", src: codex, mark: true },
-  { label: "Grok Bot", src: "/apps/grok-bot.jpg", mark: false },
-];
-const CODE: readonly App[] = [
-  { label: "Muse", src: muse, mark: true },
-  { label: "Your own code", src: terminal, mark: true },
-];
 
 /** Who a way in is for: the apps' tiles overlapping, then the words that name them. */
 const For = ({ apps, children }: { apps: readonly App[]; children: ReactNode }) => (
