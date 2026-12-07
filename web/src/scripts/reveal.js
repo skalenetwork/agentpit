@@ -1,9 +1,10 @@
 {
-  // Each chip sentence gets a screen of its own (two thirds of one on a phone, past the first) and firms up word by word as it scrolls to the middle:
-  // light, faint and blurred while it peeks in below, full weight and opacity once centred. Driven by scroll position, not time.
+  // Each chip sentence firms up word by word as it scrolls to the middle of its screen: light, faint and blurred while
+  // it peeks in below, full weight and opacity once centred. Driven by scroll position, not time. It only paints: where
+  // each sentence sits (a screen each, two thirds of one on a phone past the first) is Sentence's style, set before
+  // this runs, so nothing here moves the layout.
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const sentences = [...document.querySelectorAll(".chips .sentence")];
-  const sections = sentences.map((sentence) => sentence.closest("section"));
   // How much of the next sentence's first line shows at the bottom of the screen.
   const PEEK = 1.5;
   // Measured in the peeking sentence's own lines, since sentences can differ in size.
@@ -46,7 +47,8 @@
     if (!items.size) return;
     const vh = innerHeight;
     for (const sentence of sentences) {
-      const box = sentence.getBoundingClientRect();
+      // The words' cell, as tall as the room their widest chips keep.
+      const box = sentence.parentElement.getBoundingClientRect();
       const low = vh - peek(sentence);
       // 0 while the sentence only peeks in at the bottom, 1 once it reaches the middle of the screen. The first is the
       // page's head, on screen from the start: always set, even where the tickets' room keeps it below the middle.
@@ -62,8 +64,10 @@
         el.toggleAttribute("data-sharp", t === "1.000");
         last = t;
       });
-      // Whatever sits under the sentence (a copy line, a countdown, links) comes into focus with its last words.
-      for (let el = sentence.nextElementSibling; el; el = el.nextElementSibling) {
+      // Whatever sits under the sentence (a copy line, a countdown, links) comes into focus with its last words; a
+      // piece hung in the gap under it (Sentence's gap slot) keeps its own.
+      for (let el = sentence.parentElement.nextElementSibling; el; el = el.nextElementSibling) {
+        if (el.hasAttribute("data-sentence-gap")) continue;
         if (el.style.getPropertyValue("--t") !== last) el.style.setProperty("--t", last);
         el.toggleAttribute("data-sharp", last === "1.000");
       }
@@ -76,103 +80,9 @@
     }
   };
 
-  // A rotating chip must never push a line onto a second row. Try every chip at its widest label: if a line
-  // would wrap, step the sentence's size down until it fits, then reserve that worst-case height so nothing
-  // below moves when the chips change (on phones, where lines wrap freely, the reserved height does the work).
-  const fit = () => {
-    for (const sentence of sentences) {
-      sentence.style.fontSize = "";
-      sentence.style.minHeight = "";
-      const chips = [...sentence.querySelectorAll("[data-labels]")];
-      const sizers = chips.map((chip) => chip.querySelector(".sizer"));
-      const saved = sizers.map((sizer) => sizer.textContent);
-      // Each chip's shortest and widest label, by measured width.
-      const ends = chips.map((chip, i) => {
-        const sized = JSON.parse(chip.dataset.labels).map((label) => {
-          sizers[i].textContent = label;
-          return [sizers[i].getBoundingClientRect().width, label];
-        });
-        sized.sort((x, y) => x[0] - y[0]);
-        return [sized[0][1], sized.at(-1)[1]];
-      });
-      const show = (end) => sizers.forEach((sizer, i) => (sizer.textContent = ends[i][end]));
-      const lines = [...sentence.querySelectorAll(":scope > .line")].filter((line) => getComputedStyle(line).display === "block");
-      const rows = (line) => Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(sentence).lineHeight));
-      // A line that is two rows even with its shortest labels is a deliberate break and is left as it is.
-      show(0);
-      const least = lines.map(rows);
-      show(1);
-      const base = parseFloat(getComputedStyle(sentence).fontSize);
-      let scale = 1;
-      while (scale > 0.8 && lines.some((line, k) => rows(line) > least[k])) {
-        scale -= 0.03;
-        sentence.style.fontSize = `${base * scale}px`;
-      }
-      sentence.style.minHeight = `${sentence.getBoundingClientRect().height}px`;
-      sizers.forEach((sizer, i) => (sizer.textContent = saved[i]));
-    }
-  };
-
-  // What shares a sentence's screen: whatever stands between its section and the next sentence's (the landing's band of
-  // tickets under the first, its Send card after the last).
-  const shared = (section) => {
-    let h = 0;
-    for (let el = section.nextElementSibling; el && !sections.includes(el); el = el.nextElementSibling)
-      if (!/^(?:absolute|fixed)$/.test(getComputedStyle(el).position)) h += el.offsetHeight; // a layer over the page takes no room
-    return h;
-  };
-
-  // The first screen's tickets (TicketScatter). Where they lie above and below the words (below lg, its --bands), the
-  // words leave them their room (data-room-top, down from the page's top, and data-room-bottom, under the words) and
-  // tell them where they end (--foot), so on a short screen the words move down rather than under a ticket.
-  const scatter = document.querySelector("[data-scatter]");
-
-  // One sentence per screen: each can sit in the middle with only the top of the next one's first line showing below.
-  const layout = () => {
-    fit();
-    const vh = innerHeight;
-    const bands = scatter && getComputedStyle(scatter).getPropertyValue("--bands").trim() === "1";
-    const roomTop = bands ? Number(scatter.dataset.roomTop) || 0 : 0;
-    const roomBottom = bands ? Number(scatter.dataset.roomBottom) || 0 : 0;
-    sections.forEach((section, i) => {
-      // The whole block is centred: the sentence plus anything under it (a copy line, a note, a countdown), and on the
-      // first screen whatever shares it. A sentence with something after it ends where its words do.
-      const h = sentences[i].parentElement.offsetHeight;
-      const extra = shared(section);
-      const top = i === 0 ? Math.max(76, (vh - h - extra) / 2, roomTop) : 0;
-      const next = sentences[i + 1];
-      // The last of several ends 64px under its words, the footer's fade taking over; a lone sentence (the 404) keeps
-      // the room to sit in the middle of its screen.
-      // On a phone (below sm) the screen is tall and the words short, so a screen each spread them far apart: past the
-      // first (whose screen the tickets share) each takes two thirds of one, the next sentence closer under it.
-      const room = i > 0 && innerWidth < 640 ? vh * 0.66 : vh;
-      let bottom = extra ? 0 : next ? Math.max(48, room / 2 - h / 2 - peek(next)) : i > 0 ? 64 : Math.max(112, (vh - h) / 2);
-      if (i === 0 && !extra) bottom = Math.max(bottom, roomBottom);
-      // Tickets hung in the gap after it (TicketDrift, one or more in a row) get the room they ask for (data-room, the
-      // whole gap, since the next sentence opens with none) and are told the gap, to place themselves in it; until
-      // then they stay hidden.
-      const marks = [];
-      for (let m = section.nextElementSibling; m?.hasAttribute("data-drift-mark"); m = m.nextElementSibling) marks.push(m);
-      for (const m of marks) bottom = Math.max(bottom, Number(m.dataset.room) || 0);
-      for (const m of marks) {
-        m.style.setProperty("--above", `${bottom}px`);
-        m.toggleAttribute("data-placed", true);
-      }
-      section.style.paddingTop = `${top}px`;
-      section.style.paddingBottom = `${bottom}px`;
-      if (i === 0 && scatter) scatter.style.setProperty("--foot", `${top + h}px`);
-    });
-  };
-  layout();
-  // Sentence heights depend on the font, so measure again once it has loaded.
-  document.fonts?.ready.then(() => {
-    layout();
-    request();
-  });
-  addEventListener("resize", () => {
-    layout();
-    request();
-  });
+  // Positions change once the font has loaded and on resize, so read them again then.
+  document.fonts?.ready.then(request);
+  addEventListener("resize", request);
 
   const start = () => {
     if (still.matches) return;

@@ -268,8 +268,8 @@
     draw();
     root.toggleAttribute("data-ready", true);
     addEventListener("scroll", wake, { passive: true });
-    // The text column and the page layout (reveal.js centres each sentence) only exist once the page has loaded and its
-    // fonts have settled, so draw again then, even when the field is not drifting.
+    // The text column and the page's words only settle once the page has loaded and its fonts are in, so draw again
+    // then, even when the field is not drifting.
     document.addEventListener("DOMContentLoaded", wake);
     addEventListener("load", wake);
     document.fonts?.ready.then(wake);

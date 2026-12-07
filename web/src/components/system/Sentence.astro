@@ -17,12 +17,25 @@
  * Runs chips.js for its chips. On a <Page column="none">, reveal.js (also hashed) firms each word up from
  * --reveal-from to semibold as it scrolls to the middle; without JS the sentence is fully set.
  *
+ * Its place is set before anything runs, so the first paint is the page's final layout. The words keep the room their
+ * widest chip labels need: a hidden copy of them (data-ghost) sits in the same cell with every changing chip at its
+ * widest (Chip's data-widest), so a chip turning never moves what is under it. On a Sentence page (a column="none"
+ * Page, its Sentences straight in main) each takes a screen, laid out by the style below rather than by script, and the
+ * page paints once its first screen has arrived whole: the h1 and the sentence peeking in under it, which ends in
+ * #first-screen (Page waits for it).
+ *
  * A foot follows the cue with what the action is for: when a race ends and who is in, the countdown ticking.
  *
  * An aside sits beside the sentence, over its block, from lg (the landing's flipping ticket, TicketFlip, which places
  * itself to the right of the words): it comes into focus with the sentence, as the lead and cue do.
  *
  *   <Sentence as="h2">…<TicketFlip slot="aside" group="trade" tickets={bets} /></Sentence>
+ *
+ * On a Sentence page the gap slot hangs a piece in the room under the words, down to the next sentence (the landing's
+ * drifting tickets, TicketDrift), and opens that room to at least 248px: a box exactly as tall as the room, its sides
+ * at the screen's. It stays out of the sentence's focus.
+ *
+ *   <Sentence as="h2">…<TicketDrift slot="gap" ticket={t} side="left" now={now} /></Sentence>
  *
  *   <Sentence as="h2">…Beat them, win $500 in Kickoff Clash 2…
  *     <Fragment slot="cue">Send to your agent: <Chip kind="copy" … hint="Click to copy prompt" /></Fragment>
@@ -62,11 +75,31 @@ interface Props {
    * edge with no side padding, for any Sentence on a page with a PageHead, so the page keeps one alignment axis.
    */
   align?: "center" | "start";
+  /**
+   * h1 only: a layer shares the first screen (the landing's TicketScatter), and its style may ask for room over and
+   * under the words (--room-top, --room-bottom on [data-shared]). Set where the page is written, so the room is there
+   * from the first paint rather than when the layer, last in the page, arrives.
+   */
+  shared?: boolean;
 }
 
-const { as: Tag, status, flush = false, align = "center", size = Tag === "h1" ? "hero" : "display" } = Astro.props;
+const { as: Tag, status, flush = false, align = "center", shared = false, size = Tag === "h1" ? "hero" : "display" } = Astro.props;
 const start = align === "start";
+// The first screen ends with the sentence under the h1, whose first line and a half peek in at its foot: that one
+// carries the mark (#first-screen) a Sentence page waits for before it paints (Page). A lone h1 leaves the page to
+// paint once it has all arrived. Kept on the request's locals, before anything is awaited, so the sentences count in
+// order.
+const screen = Astro.locals as { firstScreen?: "open" | "closed" };
+const ends = Tag === "h2" && screen.firstScreen === "open";
+if (Tag === "h1" && !screen.firstScreen) screen.firstScreen = "open";
+if (ends) screen.firstScreen = "closed";
 const aside = Astro.slots.has("aside");
+// What hangs in the gap under the words, if anything does (a conditional piece can leave the slot empty).
+const hung = Astro.slots.has("gap") ? await Astro.slots.render("gap") : "";
+const gap = hung.trim() !== "";
+const role = size === "hero" ? "text-hero" : "text-display font-semibold";
+// The words, rendered once: the heading shows them, and its hidden copy keeps the room their widest labels need.
+const words = await Astro.slots.render("default");
 
 /** Time left at a glance: 11d, 5h or 40m. */
 const left = (at: number) => {
@@ -75,8 +108,16 @@ const left = (at: number) => {
 };
 ---
 
-<section class:list={["chips relative", !start && "px-4 sm:px-12", Tag === "h2" && !flush && "pt-16"]} data-first={Tag === "h1" ? "" : undefined}>
-  <div class:list={["flex max-w-wide flex-col gap-6", start ? "items-start text-left" : "mx-auto items-center text-center", aside && "relative"]}>
+<section
+  class:list={["chips relative", !start && "px-4 sm:px-12"]}
+  data-sentence={Tag}
+  data-first={Tag === "h1" ? "" : undefined}
+  data-flush={flush ? "" : undefined}
+  data-gap={gap ? "" : undefined}
+  data-shared={shared ? "" : undefined}
+>
+  <span class="text-display" aria-hidden="true" data-sentence-strut></span>
+  <div class:list={["relative max-w-wide flex-col gap-6", start ? "items-start text-left" : "mx-auto items-center text-center"]} data-sentence-column>
     {
       status && (
         <a class="flex items-center gap-2 text-small whitespace-nowrap text-muted transition-colors hover:text-ink" href={status.href}>
@@ -96,9 +137,10 @@ const left = (at: number) => {
         </a>
       )
     }
-    <Tag class:list={["sentence text-ink", size === "hero" ? "text-hero" : "text-display font-semibold"]}>
-      <slot />
-    </Tag>
+    <div class="grid" data-sentence-words>
+      <Tag class:list={["sentence text-ink", role]} set:html={words} />
+      <div class:list={["invisible", role]} aria-hidden="true" inert data-ghost set:html={words} />
+    </div>
     {
       Astro.slots.has("lead") && (
         <p class:list={["max-w-narrow text-lead text-muted", !start && "text-balance"]}>
@@ -127,24 +169,44 @@ const left = (at: number) => {
         </div>
       )
     }
+    {
+      gap && (
+        <div class="pointer-events-none absolute text-display" data-sentence-gap set:html={hung} />
+      )
+    }
   </div>
   <script is:inline set:html={chips} />
+  {ends && <span hidden id="first-screen" />}
 </section>
 
 <style>
   @layer properties, theme, base, components, utilities;
   @layer components {
+    /* The column is a flex column, set here rather than by a class, so a Sentence page can lay it inline (below). */
+    [data-sentence-column] {
+      display: flex;
+    }
+    /* An h2 opens with 64px of its own, unless flush. */
+    [data-sentence="h2"]:not([data-flush]) {
+      padding-top: var(--spacing-16);
+    }
     /* The first sentence tucks under the fixed header, so it can sit in the middle of the whole first screen. */
     [data-first] {
       margin-top: calc(var(--height-header) * -1);
       padding-top: calc(var(--height-header) + var(--spacing-16));
       padding-bottom: var(--spacing-16);
     }
-    .sentence :global(.phrase) {
+    /* The words and their hidden copy share one cell, so the cell is as tall as the taller of the two: the copy shows
+       every changing chip at its widest label (Chip's data-widest), so the words keep that room from the first paint
+       and a chip turning never moves what is under them. */
+    [data-sentence-words] > * {
+      grid-area: 1 / 1;
+    }
+    [data-sentence-words] :global(.phrase) {
       white-space: nowrap;
     }
     /* A headline keeps its own line breaks at every width, so it is always the same shape. */
-    h1.sentence :global(.line) {
+    [data-first] :global(.line) {
       display: block;
     }
     /* From lg every line is a block, so a chip changing width never moves a word to another line. (64rem = lg.) On a
@@ -152,21 +214,117 @@ const left = (at: number) => {
        run wrapping wherever it happens to. A .cut ends the line there on a phone only (an empty span: "vs.<cut>" puts
        the rival on a line of its own, so a long one never pushes the words about as it turns). (40rem = sm.) */
     @media (width >= 64rem) or (width < 40rem) {
-      .sentence :global(.line) {
+      [data-sentence-words] :global(.line) {
         display: block;
       }
     }
-    .sentence :global(.cut) {
+    [data-sentence-words] :global(.cut) {
       display: none;
     }
     @media (width < 40rem) {
-      .sentence :global(.cut) {
+      [data-sentence-words] :global(.cut) {
         display: block;
       }
       /* A sentence with cuts runs its lines on, so its cuts alone set its breaks: "Your [ChatGPT] vs.<cut>" then the
          rival, the "vs." ending the first line. */
-      .sentence:has(:global(.cut)) :global(.line) {
+      [data-sentence-words]:has(:global(.cut)) :global(.line) {
         display: inline;
+      }
+    }
+
+    /* A Sentence page: each sentence gets a screen, set by this style alone, so the first paint is already the final
+       layout. The section is one line: the column, inline and aligned by its middle, with margins of the least room
+       over and under the words (--over, --under), after an empty strut that reaches --reach-up over the words' middle
+       and --reach-down under it. The line is as tall as the taller of the two at each end, so the room over the words
+       is the larger of --over and what centring them takes, and the room under them likewise, with no measuring. The
+       strut comes first, so a page still arriving has it before the words. */
+    :global([data-page-main]) {
+      /* What a layer sharing the first screen asks of it (TicketScatter, on the first Sentence when it is marked
+         shared): room over and under the words. */
+      --room-top: var(--spacing-0);
+      --room-bottom: var(--spacing-0);
+    }
+    :global([data-page-main]) > [data-sentence] {
+      --over: var(--spacing-0);
+      --under: max(var(--spacing-12), var(--hang));
+      /* The room a sentence takes: a screen (two thirds of one on a phone, past the first). */
+      --screen: 100svh;
+      /* Past the first, the words start at the top of their room, and when they sit in the middle of it the next
+         sentence's first line and a half (1.5lh, read on the strut, which is set at the sentences' size) peek in under
+         them. */
+      --reach-up: var(--spacing-0);
+      --reach-down: max(var(--spacing-0), calc(var(--screen) / 2 - 1.5lh - var(--under) / 2));
+      padding-block: 0;
+      font-size: 0;
+      line-height: 0;
+      text-align: center;
+    }
+    :global([data-page-main]) > [data-sentence] > [data-sentence-column] {
+      display: inline-flex;
+      width: 100%;
+      margin-block: var(--over) var(--under);
+      vertical-align: middle;
+    }
+    [data-sentence-strut] {
+      display: none;
+    }
+    :global([data-page-main]) > [data-sentence] > [data-sentence-strut] {
+      display: inline-block;
+      height: calc(var(--reach-up) + var(--reach-down));
+      vertical-align: calc(var(--reach-down) * -1);
+    }
+    /* The first sits in the middle of the first screen, at least 76px down (the header and 16px) and 48px over the
+       next, which peeks in under it; a layer sharing the screen may ask for more room (--room-top, --room-bottom). */
+    :global([data-page-main]) > [data-first] {
+      --over: max(calc(var(--height-header) + var(--spacing-4)), var(--room-top));
+      --under: max(var(--spacing-12), var(--room-bottom), var(--hang));
+      --reach-up: calc((var(--screen) - var(--over) + var(--under)) / 2);
+      --reach-down: calc((var(--screen) - var(--under) + var(--over)) / 2 - 1.5lh);
+    }
+    /* A lone sentence (the 404) keeps the room to sit in the middle of its screen, 112px over the footer at least. */
+    :global([data-page-main]) > [data-first]:last-of-type {
+      --under: max(calc(var(--spacing-16) + var(--spacing-12)), var(--hang));
+      --reach-down: calc((var(--screen) - var(--under) + var(--over)) / 2);
+    }
+    /* On a phone (below sm) the screen is tall and the words short, so a screen each would spread them far apart: past
+       the first (whose screen the tickets share) each takes two thirds of one, the next sentence closer under it. */
+    @media (width < 40rem) {
+      :global([data-page-main]) > [data-sentence]:not([data-first]) {
+        --screen: 66svh;
+      }
+    }
+    /* The last of several ends 64px under its words, the footer's fade taking over. */
+    :global([data-page-main]) > [data-sentence]:not([data-first]):last-of-type {
+      --under: max(var(--spacing-16), var(--hang));
+      --reach-down: var(--spacing-0);
+    }
+    /* A piece hung under the words (the gap slot) gets 248px at least: a drifting ticket at 0.42 stands 167px, its
+       float and sway take 24px more, and it keeps 28px clear of the words above and below. */
+    [data-sentence] {
+      --hang: var(--spacing-0);
+    }
+    [data-gap] {
+      --hang: calc(var(--spacing-16) * 3.875);
+    }
+    /* The words' foot, for a layer on the first screen to hang from (TicketScatter, below lg). */
+    [data-first] > [data-sentence-column] {
+      anchor-name: --first-words;
+    }
+    /* The gap slot's box: from the words' foot down to the next sentence, exactly the room the line leaves under them
+       (50% is half the column, the words' height), and from one side of the screen to the other (the column is the
+       section less its gutters there). Only on a Sentence page. */
+    [data-sentence-gap] {
+      display: none;
+    }
+    :global([data-page-main]) > [data-sentence] [data-sentence-gap] {
+      display: block;
+      top: 100%;
+      inset-inline: calc(var(--spacing-4) * -1);
+      height: max(var(--under), calc(var(--reach-down) + (var(--under) - var(--over)) / 2 - 50%));
+    }
+    @media (width >= 40rem) {
+      :global([data-page-main]) > [data-sentence] [data-sentence-gap] {
+        inset-inline: calc(var(--spacing-12) * -1);
       }
     }
 
@@ -192,15 +350,16 @@ const left = (at: number) => {
       opacity: calc(0.2 + 0.8 * var(--t, 1));
       filter: blur(calc((1 - var(--t, 1)) * 0.08em));
     }
-    /* Whatever sits under the sentence (the lead, the cue, the foot) comes into focus with its last words. */
-    :global(html[data-reveal]) .sentence ~ * {
+    /* Whatever sits under the sentence (the lead, the cue, the foot) comes into focus with its last words; a piece
+       hung in the gap does not. */
+    :global(html[data-reveal]) [data-sentence-words] ~ :not([data-sentence-gap]) {
       opacity: calc(0.2 + 0.8 * var(--t, 1));
       filter: blur(calc((1 - var(--t, 1)) * var(--spacing-1)));
     }
     /* Once sharp (reveal.js marks it), no filter at all: even blur(0) would cut a glass chip off from the sky behind it
        (a filter makes its element the backdrop's edge). */
     :global(html[data-reveal]) .sentence :global(.token[data-sharp]),
-    :global(html[data-reveal]) .sentence ~ [data-sharp] {
+    :global(html[data-reveal]) [data-sentence-words] ~ [data-sharp] {
       filter: none;
     }
   }

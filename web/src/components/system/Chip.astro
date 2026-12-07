@@ -10,8 +10,10 @@
  *   <Chip kind="copy" copy={prompt} label="Copy the prompt for your agent" option={{ label: "agentpit.dev/skill.md", sticker: { art: "copy" }, tilt: -6 }} note="click to copy prompt" />
  *
  * Behaviour comes from chips.js (already hashed in astro.config.ts), which Sentence runs; it needs this markup's hooks
- * (.token, .sizer, .layer, .text, data-token, data-copy, data-labels, data-group) unchanged. A chip has a hint or a
- * note, never both, and a note appears at most once per page.
+ * (.token, .sizer, .layer, .text, data-token, data-copy, data-labels, data-group) unchanged. A chip that changes also
+ * holds all its labels stacked (data-widest), hidden: a Sentence's hidden copy shows them, so the sentence keeps the
+ * room its widest labels need from the first paint. A chip has a hint or a note, never both, and a note appears at
+ * most once per page.
  */
 import Art from "../chips/Art.astro";
 import Avatar from "./Avatar.astro";
@@ -117,6 +119,15 @@ const apps = (app: string) => `/apps/${app}.jpg`;
 >
   <span class="raised absolute inset-x-0" data-pill aria-hidden="true"></span>
   <span class="sizer invisible whitespace-nowrap" aria-hidden="true">{first}</span>
+  {
+    moving && (
+      <span class="invisible whitespace-nowrap" aria-hidden="true" data-widest>
+        {options.map((o) => (
+          <span>{o.label}</span>
+        ))}
+      </span>
+    )
+  }
   <span class="pointer-events-none absolute inset-y-0" data-art aria-hidden="true">
     {
       options.map((o, i) => (
@@ -187,7 +198,22 @@ const apps = (app: string) => `/apps/${app}.jpg`;
       translate: 0 -50%;
     }
     .sizer {
+      grid-area: 1 / 1;
       padding-inline-start: var(--inset);
+    }
+    /* Every label of a chip that changes, stacked in the sizer's cell: shown only in a Sentence's reserve (its hidden
+       copy, data-ghost), where the chip takes its widest label's width, so the sentence keeps the room its widest
+       labels need from the first paint. */
+    [data-widest] {
+      display: none;
+      grid-area: 1 / 1;
+      padding-inline-start: var(--inset);
+    }
+    [data-widest] > span {
+      grid-area: 1 / 1;
+    }
+    :global([data-ghost]) [data-widest] {
+      display: grid;
     }
     [data-art] {
       inset-inline-start: var(--pad-start);

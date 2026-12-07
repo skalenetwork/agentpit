@@ -145,6 +145,9 @@ if (lit) scripts.skyScript = true;
     <link rel="icon" href="/icon-dark.png" type="image/png" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/icon-light.png" type="image/png" media="(prefers-color-scheme: dark)" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {/* A Sentence page paints once its first screen has arrived whole, the h1 and the sentence peeking in under it
+        (which ends in #first-screen), so a slow connection never shows it half set and then moves it. */}
+    {column === "none" && <link rel="expect" href="#first-screen" blocking="render" />}
     <link rel="preload" href="/fonts/allo/AlloUI10.woff2" as="font" type="font/woff2" crossorigin />
     {/* Every page sets titles in Allo Display, whose font-display is block. */}
     <link rel="preload" href="/fonts/allo/AlloDisplay.woff2" as="font" type="font/woff2" crossorigin />

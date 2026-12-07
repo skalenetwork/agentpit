@@ -707,7 +707,8 @@ still chips in the closing Send card's statement, see "Send your agent in" in Pa
 (`options`, `group`), still, link (`href`) or copy (`copy`, `label`, optional `done`). An option is `{ label, sticker,
 tilt: -6 | 6 }`; a sticker is `{ app }`, `{ brand }`, `{ image }` or `{ art }` (the drawn stickers in
 chips/Art.astro). Add a `hint` (a tooltip, the same size on every chip) or a `note` (the handwritten words and arrow,
-once per page), never both.
+once per page), never both. A rotating chip also holds all its labels stacked and hidden (`data-widest`): a
+Sentence's hidden copy shows them, so the sentence keeps the room of its widest labels from the first paint.
 
 ```astro
 <Chip kind="rotating" options={[{ label: "Claude", sticker: { app: "claude" }, tilt: -6 }, { label: "ChatGPT", sticker: { app: "chatgpt" }, tilt: 6 }]} />
@@ -725,11 +726,16 @@ with 64px of its own; `flush` drops it for a band right under a PageHead, where 
 `align` center (the default, the hero's composition: a Sentence that is the page's head) or start (no side padding,
 on the column's left edge with its status, lead and cue: any Sentence on a page with a PageHead). `size` hero (an h1's
 default) or display (an h2's): `size="display"` on an h1 is a quieter first screen at the size of the sentences under
-it, leaving room for what shares it (the landing's tickets). reveal.js centres the first sentence together with
-whatever stands between it and the next (a band of tickets), so that band is on the first screen; a sentence with
-something in flow after it ends where its words do. Each sentence gets a screen; on a phone, past the first, two
-thirds of one, so the short stacked sentences sit closer. Slot `aside`: a piece beside the sentence, over its block from lg,
-that comes into focus with it (the landing's flipping ticket, TicketFlip, which places itself right of the words).
+it, leaving room for what shares it (the landing's tickets). Each sentence gets a screen, placed by the style alone,
+so the first paint is the final layout: the first in the middle of the first screen, the next peeking in under it; on
+a phone, past the first, two thirds of one, so the short stacked sentences sit closer. The words keep the room their
+widest chip labels need (a hidden copy, with Chip's `data-widest`), so a chip turning never moves what is under it.
+The page paints once the h1 and the sentence under it have arrived (Page waits for `#first-screen`), so a slow
+connection never shows it half set. `shared` (h1): a layer shares the first screen and may ask room over and under the
+words (`--room-top`, `--room-bottom` on `[data-shared]`; TicketScatter). Slot `gap`: a piece hung under the words, down
+to the next sentence, which opens the gap to 248px at least (the landing's TicketDrift). Slot `aside`: a piece beside
+the sentence, over its block from lg, that comes into focus with it (the landing's flipping ticket, TicketFlip, which
+places itself right of the words).
 
 ```astro
 <Sentence as="h1" status={{ href: "/competitions/weekly", live: true, prize: "$500", at: endsAt }}>
@@ -766,7 +772,8 @@ apart, a 48px pill; no `lead`, since the statement above says it). Runs prompt.j
 or dark with the OS: blue pools on white by day, the same glowing out of the dark paper at night; the home page and the
 404, with muted at `--muted-sky` across the whole page), `"top"` (the lit top of a data page, light or dark: see "The
 lit top" in Patterns) or false (paper, light or dark: every other page, under a `text-title` head); `column` page
-(1080), text (720) or none (Sentence pages, with the scroll reveal); `send` the id of the page's own dialog for the
+(1080), text (720) or none (Sentence pages, with the scroll reveal, painted once their first screen has arrived:
+`<link rel="expect" href="#first-screen" blocking="render">`); `send` the id of the page's own dialog for the
 header's Join now (a race's entry dialog); without it Join now goes to /start, every way in on one page, and My agents
 stays as it is for coming back. Search and sharing: `path`, the page's own path ("/agents/0x…"), gives its canonical URL
 and the address its Open Graph and Twitter cards share (the live pages set it; a kit page leaves it out); `image` is the
@@ -970,7 +977,10 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   lap): hidden from assistive tech and the tab order. On the landing, `<TicketScatter set={tickets(held)} />` in
   Landing's `decor` slot (with `hero="display"`): up to eleven down both sides of the first screen, top edge to foot, at
   three depths (the biggest bets near), floating and flying off as the page scrolls; from lg, each place never nearer
-  the middle than its depth allows. Beside "who is winning" (hidden for now: Landing's `FLIP` switch, off),
+  the middle than its depth allows; below lg the five biggest above and below the words, which keep them their room
+  from the first paint (Landing renders the layer first and marks the h1 Sentence `shared`). Landing's `drift` hangs
+  up to six more below lg, `<TicketDrift slot="gap" …/>` in the Sentences' gap slots, placed by the style. Beside
+  "who is winning" (hidden for now: Landing's `FLIP` switch, off),
   `<TicketFlip slot="aside" group="trade" tickets={bets} />` shows the ticket of the trade the second line's chips are
   saying, flipping (turned edge-on, the next landing on a spring) on the same step as those chips (chips.js drives both;
   lib/site/look's `bets` lines up with its `who` and `what`). Specimens: /kit/tickets. An agent's page shows its Best

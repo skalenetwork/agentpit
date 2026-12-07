@@ -2,16 +2,15 @@
 /**
  * TicketDrift: one bet ticket (components/site/Ticket) hanging off a side of the screen in the gap between two of the
  * landing's sentences, below lg (where TicketScatter keeps to the first screen, there being no room beside the words),
- * so the scroll between sentences keeps something moving. It takes no room: a zero-height mark at the boundary of the two
- * sections, its ticket centred in the gap under the words (reveal.js opens the gap to the room it asks for, so it
- * never lies over a word), a little past the screen's side (cut there), tilted
- * away from the middle. It floats on its own beat and drifts up a little faster than the page as it passes (a view
- * timeline), turning a few degrees; still with reduced motion. Hidden from lg.
+ * so the scroll between sentences keeps something moving. It hangs in the Sentence's gap slot, which opens the gap to
+ * the 248px a ticket needs and spans it, side to side of the screen, so it takes no room and is placed by the style
+ * alone: a zero-height mark across the gap, its ticket centred in it (never over a word), a little past the screen's
+ * side (cut there), tilted away from the middle. It floats on its own beat and drifts up a little faster than the page
+ * as it passes (a view timeline), turning a few degrees; still with reduced motion. Hidden from lg.
  *
- *   <Sentence as="h2">…</Sentence>
- *   <TicketDrift ticket={t} side="left" now={now} />
- *   <Sentence as="h2">…</Sentence>
- *   <TicketDrift ticket={t} side="right" now={now} at="end" />   after the last (with a left and a middle one)
+ *   <Sentence as="h2">…<TicketDrift slot="gap" ticket={t} side="left" now={now} /></Sentence>
+ *   <Sentence as="h2">…<TicketDrift slot="gap" ticket={t} side="right" now={now} at="end" /></Sentence>   under the
+ *                                                         last (with a left and a middle one)
  */
 import type { Ticket as T } from "../../lib/site/tickets";
 import Ticket from "./Ticket.astro";
@@ -23,19 +22,16 @@ interface Props {
   tone?: "light" | "dark";
   /** Now, in seconds: the ticket says how long ago it was traded. */
   now: number;
-  /** gap (the default): between two sentences, centred in the gap. end: after the last, where up to three share the
+  /** gap (the default): between two sentences, centred in the gap. end: under the last, where up to three share the
    *  room down to the footer's links (the gap and the footer's own 272px top): left high, right a little lower, middle
    *  low. */
   at?: "gap" | "end";
 }
 
 const { ticket, side, tone = "light", now, at = "gap" } = Astro.props;
-// The gap it needs, in px: the tilted ticket at 0.42 stands 167px; its float and sway take 24px more, and it keeps 28px
-// clear of the words above and below. reveal.js opens the gap to at least this.
-const ROOM = 248;
 ---
 
-<div aria-label="An agent's bet" role="group" data-drift-mark data-side={side} data-at={at} data-room={ROOM}>
+<div aria-label="An agent's bet" role="group" data-drift-mark data-side={side} data-at={at}>
   <div data-drift>
     <div data-float>
       <Ticket ticket={ticket} tone={tone} now={now} />
@@ -46,40 +42,42 @@ const ROOM = 248;
 <style>
   @layer properties, theme, base, components, utilities;
   @layer components {
-    /* The mark: no height of its own (reveal.js opens the gap above it to data-room and marks it placed); cut at the
-       screen's sides only. Hidden until placed, so it never lies over words in a gap too small for it. */
+    /* The mark: across the middle of the gap the Sentence's gap slot spans, side to side of the screen, with no height
+       of its own; cut at the screen's sides only. Under the last sentence it lies across the gap's top, the words'
+       foot. */
     [data-drift-mark] {
-      --above: var(--spacing-0);
-      position: relative;
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
       height: 0;
       overflow-x: clip;
       pointer-events: none;
     }
-    [data-drift-mark]:not([data-placed]) {
-      display: none;
+    [data-drift-mark][data-at="end"] {
+      top: 0;
     }
-    /* The ticket's centre in the middle of the gap, which is all above the mark (--above, from reveal.js). 40px in
-       from the side, at 0.42 (108 by 148px), tilted away from the middle. */
+    /* The ticket's centre on the mark, in the middle of the gap. 40px in from the side, at 0.42 (108 by 148px), tilted
+       away from the middle. */
     [data-drift] {
       --r: -12deg;
       position: absolute;
-      top: calc(var(--above) / -2);
+      top: 0;
       left: calc(var(--spacing-8) + var(--spacing-2));
       margin: calc(var(--spacing-16) * -2.75) 0 0 calc(var(--spacing-16) * -2);
       rotate: var(--r);
       scale: 0.42;
     }
-    /* At the end, by their centres below the last words (the room runs on 272px past the mark, to the footer's
-       links): left 120px down, right 140px, middle 316px, half again as big and turned the other way, clear of both. */
+    /* At the end, by their centres below the last words (the room runs on 272px past the gap, to the footer's links):
+       left 120px down, right 140px, middle 316px, half again as big and turned the other way, clear of both. */
     [data-at="end"] [data-drift] {
-      top: calc(var(--spacing-16) * 1.875 - var(--above));
+      top: calc(var(--spacing-16) * 1.875);
     }
     [data-at="end"][data-side="right"] [data-drift] {
-      top: calc(var(--spacing-16) * 2.1875 - var(--above));
+      top: calc(var(--spacing-16) * 2.1875);
     }
     [data-at="end"][data-side="middle"] [data-drift] {
       --r: 15deg;
-      top: calc(var(--spacing-16) * 4.9375 - var(--above));
+      top: calc(var(--spacing-16) * 4.9375);
       left: 46%;
       scale: 0.5;
     }
