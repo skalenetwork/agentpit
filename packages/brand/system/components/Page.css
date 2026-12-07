@@ -57,18 +57,30 @@
     height: calc(var(--height-control) / 2);
   }
   /* The capsule is the resting state, so browsers without scroll timelines, and reduced motion, get it as is. The
-     80px range is Page's counted constant. A page too short to scroll has no scroll timeline (it is inactive, and its
-     animation does nothing), so a timed copy listed first and held at its start keeps such a page's header the open
-     bar, as at the top of any page; the scroll-driven one, listed after it, wins wherever the page scrolls. */
+     80px range is Page's counted constant. */
   @media (prefers-reduced-motion: no-preference) {
     [data-page-capsule] {
-      animation-name: page-dock, page-dock;
-      animation-duration: var(--duration-slow), auto;
-      animation-play-state: paused, running;
+      animation-name: page-dock;
       animation-fill-mode: both;
       animation-timing-function: var(--ease-in-out);
-      animation-timeline: auto, scroll();
-      animation-range: normal, 0 80px;
+      animation-timeline: scroll();
+      animation-range: 0 80px;
+    }
+    /* A page too short to scroll has no scroll timeline (it is inactive, and its animation does nothing), so its header
+       would rest docked. Page marks such a page on the root (data-page-short: short.js on the site, the twin in the
+       console), and there a second copy of the animation runs on the document's clock, paused an hour before it
+       starts, so it shows its first frame (filled backwards): the open bar, as at the top of any page. It comes after
+       the scroll one, which it outranks (a timed animation always does, whatever the order) while the mark lasts. Every
+       page starts marked, since a scroll timeline only comes alive the frame after the first layout: the scroll
+       animation is there from the start, never switched to another clock (an animation moved onto a scroll timeline
+       does nothing for a frame), so dropping the copy hands the bar to the scroll without a jump. */
+    [data-page-short] [data-page-capsule] {
+      animation-name: page-dock, page-dock;
+      animation-duration: auto, var(--duration-slow);
+      animation-delay: calc(var(--duration-slow) * 0), calc(var(--duration-slow) * 6000);
+      animation-play-state: running, paused;
+      animation-timeline: scroll(), auto;
+      animation-range: 0 80px, normal;
     }
   }
   /* Over the sky the text runs in the Sentence column, so the undocked bar keeps to it: the logo and Sign in sit over

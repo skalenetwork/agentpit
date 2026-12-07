@@ -31,7 +31,7 @@ export default defineConfig({
       algorithm: "SHA-256",
       scriptDirective: {
         resources: ["'self'", "https://static.cloudflareinsights.com"],
-        hashes: [hash("copy.js"), hash("countdown.js"), hash("toc.js"), hash("chips.js"), hash("reveal.js"), hash("field.js"), hash("prompt.js"), hash("tilt.js"), hash("race.js"), hash("studio.js"), hash("tags.js")],
+        hashes: [hash("copy.js"), hash("countdown.js"), hash("toc.js"), hash("chips.js"), hash("reveal.js"), hash("field.js"), hash("prompt.js"), hash("tilt.js"), hash("race.js"), hash("studio.js"), hash("tags.js"), hash("short.js")],
       },
       directives: [
         "default-src 'self'",

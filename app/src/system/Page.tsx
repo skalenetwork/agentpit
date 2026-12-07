@@ -12,7 +12,8 @@ import { page } from "@agentpit/brand/system/components/Page.ts";
 import logo from "@agentpit/brand/system/logo.svg?raw";
 import skale from "@agentpit/brand/system/skale.svg?raw";
 import { Menu, X } from "lucide-react";
-import type { ReactNode, SVGProps } from "react";
+import { type ReactNode, type SVGProps, useLayoutEffect } from "react";
+import { markShort } from "../short";
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
 
@@ -44,6 +45,8 @@ const { home, nav, cta, footer, legal } = links({ origin: ORIGIN });
 
 export const Page = ({ current, primary, children }: PageProps) => {
   const year = new Date().getFullYear();
+  // A page too short to scroll is marked on the root, so Page.css keeps its header the open bar (short.ts).
+  useLayoutEffect(markShort, []);
   return (
     <>
       <a className={p.skip.className} href="#main">
