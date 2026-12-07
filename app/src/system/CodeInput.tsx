@@ -6,8 +6,9 @@
  *
  *   <CodeInput label="6-digit code" labelHidden name="code" value={code} onChange={setCode} onComplete={check} error={fault} />
  *
- * It keeps digits only, at most `length` of them. A paste replaces the code when it holds a whole one ("123 456" from
- * an email), and is spliced in where the caret is otherwise; a tap or an arrow key pins the caret to the end, so a digit
+ * It keeps digits only, at most `length` of them, and does the cutting itself: a maxLength would cut "123 456" to
+ * "123 45" when it arrives without a paste (a keyboard's clipboard chip, a drop) before the space comes out. A paste
+ * replaces the code when it holds a whole one ("123 456" from an email), and is spliced in where the caret is otherwise; a tap or an arrow key pins the caret to the end, so a digit
  * always lands in the active slot. onComplete hears the code once each time it becomes whole and differs from what was there, never
  * while `pending`, which also turns typing away until the check is done.
  */
@@ -116,7 +117,6 @@ export const CodeInput = ({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          maxLength={length}
           value={value}
           onChange={(event) => take(event.target.value)}
           onPaste={paste}

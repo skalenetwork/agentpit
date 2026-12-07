@@ -615,11 +615,11 @@ dialog or menu they keep their hairline on a clear fill. The label, not the fill
 ```
 
 **CodeInput**: a one-time code, typed or pasted from an email (the console's sign-in); never a PIN, a password or a
-number to edit (Input). One real `<input>` (numeric keyboard, `autocomplete="one-time-code"`, `maxlength` the code's
-`length`, 6 by default) lies clear over a row of slots that only show its digits, so taps, paste, autofill and the
-phone's code suggestion all reach one field, and a screen reader hears one field by its `label` (`labelHidden` where
-the line above already says what to enter). It keeps digits only; a paste holding a whole code ("123 456") replaces
-it. The slots are circles on the tint, at most twice a control (56px) and smaller on a narrow phone, the digits in
+number to edit (Input). One real `<input>` (numeric keyboard, `autocomplete="one-time-code"`) lies clear over a row of
+slots that only show its digits, so taps, paste, autofill and the phone's code suggestion all reach one field, and a
+screen reader hears one field by its `label` (`labelHidden` where the line above already says what to enter). It keeps
+digits only, at most `length` (6 by default), cutting them itself: no `maxlength`, which would cut "123 456" put in
+without a paste (a keyboard's clipboard chip, a drop) to five digits. A paste holding a whole code replaces it. The slots are circles on the tint, at most twice a control (56px) and smaller on a narrow phone, the digits in
 `text-title`; the active slot (where the next digit lands, the last once the code is whole) carries the focus ring and,
 while empty, a caret that fades in and out (still under reduced motion). `error` gives every slot a negative edge and
 the message under them, `hint` a muted line there, `disabled` wash and quiet digits; the line under the slots is kept

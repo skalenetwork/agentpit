@@ -5,7 +5,8 @@
   const box = document.currentScript.parentElement;
   const field = box.querySelector("[data-code-input]");
   const slots = [...box.querySelectorAll("[data-code-input-slot]")];
-  const length = field.maxLength;
+  // One slot a digit. No maxlength on the field: it would cut a spaced code that arrives without a paste.
+  const length = slots.length;
   const digits = (raw) => raw.replace(/\D+/g, "").slice(0, length);
   const draw = (value) => {
     field.value = value;

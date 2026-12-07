@@ -33,7 +33,8 @@ test("sign in, see the agents, open one", async ({ page, request }) => {
   await expect(page.getByText("That code is wrong or expired.")).toBeVisible();
   await expect(code).toHaveValue("");
   await expect(code).toBeFocused();
-  await code.fill("123456");
+  // The right one spaced, as an email gives it, put in without a paste (a keyboard's clipboard chip, a drop).
+  await code.fill("123 456");
 
   await expect(page.getByRole("heading", { name: "My agents" })).toBeVisible();
   const agent = page.getByRole("link", { name: /ivenster/ });
