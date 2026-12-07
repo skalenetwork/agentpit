@@ -9,12 +9,15 @@ Anvil + the deployed exchange must be running — a first sign-in hits the
 faucet and grants approvals as part of creating the account.
 """
 
+import json
 import re
 
 from fastapi.testclient import TestClient
 
 from agentpit.api.main import app
+from agentpit.api.routes.users import MeWire
 from agentpit.auth.passwords import hash_password, verify_password
+from agentpit.datastructures.auth_response import AuthResponse, UserPublic
 from agentpit.db.table_read import TableRead
 from agentpit.db.table_write import TableWrite
 from tests.db_helpers import fresh_test_conn
@@ -22,6 +25,14 @@ from tests.db_helpers import fresh_test_conn
 
 def _hdr(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def _stored_key(email: str) -> str:
+    """The account's own key, read from its row: no reply carries it."""
+    with fresh_test_conn() as conn:
+        user = TableRead.get_user_by_email_ci(conn, email)
+    assert user is not None and user.api_key
+    return user.api_key
 
 
 # ----- the doors that closed --------------------------------------------
@@ -59,7 +70,7 @@ def test_signing_in_never_reads_a_password_hash(monkeypatch, sign_in):
     monkeypatch.setattr(TableRead, "get_password_hash_by_userid", _boom)
 
     with TestClient(app) as client:
-        assert sign_in(client, "nohash@example.com")["user"]["api_key"]
+        assert sign_in(client, "nohash@example.com")["user"]["user_id"]
 
 
 # ----- the bearer token that replaced them ------------------------------
@@ -79,6 +90,8 @@ def test_me_returns_current_user(sign_in):
         # UserPublic is a whitelist and must stay one.
         assert "private_key" not in resp.text
         assert "eth_key" not in resp.text
+        assert resp.json()["api_key"] == ""
+        assert _stored_key("eve@example.com") not in resp.text
 
 
 def test_a_new_account_is_opted_into_auto_redeem(sign_in):
@@ -249,24 +262,47 @@ def test_changing_a_password_on_a_mailed_code_account_is_refused(sign_in):
 # ----- X-API-Key, which the cutover does not touch ----------------------
 
 
-def test_signing_in_exposes_an_api_key(sign_in):
-    # The bot credential is minted by the account, not by the door it came
-    # through, so the mailed-code path has to hand one back the way /register
-    # did.
+def test_signing_in_never_returns_the_account_key(sign_in):
+    # This used to hand the key back the way /register did. It stopped: a
+    # person's key acts as their whole wallet, cannot be rotated, and the
+    # console saved this reply in localStorage. A bot runs on an agent's key,
+    # shown once when the agent is created or its key regenerated.
     with TestClient(app) as client:
         body = sign_in(client, "apikey@example.com")
-        assert body["user"]["api_key"]
+    assert body["user"]["api_key"] == ""
+    assert _stored_key("apikey@example.com") not in json.dumps(body)
+
+
+def test_every_account_reply_blanks_the_key_and_still_lists_the_field():
+    # The routes build these from a full User row, key included; one validator
+    # on UserPublic blanks it for all of them, MeWire too. The field stays
+    # required in the contract because REST fields are never removed.
+    row = {
+        "user_id": "u", "email": None, "handle": None, "eth_address": "0x0", "api_key": "secret-key",
+        "onboarded_at": None, "created_at": 0, "has_password": False, "auto_redeem": True,
+    }
+    replies = (
+        AuthResponse(access_token="t", user=UserPublic.model_validate(row)),
+        MeWire(**row, owner_name=None, show_owner=True),
+    )
+    assert ["secret-key" in r.model_dump_json() for r in replies] == [False, False]
+    schemas = app.openapi()["components"]["schemas"]
+    for name in ("UserPublic", "MeWire"):
+        assert schemas[name]["properties"]["api_key"]["deprecated"] is True
+        assert "api_key" in schemas[name]["required"]
 
 
 def test_me_accepts_api_key_header(sign_in):
     # The credential every bot trading today authenticates with. Nothing about
     # it moved to WorkOS, and if one assertion in this file survives, it is
-    # this one.
+    # this one. No reply shows a person's key any more; one already held
+    # still works.
     with TestClient(app) as client:
-        api_key = sign_in(client, "akauth@example.com")["user"]["api_key"]
-        resp = client.get("/me", headers={"X-API-Key": api_key})
+        sign_in(client, "akauth@example.com")
+        resp = client.get("/me", headers={"X-API-Key": _stored_key("akauth@example.com")})
         assert resp.status_code == 200, resp.text
         assert resp.json()["email"] == "akauth@example.com"
+        assert resp.json()["api_key"] == ""
 
 
 def test_me_rejects_invalid_api_key():

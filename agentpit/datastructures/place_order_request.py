@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -10,6 +10,11 @@ _PRICE_TICK = Decimal("0.001")
 # Far above any order a paper balance can pay for, and small enough that the
 # conversion to base units stays cheap.
 MAX_ORDER_SIZE = Decimal("1000000000")  # 1e9 shares
+
+# The MCP trade tool's client_order_id: the X-Request-ID charset, short
+# enough for the idempotency_keys primary key. Not applied to REST's field
+# below, whose ids are already stored unbounded.
+ClientOrderId = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")]
 
 
 class PlaceOrderRequest(BaseModel):

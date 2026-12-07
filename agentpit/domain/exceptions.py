@@ -186,8 +186,9 @@ class GasBudgetExceededError(DomainError):
     daily row but never refused for it.
 
     429 with `Retry-After` (seconds to the next UTC midnight), like
-    `AuthCodeRateLimitedError`. The message is self-contained because MCP
-    callers see only the text, not the header.
+    `AuthCodeRateLimitedError`. MCP callers get the same code and
+    `retry_after` in the tool error's JSON; the message still names the reset
+    so it reads on its own.
     """
 
     def __init__(self, retry_after: int):
@@ -283,3 +284,18 @@ class SettlementPendingError(DomainError):
             "your previous fill is still settling on chain; retry this order in a few seconds"
         )
         self.retry_after = retry_after
+
+
+class IdempotencyKeyReusedError(DomainError):
+    """A `client_order_id` already placed an order with other arguments.
+    409 `idempotency_key_reused`: replaying the first order would answer a
+    request the caller did not make, and placing a second would break the
+    promise that one id is one order. Not a `BusinessRuleError`, so it keeps
+    its own code."""
+
+    def __init__(self, client_order_id: str):
+        super().__init__(
+            f"client_order_id '{client_order_id}' was already used for a different order; "
+            "send a new client_order_id for a new order"
+        )
+        self.client_order_id = client_order_id

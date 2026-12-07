@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
+import { account, KEYS } from "./api";
 import { AGENTS_KEPT, BOOT, createPersistence, KEY, keep, MAX_AGE, restored, trim } from "./persist";
 import { memoryStore } from "./session";
 
@@ -71,6 +72,18 @@ describe("a saved cache", () => {
     expect(second.getQueryData<unknown>(["agents"])).toEqual([{ name: "a" }]);
     expect(second.getQueryState(["agents"])?.isInvalidated).toBe(true);
     expect(restored(second.getQueryState(["agents"])?.dataUpdatedAt ?? 0)).toBe(true);
+  });
+
+  test("never holds an API key, though the account reply carries one", async () => {
+    const { storage, persistence } = setup({ current: "user-1" });
+    const client = new QueryClient();
+    await persistence.start(client);
+    client.setQueryData(KEYS.me, account({ user_id: "user-1", email: "owner@example.com", created_at: 1, show_owner: false, owner_name: null, api_key: "secret-k" }));
+    await settle();
+    // The account was saved, so what follows is about what was written, not about nothing being written.
+    expect(storage.getItem(KEY)).toContain("owner@example.com");
+    expect(storage.getItem(KEY)).not.toContain("api_key");
+    expect(storage.getItem(KEY)).not.toContain("secret-k");
   });
 
   test("is dropped for another person, another build, or when too old", async () => {

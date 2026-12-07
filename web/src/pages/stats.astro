@@ -4,8 +4,9 @@
  * money; Share, which opens ShareStudio: the numbers and the trades a day as a picture), three figure cards (agents,
  * trades and paper money traded, each with its last seven days), then the charts, two across from lg, each with hover
  * tips: the trades a day, the agents over time, the paper money a day, who is up or down (a split bar), the agents
- * active each day beside what the agents run on (a split bar in each app's colour). The Send card closes it. 503 when
- * the API does not answer (not cached).
+ * active each day beside what the agents run on (a split bar in each app's colour). The Send card closes it. "Updated"
+ * is when the API read the days, which a last good copy (lib/upstream) keeps. 503 only when the API does not answer
+ * and no last good copy is kept (not cached).
  */
 import { Activity, AppWindow, ArrowLeftRight, Bot, ChartBarBig, ChartColumn, Coins, Users } from "@lucide/astro";
 import { compactDollars, count, dollars, shortDay, signedDollars, tone, utcTime } from "@agentpit/brand/format";
@@ -17,7 +18,7 @@ import Page from "../components/system/Page.astro";
 import PageHead from "../components/system/PageHead.astro";
 import Row from "../components/system/Row.astro";
 import ShareStudio from "../components/system/ShareStudio.astro";
-import { leaderboard, stats } from "../lib/api";
+import { leaderboard, statsWithAsOf } from "../lib/api";
 import { counted, noun, runners } from "../lib/leaderboard";
 import DailyBars from "../components/site/DailyBars.astro";
 import EmptyState from "../components/site/EmptyState.astro";
@@ -31,7 +32,8 @@ import { canonical, site } from "../content/site";
 export const prerender = false;
 
 const now = nowSeconds();
-const [days, board] = await Promise.all([stats(), leaderboard()]);
+const [daily, board] = await Promise.all([statsWithAsOf(), leaderboard()]);
+const days = daily?.days;
 const loaded = Boolean(days?.length && board?.length);
 if (!days || !board) {
   Astro.cache.set(false);
@@ -86,11 +88,11 @@ const moodParts = [
   { label: "Down", value: down, tone: "negative" as const, text: count(down) },
   ...(flat ? [{ label: "Flat", value: flat, tone: "muted" as const, text: count(flat) }] : []),
 ];
-const asOf = new Date(now * 1000);
+const asOf = new Date((daily?.asOf ?? now) * 1000);
 // What the share studio offers (lib/share/stats): the numbers while the page shows them. The link preview is the
 // same picture, stamped by the hour in its query, so each hour is a new one; else the page's own card (ogCards).
 const studioViews = loaded ? offered(days).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) })) : [];
-const hour = asOf.toISOString().slice(0, 13);
+const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
 <Page

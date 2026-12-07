@@ -1392,15 +1392,17 @@ class TableWrite:
         client_order_id: str,
         order_id: str,
         created_at: int,
+        request_hash: str | None = None,
     ) -> None:
         """Reserve (api_key, client_order_id) for this order. Raises
         psycopg.errors.UniqueViolation if already claimed — the caller treats
-        that as a duplicate and replays the prior order."""
+        that as a duplicate and replays the prior order. `request_hash` is
+        the MCP trade's fingerprint of its arguments; REST stores none."""
         db.execute(
             "INSERT INTO idempotency_keys "
-            "(API_KEY, CLIENT_ORDER_ID, ORDER_ID, CREATED_AT) "
-            "VALUES (%s, %s, %s, %s)",
-            (api_key, client_order_id, order_id, created_at),
+            "(API_KEY, CLIENT_ORDER_ID, ORDER_ID, CREATED_AT, REQUEST_HASH) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (api_key, client_order_id, order_id, created_at, request_hash),
         )
 
     @staticmethod

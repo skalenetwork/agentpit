@@ -200,9 +200,19 @@
   const markets = list => (list.length ? h("div", "row", ...list.map(market)) : h("p", "card", "No live markets match"))
   const view = data => ("markets" in data ? markets(data.markets) : "outcomes" in data ? market(data) : profile(data))
 
+  // A tool error is JSON {code, message, retry_after}; a server from before that sends the bare sentence.
+  const failure = text => {
+    try {
+      const { message } = JSON.parse(text)
+      return typeof message === "string" && message ? message : text
+    } catch {
+      return text
+    }
+  }
+
   const show = ({ content, structuredContent, isError }) => {
     const text = content?.find(block => block.type === "text")?.text ?? ""
-    document.body.replaceChildren(isError ? h("p", "card", text) : view(structuredContent ?? JSON.parse(text)))
+    document.body.replaceChildren(isError ? h("p", "card", failure(text)) : view(structuredContent ?? JSON.parse(text)))
   }
 
   const root = document.documentElement
