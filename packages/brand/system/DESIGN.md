@@ -788,20 +788,20 @@ apart, a 48px pill; no `lead`, since the statement above says it). Runs prompt.j
 or dark with the OS: blue pools on white by day, the same glowing out of the dark paper at night; the home page and the
 404, with muted at `--muted-sky` across the whole page), `"top"` (the lit top of a data page, light or dark: see "The
 lit top" in Patterns) or false (paper, light or dark: every other page, under a `text-title` head); `column` page
-(1080), text (720) or none (Sentence pages, with the scroll reveal); `centred` for one short task (the console's
-sign-in): main is the first screen under the header, its column in the middle of it and the footer below the fold
-(the small viewport, `svh`, so a phone's browser bars never push it off centre; a taller column still grows); `send`
-the id of the page's own dialog for the header's Join now (a race's entry dialog); without it Join now goes to /start,
-every way in on one page, and My agents stays as it is for coming back. Search and sharing: `path`, the page's own
-path ("/agents/0x…"), gives its canonical URL and the address its Open Graph and Twitter cards share (the live pages
-set it; a kit page leaves it out); `image` is the link preview, a path: the page's share image at 1200×630, stamped by
-the hour (see Sharing); left out, the path's card (`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`);
-`schema` adds schema.org nodes (an article, an FAQ, breadcrumbs; Organization and WebSite are always there); `noindex`
-keeps the page out of search, with no canonical link. The header: the nav, a quiet My agents link (the console) and
-the one primary, Join now; on a phone all of them in the menu, Join now its filled last item. The bar docks into the
-capsule over the first 80px of scroll; a page too short to scroll keeps the open bar (Page marks it on the root,
-data-page-short, with a small script in each app). The console's header (Page.tsx, the twin) is the same header, item
-for item, so moving between the two apps it never changes: My agents is current there and its primary is New agent.
+(1080), text (720) or none (Sentence pages, with the scroll reveal); `send` the id of the page's own dialog for the
+header's Join now (a race's entry dialog); without it Join now goes to /start, every way in on one page, and My agents
+stays as it is for coming back. `centred` is for one short task (the console's sign-in): main is the first screen
+under the header, its column in the middle of it and the footer below the fold (the small viewport, `svh`, so a
+phone's browser bars never push it off centre; a taller column still grows). Search and sharing: `path`, the page's
+own path ("/agents/0x…"), gives its canonical URL
+and the address its Open Graph and Twitter cards share (the live pages set it; a kit page leaves it out); `image` is the
+link preview, a path: the page's share image at 1200×630, stamped by the hour (see Sharing); left out, the path's card
+(`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`); `schema` adds schema.org nodes (an article, an
+FAQ, breadcrumbs; Organization and WebSite are always there); `noindex` keeps the page out of search, with no canonical
+link. The header: the nav, a quiet My agents link (the console) and the one primary, Join now; on a phone all of them in
+the menu, Join now its filled last item. The bar docks into the capsule over the first 80px of scroll; a page too
+short to scroll keeps the open bar (Page marks it on the root, data-page-short, with a small script in each app). The console's header (Page.tsx, the twin) is the same header, item for item, so
+moving between the two apps it never changes: My agents is current there and its primary is New agent.
 
 ```astro
 <Page title="AgentPit" sky column="none">…Sentences…</Page>
