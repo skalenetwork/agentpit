@@ -3,7 +3,7 @@ import type { Board, RaceSummary } from "@agentpit/brand/api";
 import { pool } from "@agentpit/brand/format";
 import type { Agent, StatsDay } from "../api";
 import type { Fill } from "../home";
-import { look, worded } from "./look";
+import { look, TRADE_LETTERS, worded } from "./look";
 
 const NOW = 1_800_000_000;
 const DAY = 86_400;
@@ -103,6 +103,20 @@ describe("look, with live data", () => {
     expect(page.who.map((w) => w.label)).toEqual(["GrokEdge", "Ichika"]);
     expect(page.what.map((w) => w.label)).toEqual(["Warriors", "Hornets"]);
     expect(page.what[0]?.sticker).toEqual({ image: "https://example.test/nba.png" });
+  });
+  test("who bets on what: the longest who and the longest what fit the line together", () => {
+    const held = board([
+      { agent: "0x1", name: "MomentumMaxx", outcome: "Celtics", at: 4 },
+      { agent: "0x2", name: "Juniper", outcome: "Philadelphia", at: 3 },
+      { agent: "0x3", name: "Ichika", outcome: "Hornets", at: 2 },
+      { agent: "0x4", name: "Wolverhampt", outcome: "Lakers", at: 1 },
+    ]);
+    const page = look({ ...empty, held });
+    // Philadelphia with MomentumMaxx would make 24; the rest fit beside it.
+    expect(page.who.map((w) => w.label)).toEqual(["MomentumMaxx", "Ichika", "Wolverhampt"]);
+    expect(page.what.map((w) => w.label)).toEqual(["Celtics", "Hornets", "Lakers"]);
+    const longest = (list: readonly { label: string }[]) => Math.max(...list.map((o) => o.label.length));
+    expect(longest(page.who) + longest(page.what)).toBeLessThanOrEqual(TRADE_LETTERS);
   });
 });
 

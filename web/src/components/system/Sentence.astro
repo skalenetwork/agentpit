@@ -171,7 +171,9 @@ const left = (at: number) => {
     }
     {
       gap && (
-        <div class="pointer-events-none absolute text-display" data-sentence-gap set:html={hung} />
+        <div class="pointer-events-none absolute text-display" data-sentence-gap>
+          <div data-sentence-hung set:html={hung} />
+        </div>
       )
     }
   </div>
@@ -209,7 +211,9 @@ const left = (at: number) => {
     [data-first] :global(.line) {
       display: block;
     }
-    /* From lg every line is a block, so a chip changing width never moves a word to another line. (64rem = lg.) On a
+    /* From lg every line is a block, so a chip changing width never moves a word to another line, as long as the line
+       holds its chips at their widest (nothing shrinks it to fit: lib/site/look keeps the trade line's pair short
+       enough, TRADE_LETTERS). (64rem = lg.) On a
        phone too: there the sentence is set big and each idea starts its own line, so it reads as a stack, never as one
        run wrapping wherever it happens to. A .cut ends the line there on a phone only (an empty span: "vs.<cut>" puts
        the rival on a line of its own, so a long one never pushes the words about as it turns). (40rem = sm.) */
@@ -326,6 +330,15 @@ const left = (at: number) => {
       :global([data-page-main]) > [data-sentence] [data-sentence-gap] {
         inset-inline: calc(var(--spacing-12) * -1);
       }
+    }
+    /* The box is set at display size only so its room is measured in the words' lines; what hangs in it keeps the
+       page's own text. Every type role sets its family, size, height, tracking and weight again, but not these two,
+       which text-display sets and would pass down (a ticket's lines balanced and rounded like a headline). No box of
+       its own, so what hangs is still placed by the gap's box. */
+    [data-sentence-hung] {
+      display: contents;
+      font-variation-settings: normal;
+      text-wrap: wrap;
     }
 
     /* The scroll reveal (reveal.js): --t runs 0 to 1 per word, from --reveal-from to semibold, faint and blurred to

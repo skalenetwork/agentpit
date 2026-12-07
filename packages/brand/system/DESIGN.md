@@ -729,7 +729,9 @@ default) or display (an h2's): `size="display"` on an h1 is a quieter first scre
 it, leaving room for what shares it (the landing's tickets). Each sentence gets a screen, placed by the style alone,
 so the first paint is the final layout: the first in the middle of the first screen, the next peeking in under it; on
 a phone, past the first, two thirds of one, so the short stacked sentences sit closer. The words keep the room their
-widest chip labels need (a hidden copy, with Chip's `data-widest`), so a chip turning never moves what is under it.
+widest chip labels need (a hidden copy, with Chip's `data-widest`), so a chip turning never moves what is under it;
+nothing shrinks a line to fit, so a line's rotating chips must fit it at their widest together (the landing's trade
+line: `TRADE_LETTERS` in lib/site/look).
 The page paints once the h1 and the sentence under it have arrived (Page waits for `#first-screen`), so a slow
 connection never shows it half set. `shared` (h1): a layer shares the first screen and may ask room over and under the
 words (`--room-top`, `--room-bottom` on `[data-shared]`; TicketScatter). Slot `gap`: a piece hung under the words, down
