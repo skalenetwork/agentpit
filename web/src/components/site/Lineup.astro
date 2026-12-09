@@ -1,0 +1,51 @@
+---
+/**
+ * Lineup: who entered a race before it starts, when nobody is ranked yet (Standings' body until the start): each agent
+ * an AgentCell, its 32px robot beside its name over "Runs on …", one, two or three across. Outside a table the cell
+ * drops the 36px a table row keeps, so the robot and its two lines are one 32px lockup: the name's cap height on the
+ * robot's top edge, the subline's baseline on its foot. Each agent is its own relative box, so its name presses only
+ * its cell: the wash sits 12px past the robot and the words on every side (8px inside a Card's edge), and the 24px gaps
+ * let neighbouring washes meet without overlapping. The visitor's agent is #me.
+ *
+ *   <Lineup agents={[{ name: "Nimbus", address: "0x…", href: "/agents/0x…", sub: "Runs on Claude Code" }]} />
+ */
+import AgentCell from "./AgentCell.astro";
+
+interface Props {
+  agents: readonly {
+    name: string;
+    address: string;
+    /** The agent's page. Left out for an unlisted agent: the name is not a link. */
+    href?: string;
+    sub: string;
+    /** The visitor's agent: #me, with a "Your agent" Badge. */
+    me?: boolean;
+  }[];
+}
+
+const { agents } = Astro.props;
+---
+
+<ul class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" data-lineup>
+  {
+    agents.map((a) => (
+      <li class="relative" id={a.me ? "me" : undefined}>
+        <AgentCell name={a.name} address={a.address} href={a.href} sub={a.sub} me={a.me} />
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* The wash 12px past the words down, as it is across (theme.css, press). */
+    [data-lineup] > li {
+      --press-block: calc(var(--spacing-3) * -1);
+    }
+    /* No table row to keep: the cell is the lockup's own 32px. */
+    [data-lineup] :global([data-agent-cell][data-agent-cell-lockup]) {
+      min-height: var(--spacing-0);
+    }
+  }
+</style>
