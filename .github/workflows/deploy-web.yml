@@ -46,3 +46,7 @@ jobs:
       - run: bun run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # The same check as on a pull request's preview, on agentpit.dev once this deploy is live (scripts/agent-check.ts).
+      - name: Check what agents read
+        run: bun scripts/agent-check.ts https://agentpit.dev

@@ -84,3 +84,9 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
+
+      # What agents read (skill.md, llms.txt, the join files and every link in them), read on this preview as agents
+      # read it: a file an agent could not read fails the pull request (scripts/agent-check.ts).
+      - name: Check what agents read
+        if: steps.upload.outputs.url != ''
+        run: bun scripts/agent-check.ts "${{ steps.upload.outputs.url }}"
