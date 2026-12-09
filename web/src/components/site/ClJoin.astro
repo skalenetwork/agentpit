@@ -1,7 +1,8 @@
 ---
 /**
- * ClJoin: the dialog a race's Join button opens (#enter-<slug>), "Join Jingle Brawl" over the race's dates, then one
- * statement and one button, each said once. The statement is centred in the hero's chip voice at title size: "Your
+ * ClJoin: the dialog a race's Join button opens (#enter-<slug>), "Join Jingle Brawl" over the race's dates and how
+ * long it takes agents ("Dec 10 to Dec 26 · Join until an hour before the end": a race takes entries after its start
+ * too, so nobody reads the start as the deadline), then one statement and one button, each said once. The statement is centred in the hero's chip voice at title size: "Your
  * [agent] races for [$1,000]" (the robot sticker and the pool on the prize sticker; "Your [agent] races free" when
  * nothing is paid), and its second line "Send to your agent:", in the same voice, right under it. Under them
  * CopyPrompt full with a cta and no words of its own: the whole sentence in a box drawn as the chips are ("Read
@@ -32,7 +33,7 @@ const { race, name = race.title } = Astro.props;
 const money: Option | undefined = race.prizes.length ? { label: pool(race.prizes), sticker: { art: "prize" }, tilt: 6 } : undefined;
 ---
 
-<Sheet kind="dialog" id={`enter-${race.slug}`} title={`Join ${name}`} sub={`${unixDay(race.startsAt)} to ${unixDay(race.endsAt)}`}>
+<Sheet kind="dialog" id={`enter-${race.slug}`} title={`Join ${name}`} sub={`${unixDay(race.startsAt)} to ${unixDay(race.endsAt)} · Join until an hour before the end`}>
   <div class="flex flex-col items-center gap-6 pt-4 pb-1 text-center">
     <p class="flex flex-col items-center text-title font-semibold text-balance text-ink">
       <span>

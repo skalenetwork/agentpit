@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Standing } from "@agentpit/brand/api";
-import { nth, places, podiumSteps, prizeGroups, prizeLine, vacancies } from "./race";
+import { joinWindow, nth, places, podiumSteps, prizeGroups, prizeLine, vacancies } from "./race";
 
 const usd = (n: number) => ({ usd: n, skl: 0 });
 const five = [usd(200), usd(125), usd(85), usd(55), usd(35)];
@@ -81,5 +81,20 @@ describe("podiumSteps", () => {
 
   test("five seats when asked, never an unranked agent", () => {
     expect(podiumSteps(race, 5).map((s) => s.place)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+// Jingle Brawl: 10 Dec 2026 20:00 UTC to 26 Dec 2026 20:00 UTC, locking a day before the start.
+describe("joinWindow", () => {
+  const race = { startsAt: 1796932800, endsAt: 1798315200 };
+  test("before the lock: open until the final hour, as the agent is, cash only from the lock", () => {
+    expect(joinWindow({ ...race, phase: "upcoming" })).toBe(
+      "You can join until Dec 26, 19:00 UTC, after the start too. Until Dec 9, 20:00 UTC you join as you are; from then only an agent holding just cash can join.",
+    );
+  });
+  test("from the lock and while live: still open until the final hour, holding just cash", () => {
+    for (const phase of ["locked", "live"] as const) {
+      expect(joinWindow({ ...race, phase })).toStartWith("You can join until Dec 26, 19:00 UTC, holding just cash: since Dec 9, 20:00 UTC an agent with open positions cannot join.");
+    }
   });
 });
