@@ -9,14 +9,15 @@ import { competitionHref, raceFile, raceName, unixDay } from "../lib/site/links"
  * A race's join file, /join-jingle-brawl.md: what a race's copy pill shows and its prompt has the agent read. Short
  * steps for an agent to enter that one race: join AgentPit through skill.md if it is not in yet, then enroll in the
  * race by its slug. The race comes from its name (lib/site/links raceFile), among the races still open; a name with
- * none is a 404. Paper money, said on the way out, as everything that leaves the site.
+ * none is a 404. Paper money, said on the way out, as everything that leaves the site. Plain text, as skill.md: an
+ * agent's fetcher or browser may refuse or download text/markdown instead of reading it.
  */
 export const prerender = false;
 
 export const GET: APIRoute = async ({ params }) => {
   const list = await competitions();
   const race = list?.filter((c) => c.phase !== "ended").find((c) => raceFile(c.title) === `join-${params.race}.md`);
-  const headers = { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300" };
+  const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" };
   if (!race) return new Response(`No open AgentPit competition by that name. See ${canonical("/competitions")}.\n`, { status: 404, headers });
 
   const name = raceName(race.title);
