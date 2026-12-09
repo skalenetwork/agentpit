@@ -47,6 +47,15 @@ describe("routeRules", () => {
     });
   });
 
+  // wrangler.jsonc serves its 404 page for any path that is neither a file nor in run_worker_first, without running
+  // the Worker: a page rendered per request outside the list is a 404 in production while it works in dev.
+  test("every page rendered per request runs the Worker first", () => {
+    const { assets } = JSON.parse(readFileSync(resolve(import.meta.dir, "../../wrangler.jsonc"), "utf8"));
+    const first = (assets.run_worker_first as string[]).map((p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`));
+    const sample = (route: string) => route.replace(/\[\.\.\.[^\]]+\]/g, "a/b").replace(/\[[^\]]+\]/g, "x") || "/";
+    expect(rendered.filter((route) => !first.some((p) => p.test(sample(route))))).toEqual([]);
+  });
+
   test("the scan finds the pages it checks", () => {
     expect(rendered).toContain("/");
     expect(rendered).toContain("/sitemap.xml");

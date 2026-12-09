@@ -14,7 +14,7 @@
  * agent and the last column stay, and a live race's "behind" moves under the return. Rows never fill (D1): the agent's
  * name is the link. The visitor's agent (?agent=) is #me with a "Your agent" Badge; a disqualified agent keeps its row
  * with an "Out" Badge and a muted name and return, never faded or struck through (D9). Before the start nobody is
- * ranked, so it lists who entered instead.
+ * ranked, so it lists who entered instead, each in a relative box so its name presses only its own cell.
  */
 import type { Race, Standing } from "@agentpit/brand/api";
 import { ago, count, dollars, pct, prize } from "@agentpit/brand/format";
@@ -177,7 +177,7 @@ const columns = paid > 0 ? 5 : 4;
   ) : (
     <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {race.standings.map((s) => (
-        <li id={mine(s) ? "me" : undefined}>
+        <li class="relative" id={mine(s) ? "me" : undefined}>
           <AgentCell name={s.name} address={s.address} href={href(s)} sub={`Runs on ${s.runner.label}`} me={mine(s)} />
         </li>
       ))}

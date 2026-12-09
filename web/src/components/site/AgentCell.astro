@@ -13,7 +13,8 @@
  * row fill (D1): the name's press is the row's (a table row with a pressable name presses and rings as a whole). A
  * disqualified agent is out: a muted name and a negative Out Badge, never faded or struck through (D9). Its cell takes
  * the width the other columns leave, so the name and subline truncate on a phone (put it straight in the td). The lockup
- * keeps the 36px the two lines took before, so a table of agents keeps its row height.
+ * keeps the 36px the two lines took before, so a table of agents keeps its row height. Outside a table, put it in a
+ * relative box: the name's press stretches over the nearest positioned one, and with none it covers the whole page.
  *
  *   <td><AgentCell name={a.name} address={a.address} href={agentHref(a.address)} sub="42 trades · Active now" more="Claude Code" tag={{ kind: "streak", label: "Up 3 days" }} /></td>
  *   <td><AgentCell name={s.name} address={s.address} me /></td>
