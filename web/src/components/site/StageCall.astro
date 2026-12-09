@@ -1,0 +1,60 @@
+---
+/**
+ * StageCall: the way in on a race's stage while its seats are open (Podium's open seats, openSteps): one line of what
+ * is up for grabs, then Join competition (primary), which opens the race's #enter-<slug> dialog. The room over the line's
+ * capitals and under the button is the same, 64px on a phone and 96px from sm. It sits over the open seats,
+ * in the room the robots will take, so a phone has a way in on its first screen (the header's Join now is in its menu
+ * there). Once anyone places, the podium takes the stage and the call goes.
+ *
+ *   "$1,000 up for grabs. Nobody's in yet."         nobody entered
+ *   "$1,000 up for grabs. Every seat still open."   entrants, nobody placed yet (before the start)
+ *   "Nobody's in yet."                               a practice race, no prizes
+ *
+ * It never counts the seats: a phone stands five as three (Podium), so the words stay true at every width.
+ *
+ *   <SkyCard config={stage} whole>
+ *     <StageCall race={race} />
+ *     <div class="relative" data-floor><Podium … steps={openSteps(race, places)} /></div>
+ *   </SkyCard>
+ */
+import type { RaceHead } from "@agentpit/brand/api";
+import { pool } from "@agentpit/brand/format";
+import Button from "../system/Button.astro";
+
+interface Props {
+  race: Pick<RaceHead, "slug" | "prizes" | "entrants">;
+}
+
+const { race } = Astro.props;
+const paid = race.prizes.length ? `${pool(race.prizes)} up for grabs.` : undefined;
+const state = race.entrants ? "Every seat still open." : "Nobody's in yet.";
+---
+
+<div class="relative flex flex-col items-center gap-6 text-center sm:gap-8" data-stage-call>
+  <p class="text-display font-semibold text-balance text-ink">
+    {paid && <Fragment><span class="whitespace-nowrap">{paid}</span>{" "}</Fragment>}<span class="whitespace-nowrap">{state}</span>
+  </p>
+  <Button tone="primary" size="lg" popovertarget={`enter-${race.slug}`}>Join competition</Button>
+</div>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Equal room over and under, 64px on a phone and 96px from sm: the line starts at its capitals (text-box, as a
+       lockup's words), so the card's padding (24px, 32px from sm) and the call's own top make the room over them; under
+       the button the call's foot and the card's 16px gap make the same before the tallest seat. */
+    [data-stage-call] {
+      padding-top: calc(var(--spacing-8) + var(--spacing-2));
+      padding-bottom: var(--spacing-12);
+    }
+    @media (width >= 40rem) {
+      [data-stage-call] {
+        padding-top: var(--spacing-16);
+        padding-bottom: calc(var(--spacing-16) + var(--spacing-4));
+      }
+    }
+    [data-stage-call] > p {
+      text-box: trim-start cap alphabetic;
+    }
+  }
+</style>

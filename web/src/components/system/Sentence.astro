@@ -53,15 +53,21 @@
  * align="start": no side padding, no centring, the status line, lead, cue and foot on the same edge.
  */
 import chips from "../../scripts/chips.js?raw";
+import { nowSeconds } from "../../lib/site/links";
+import { phaseBadge } from "../../lib/site/race";
+import TimeLeft from "../site/TimeLeft.astro";
+import Badge from "./Badge.astro";
 
 interface Props {
   /** h1: text-hero, the first screen, one per page, first in a column="none" Page; its lines keep their written breaks. h2: text-display at font-semibold, the sentence weight (a plain page title stays at the role's lighter default). */
   as: "h1" | "h2";
   /**
-   * The competition as one quiet line above the sentence: "Live competition · $500 in prizes · 11d left". at is when
-   * it ends (live) or starts (upcoming), in Unix seconds. Below sm "in prizes" goes, so the time left always shows.
+   * The competition as one line above the sentence, a ticket to the race: its phase Badge (Entries open, Starting
+   * soon, Live), its name, the pool and a ticking countdown, with a muted → trailing it: "[Entries open] Jingle Brawl ·
+   * $1,000 in prizes · Starts in 1d 06:45:09 →". at is when it ends (live) or starts (upcoming), in Unix seconds;
+   * phase defaults from live. Below sm the dots go and the line wraps between its parts, never inside one.
    */
-  status?: { href: string; live: boolean; prize?: string; at: number };
+  status?: { href: string; live: boolean; prize?: string; at: number; title?: string; phase?: "upcoming" | "locked" | "live" };
   /**
    * The sentence's size. hero (an h1's default): text-hero. display (an h2's): text-display at font-semibold, the size
    * of the sentences under it; an h1 at display is a quieter first screen that leaves room for what shares it (the
@@ -101,11 +107,8 @@ const role = size === "hero" ? "text-hero" : "text-display font-semibold";
 // The words, rendered once: the heading shows them, and its hidden copy keeps the room their widest labels need.
 const words = await Astro.slots.render("default");
 
-/** Time left at a glance: 11d, 5h or 40m. */
-const left = (at: number) => {
-  const s = Math.max(0, at - Date.now() / 1000);
-  return s >= 86_400 ? `${Math.floor(s / 86_400)}d` : s >= 3_600 ? `${Math.floor(s / 3_600)}h` : `${Math.ceil(s / 60)}m`;
-};
+const now = nowSeconds();
+const phase = status && phaseBadge({ phase: status.phase ?? (status.live ? "live" : "upcoming"), final: false });
 ---
 
 <section
@@ -119,21 +122,23 @@ const left = (at: number) => {
   <span class="text-display" aria-hidden="true" data-sentence-strut></span>
   <div class:list={["relative max-w-wide flex-col gap-6", start ? "items-start text-left" : "mx-auto items-center text-center"]} data-sentence-column>
     {
-      status && (
-        <a class="flex items-center gap-2 text-small whitespace-nowrap text-muted transition-colors hover:text-ink" href={status.href}>
-          <span class:list={["font-semibold", status.live ? "text-live" : "text-ink"]}>{status.live ? "Live competition" : "Upcoming competition"}</span>
+      status && phase && (
+        <a class:list={["press-text flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted", start ? "justify-start" : "justify-center"]} href={status.href}>
+          <Badge tone={phase.tone} dot={phase.dot}>{phase.label}</Badge>
+          {status.title && <span class="font-semibold whitespace-nowrap text-ink">{status.title}</span>}
           {status.prize && (
             <Fragment>
-              <span aria-hidden="true">·</span>
-              <span>
-                <span class="font-semibold text-ink">{status.prize}</span><span class="max-sm:hidden"> in prizes</span>
+              <span class="max-sm:hidden" aria-hidden="true">·</span>
+              <span class="whitespace-nowrap">
+                <span class="font-semibold text-ink">{status.prize}</span> in prizes
               </span>
             </Fragment>
           )}
-          <span aria-hidden="true">·</span>
-          <time class="tabular-nums" datetime={new Date(status.at * 1000).toISOString()}>
-            {status.live ? `${left(status.at)} left` : `starts in ${left(status.at)}`}
-          </time>
+          <span class="max-sm:hidden" aria-hidden="true">·</span>
+          <span class="whitespace-nowrap">
+            {status.live ? "Ends in" : "Starts in"} <span class="text-ink"><TimeLeft at={status.at} now={now} /></span>
+          </span>
+          <span aria-hidden="true">→</span>
         </a>
       )
     }

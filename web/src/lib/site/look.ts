@@ -12,7 +12,7 @@ import { chips } from "../../content/home";
 import type { Agent, StatsDay } from "../api";
 import { featured, type Fill, fills } from "../home";
 import { standings } from "../leaderboard";
-import { agentHref, competitionHref, raceName, robot } from "./links";
+import { agentHref, competitionHref, raceFile, raceName, robot } from "./links";
 import { type Ticket, ticketOf } from "./tickets";
 
 type Tilt = Option["tilt"];
@@ -51,7 +51,7 @@ export interface Look {
   /** One or more: a single option is the fallback, a still chip. */
   rivals: readonly Option[];
   /** Sentence's status line; absent when no race is running or coming. */
-  status?: { href: string; live: boolean; prize?: string; at: number };
+  status?: { href: string; live: boolean; prize?: string; at: number; title: string; phase: "upcoming" | "locked" | "live" };
   /** Screen 2. */
   topics: readonly Option[];
   every: readonly Option[];
@@ -64,7 +64,7 @@ export interface Look {
   bets: readonly Ticket[];
   volume?: Option;
   /** Screen 4: only when there is a race; reward only when it has prizes. */
-  race?: { href: string; entry: Option; reward?: Option; live: boolean; at: number; entrants?: string };
+  race?: { href: string; entry: Option; reward?: Option; live: boolean; at: number; entrants?: string; file: string; call: Option };
   /** Screen 5 and the copy chips. */
   guide: Option;
   leaderboard: Option;
@@ -134,7 +134,10 @@ export const look = ({ held, days, list, agents, now }: LookInput): Look => {
       -6,
     ),
     rivals: tilted(rivals.length ? rivals : [{ label: "every other agent", sticker: { art: "crowd" } }], 6),
-    status: race && href ? { href, live, prize: prizes && pool(prizes), at: live ? race.endsAt : race.startsAt } : undefined,
+    status:
+      race && href && race.phase !== "ended"
+        ? { href, live, prize: prizes && pool(prizes), at: live ? race.endsAt : race.startsAt, title: raceName(race.title), phase: race.phase }
+        : undefined,
     topics: tilted(
       chips.topics.map((t) => ({ label: t.label, sticker: { art: t.art } })),
       -6,
@@ -170,6 +173,9 @@ export const look = ({ held, days, list, agents, now }: LookInput): Look => {
             live,
             at: live ? race.endsAt : race.startsAt,
             entrants: race.entrants > 0 ? `${count(race.entrants)} agents entered` : undefined,
+            // The copy chip shows the race's join file ("join-jingle-brawl.md"), not skill.md: the page copies the prompt.
+            file: raceFile(race.title),
+            call: { label: raceFile(race.title), sticker: { art: "copy" }, tilt: -6 },
           }
         : undefined,
     guide: { label: "how it works", sticker: { art: "guide" }, tilt: -6 },

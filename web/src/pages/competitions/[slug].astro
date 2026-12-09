@@ -2,7 +2,8 @@
 /**
  * /competitions/<slug>: one competition, from the design system. On one left edge, the PageHead's: the head carries the
  * phase, the dates and the entrants, with Share (secondary; the header's Join now opens the race's entry dialog); then
- * the podium straight away (each seat its return and its prize as a PrizeBadge), and one card grid (gap-4 across and
+ * the podium straight away (each seat its return and its prize as a PrizeBadge; while it is open with nobody placed,
+ * its open seats with their prizes under StageCall's line and Join now), and one card grid (gap-4 across and
  * down, every card size="card"): the stat cards (the time left, said once as the ticking countdown, with the day of the
  * run and a thin Meter; the prizes; the trades; the lead changes), the race chart (the top ten day by day, the final
  * five in their series colours), and the live activity feed beside today's movers and the hours at #1; the standings,
@@ -38,11 +39,12 @@ import Movers from "../../components/site/Movers.astro";
 import Send from "../../components/site/Send.astro";
 import Podium from "../../components/site/Podium.astro";
 import SkyCard from "../../components/site/SkyCard.astro";
+import StageCall from "../../components/site/StageCall.astro";
 import { stage as lit } from "../../components/chips/fields";
 import Signed from "../../components/site/Signed.astro";
 import Standings from "../../components/site/Standings.astro";
 import { ADDRESS, agentHref, nowSeconds, raceName, robot, SLUG, unixDay } from "../../lib/site/links";
-import { phaseBadge, podiumPlaces, podiumSteps, stageOf, vacancies } from "../../lib/site/race";
+import { openSteps, phaseBadge, podiumPlaces, podiumSteps, stageOf, vacancies } from "../../lib/site/race";
 import { feed, hoursAtTop, movers, placed } from "../../lib/site/story";
 import { defaultView, placesOf, views } from "../../lib/share/competition";
 
@@ -93,7 +95,11 @@ const shareViews = race
 // The podium: five seats when the race pays five places, else three, each with its return and its prize (the bare
 // amount, for its PrizeBadge; lib/site/race, podiumSteps).
 const places = race ? podiumPlaces(race) : 3;
-const steps = race ? podiumSteps(race, places) : [];
+const placedSteps = race ? podiumSteps(race, places) : [];
+// Nobody on the podium yet and the race still open: its open seats, each its prize, so the page shows what is at stake.
+const steps = placedSteps.length || !race || !open ? placedSteps : openSteps(race, places);
+// Open seats carry the way in over them (StageCall): a phone's first screen has no other Join now.
+const seatsOpen = !placedSteps.length && steps.length > 0;
 const emptyTitle = stage === "upcoming" || stage === "locked" ? "No one has traded yet." : "No one has placed yet.";
 
 const chart = race && raceChart(race, agent);
@@ -203,6 +209,7 @@ const hasStandings = race ? (entered ? race.standings.length > 0 : tableRows) : 
               288px each at most), then one card grid (one gap across and down): the stat cards, the race, the feed. */}
           {steps.length > 0 ? (
             <SkyCard config={lit} whole>
+              {seatsOpen && <StageCall race={race} />}
               <div class="relative" data-floor>
                 <Podium places={places} size="lg" ground="floor" steps={steps} detail="badge" full />
               </div>

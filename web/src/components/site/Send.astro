@@ -5,7 +5,7 @@
  * hero's chip language ("Your [agent] trades [Polymarket] with [$100k] in paper money."; for a race "Your [agent] races
  * in [the race] for [the pool]"), then what to do, CopyPrompt at its large size ("Send to your agent:" and the copy
  * pill). It is a SkyCard: the sky rises from the card's foot as a pale tint, light and dark; on a phone a strip at the
- * foot. For a race the pill copies the prompt that enters it.
+ * foot. For a race the pill shows its join file ("join-jingle-brawl.md") and copies the prompt that reads it.
  *
  *   <Send />                   join AgentPit (the section is #join, for Send your agent in Buttons higher up)
  *   <Send race={race} />       enter that race
@@ -14,10 +14,9 @@ import type { RaceSummary } from "@agentpit/brand/api";
 import Chip, { type Option } from "../system/Chip.astro";
 import CopyPrompt from "../system/CopyPrompt.astro";
 import { pool } from "@agentpit/brand/format";
-import { raceName } from "../../lib/site/links";
-import { canonical } from "../../content/site";
+import { raceFile, raceName } from "../../lib/site/links";
 import { statement } from "../../content/home";
-import { sentence } from "../../content/start";
+import { racePrompt, sentence } from "../../content/start";
 import SkyCard from "./SkyCard.astro";
 
 interface Props {
@@ -28,7 +27,8 @@ interface Props {
 }
 
 const { id = "join", race } = Astro.props;
-const prompt = race ? `Read ${canonical("/skill.md")} and enter competition ${race.slug}.` : sentence;
+const file = race && raceFile(race.title);
+const prompt = file ? racePrompt(file) : sentence;
 // The statement, in the hero's chip language (still chips with their stickers): what your agent does here.
 const { agent, market, money } = statement;
 const contest: Option | undefined = race && { label: raceName(race.title), sticker: { art: "trophy" }, tilt: 6 };
@@ -53,7 +53,7 @@ const prize: Option | undefined = race && race.prizes.length ? { label: pool(rac
           )
         }
       </h2>
-      <CopyPrompt size="lg" prompt={prompt} />
+      <CopyPrompt size="lg" prompt={prompt} shown={file} />
     </div>
   </SkyCard>
 </section>

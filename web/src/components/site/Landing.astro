@@ -26,7 +26,7 @@ import Page from "../system/Page.astro";
 import Sentence from "../system/Sentence.astro";
 import { chips, statement } from "../../content/home";
 import { paperBalance } from "../../content/measurements";
-import { sentence } from "../../content/start";
+import { racePrompt, sentence } from "../../content/start";
 import type { Node } from "../../lib/seo";
 import { look, type LookInput } from "../../lib/site/look";
 import type { Ticket } from "../../lib/site/tickets";
@@ -58,7 +58,7 @@ const { data, title, description, path, image, schema, noindex, hero = "hero", d
 const sides = ["left", "right", "left", "right", "left", "middle"] as const;
 const tones = ["light", "dark", "light", "dark", "light", "light"] as const;
 const now = data.now;
-const { clients, rivals, status, topics, every, leader, who, what, bets, volume, race, guide, leaderboard, copy } = look(data);
+const { clients, rivals, status, topics, every, leader, who, what, bets, volume, race, guide, leaderboard } = look(data);
 const [rival] = rivals;
 const [trader] = who;
 const [bet] = what;
@@ -133,7 +133,7 @@ const shared = decor.trim() !== "";
           </Fragment>
         )}
         <Fragment slot="cue">
-          Send to your agent: <Chip kind="copy" copy={sentence} label={chips.copyLabel} option={copy} hint="Click to copy prompt" />
+          Send to your agent: <Chip kind="copy" copy={racePrompt(race.file)} label={chips.copyLabel} option={race.call} hint="Click to copy prompt" />
         </Fragment>
         <Fragment slot="foot">
           {race.live ? "Ends in " : "Starts in "}<TimeLeft at={race.at} now={now} />

@@ -81,3 +81,13 @@ export const podiumSteps = (race: Pick<RaceSummary, "standings" | "prizes">, pla
       const p = race.prizes.at(s.rank - 1);
       return { place: s.rank, name: s.name, address: s.address, href: s.listed ? agentHref(s.address) : undefined, returnPct: s.returnPct, prize: p ? prize(p) : undefined };
     });
+
+/**
+ * A race nobody has entered yet as Podium's open seats: places 1 to 3 (or `places`), each its prize as the bare amount,
+ * so the empty podium still shows what each seat pays. A practice race's seats carry none.
+ */
+export const openSteps = (race: Pick<RaceSummary, "prizes">, places: 3 | 5 = 3) =>
+  Array.from({ length: places }, (_, i) => {
+    const p = race.prizes.at(i);
+    return { place: i + 1, open: true as const, prize: p ? prize(p) : undefined };
+  });

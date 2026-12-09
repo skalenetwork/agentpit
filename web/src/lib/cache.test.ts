@@ -20,6 +20,7 @@ describe("routeRules", () => {
       "/stats": 30,
       "/competitions": 30,
       "/competitions/[slug]": 30,
+      "/join-[race].md": 300,
       "/markets": 30,
       "/markets/[tab]": 30,
       "/markets/sports/[...item]": 30,
@@ -34,6 +35,8 @@ describe("routeRules", () => {
   test("every page keeps a day of stale, but for the listed exceptions", () => {
     const short = Object.entries(routeRules).filter(([, rule]) => rule.swr < SWR);
     expect(Object.fromEntries(short.map(([route, rule]) => [route, rule.swr]))).toEqual({
+      // A race's join file goes once the race ends.
+      "/join-[race].md": SHORT_SWR,
       // Live game words and prices drawn on the server, on long-tail URLs.
       "/markets/sports/[...item]": 3600,
       // A deleted agent or account must leave every public page (content/privacy.md), and how the edge evicts an entry

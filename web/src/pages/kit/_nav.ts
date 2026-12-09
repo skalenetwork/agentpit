@@ -45,6 +45,7 @@ export const topics: readonly Topic[] = [
   kit("sheet", "Sheet", "Components", "Everything that floats: dialogs, menus and tooltips."),
   kit("tabs", "Tabs", "Components", "Switches between views of one page, as pills."),
   kit("podium", "Podium", "Components", "The top of a ranking as seats: three or five places, in three sizes."),
+  kit("join", "Join dialog", "Components", "A race's way in: what is at stake, then the prompt to send your agent."),
   kit("avatar", "Avatar", "Components", "Every picture of a thing, in the 26% tile or a circle."),
   kit("chip", "Chip", "Components", "A word that rotates, links or copies, only inside a Sentence."),
   kit("sentence", "Sentence", "Components", "The big voice of a screen, one idea per line."),

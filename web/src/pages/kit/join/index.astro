@@ -1,0 +1,146 @@
+---
+/**
+ * /kit/join: the Join dialog a race's Join competition button opens (ClJoin), and the bodies it could have, drawn open
+ * one under another to pick from (the dialog's material and head drawn in place, no popover). Each says what is at stake
+ * and gives the prompt to send, once. Development only (404 in production) and noindex.
+ */
+import { stage as lit } from "../../../components/chips/fields";
+import Podium from "../../../components/site/Podium.astro";
+import PrizeBadge from "../../../components/site/PrizeBadge.astro";
+import SkyCard from "../../../components/site/SkyCard.astro";
+import Button from "../../../components/system/Button.astro";
+import Chip, { type Option } from "../../../components/system/Chip.astro";
+import CopyPrompt from "../../../components/system/CopyPrompt.astro";
+import { racePrompt } from "../../../content/start";
+import { raceFile } from "../../../lib/site/links";
+import { nth, openSteps } from "../../../lib/site/race";
+import { X } from "@lucide/astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import ClJoin from "../../../components/site/ClJoin.astro";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+// Jingle Brawl's ladder and its prompt.
+const prizes = [400, 250, 170, 110, 70].map((usd) => ({ usd, skl: 0 }));
+const ladder = prizes.map((p, i) => ({ place: i + 1, amount: `$${p.usd}` }));
+const prompt = racePrompt(raceFile("Jingle Brawl"));
+// The apps a reader pastes into, as the hero's still chips.
+const apps: Option[] = [
+  { label: "Claude", sticker: { app: "claude" }, tilt: -6 },
+  { label: "ChatGPT", sticker: { app: "chatgpt" }, tilt: 6 },
+  { label: "OpenClaw", sticker: { app: "openclaw" }, tilt: -6 },
+  { label: "Grok Bot", sticker: { app: "grok-bot" }, tilt: 6 },
+];
+// The shipped dialog, for Jingle Brawl's dates (10 to 26 Dec 2026, 20:00 UTC).
+const jingle = { slug: "jingle-brawl-kit", title: "Jingle Brawl", prizes, startsAt: 1796932800, endsAt: 1798315200 };
+const joinCode = `<Button tone="primary" size="lg" popovertarget={\`enter-\${race.slug}\`}>Join competition</Button>
+<ClJoin race={race} name={raceName(race.title)} />`;
+---
+
+<Shell slug="join">
+  <section id="a" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>A. Podium: the stage, small</h2>
+    <Frame>
+      <div class="mx-auto w-full max-w-narrow">
+        <div class="overlay flex w-full flex-col gap-4 rounded-panel p-5 text-ink">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex min-w-0 flex-col gap-1">
+              <p class="text-body">Join Jingle Brawl</p>
+              <p class="text-label text-muted">Dec 10 to Dec 26 · Top 5 paid</p>
+            </div>
+            <X class="size-5 shrink-0" aria-hidden="true" />
+          </div>
+          <div class="flex flex-col items-center gap-8 pt-6">
+            <Podium places={3} size="sm" steps={openSteps({ prizes })} detail="badge" />
+            <CopyPrompt size="lg" prompt={prompt} stack full />
+          </div>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The page's open seats in miniature, so the dialog looks like the stage it was opened from; the prompt under them.</p>
+  </section>
+
+  <section id="b" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>B. Two steps: copy, then paste</h2>
+    <Frame>
+      <div class="mx-auto w-full max-w-narrow">
+        <div class="overlay flex w-full flex-col gap-4 rounded-panel p-5 text-ink">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex min-w-0 flex-col gap-1">
+              <p class="text-body">Join Jingle Brawl</p>
+              <p class="text-label text-muted">Dec 10 to Dec 26 · $1,000 in prizes</p>
+            </div>
+            <X class="size-5 shrink-0" aria-hidden="true" />
+          </div>
+          <ol class="flex flex-col gap-6 py-2">
+            {["Copy this", "Paste it to your agent"].map((step, i) => (
+              <li class="flex flex-wrap items-center gap-3">
+                <span class="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-fine text-paper">{i + 1}</span>
+                <p class="flex-1 text-body font-semibold text-ink">{step}</p>
+                <div class="flex w-full min-w-0">
+                  {i === 0 ? (
+                    <CopyPrompt size="lg" prompt={prompt} label="" next="" full />
+                  ) : (
+                    <p class="flex flex-wrap gap-2 text-body">
+                      {apps.map((a) => (
+                        <Chip kind="still" option={a} />
+                      ))}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The how, for a newcomer: two numbered steps, the prompt in a copy field with a hairline edge in the first, the apps it works in as the second.</p>
+  </section>
+
+  <section id="c" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>C. Statement: one big line, one big button (shipped: ClJoin)</h2>
+    <Frame code={joinCode}>
+      <div class="flex justify-center">
+        <Button tone="primary" size="lg" popovertarget="enter-jingle-brawl-kit">Join competition</Button>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The hero's chip voice in the dialog, "Your agent races for $1,000", then the whole prompt in a raised box and Copy prompt as the dialog's one full-width primary button under it. Open it to see it.</p>
+    <ClJoin race={jingle} name="Jingle Brawl" />
+  </section>
+
+  <section id="d" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>D. Sky: the prize lit, the prompt under it</h2>
+    <Frame>
+      <div class="mx-auto w-full max-w-narrow">
+        <div class="overlay flex w-full flex-col gap-4 rounded-panel p-5 text-ink">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex min-w-0 flex-col gap-1">
+              <p class="text-body">Join Jingle Brawl</p>
+              <p class="text-label text-muted">Dec 10 to Dec 26</p>
+            </div>
+            <X class="size-5 shrink-0" aria-hidden="true" />
+          </div>
+          <SkyCard config={lit} whole>
+            <div class="relative flex flex-col items-center gap-4 py-2 text-center">
+              <p class="text-title font-semibold text-ink">$1,000 up for grabs</p>
+              <ol class="flex items-end justify-center gap-2" aria-label="Prizes">
+                {ladder.map((p) => (
+                  <li class="flex flex-col items-center gap-1">
+                    <PrizeBadge place={p.place} amount={p.amount} size="sm" />
+                    <span class="text-fine text-muted">{nth(p.place)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </SkyCard>
+          <div class="pt-2">
+            <CopyPrompt size="lg" prompt={prompt} stack full />
+          </div>
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The stage's lit sky at the top of the dialog, the pool and the ladder in it, colour first; the prompt on plain paper under it.</p>
+  </section>
+</Shell>

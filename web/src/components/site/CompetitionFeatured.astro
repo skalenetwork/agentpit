@@ -4,17 +4,17 @@
  * the latest result. In one SkyCard (the sky rising from its foot), two columns from lg, stacked below: on the left the
  * phase Badge (and Practice), the race's name in display type (a link to its page), three tiles (the prize pool, amber;
  * the agents or entrants, pink; and the time: the run's length once it is over, else ticking, left while it runs or to
- * the start before), the run so far as an amber Meter while live, then the way in: one primary Button to the race's
- * page ("See the results", "Watch the race", or "See who's in" before the start) and, while entries are open, Join now
- * (secondary), which opens its #enter-<slug> dialog. On the right the top three standing on the card's floor (Podium
+ * the start before), the run so far as an amber Meter while live, then the way in: until it is over, Join competition first
+ * (primary), which opens its #enter-<slug> dialog, then a secondary Button to the race's page ("Watch the race", or
+ * "Open" before the start); once it is over, "See the results" alone (primary). On the right the top three standing on the card's floor (Podium
  * md, ground="floor", detail="badge": each seat its name, its return and, once it is over, its prize as a PrizeBadge);
- * once it is over with nobody ranked, "No one placed."; else, before anyone ranks, its starting grid: the first six
- * entrants as 48px robots over their names, three across, and "+113 more" under them; with none yet, an invitation.
+ * once it is over with nobody ranked, "No one placed."; else, until someone ranks (however many have entered, the
+ * Entrants tile counts them), the podium's open seats (openSteps): the bare seats, nothing on them, each its coin and
+ * prize, so a race still to run shows what it pays.
  *
  *   <CompetitionFeatured race={hero} now={now} />
  */
 import { CalendarDays, Hourglass, Trophy, Users } from "@lucide/astro";
-import Avatar from "../system/Avatar.astro";
 import Badge from "../system/Badge.astro";
 import IconTile from "../system/IconTile.astro";
 import Button from "../system/Button.astro";
@@ -23,8 +23,8 @@ import type { RaceSummary } from "@agentpit/brand/api";
 import { count, pool } from "@agentpit/brand/format";
 import { noun } from "../../lib/leaderboard";
 import { runProgress } from "../../lib/site/days";
-import { agentHref, competitionHref, raceName, robot } from "../../lib/site/links";
-import { phaseBadge, podiumSteps, stageOf } from "../../lib/site/race";
+import { competitionHref, raceName } from "../../lib/site/links";
+import { openSteps, phaseBadge, podiumSteps, stageOf } from "../../lib/site/race";
 import Podium from "./Podium.astro";
 import SkyCard from "./SkyCard.astro";
 import TimeLeft from "./TimeLeft.astro";
@@ -45,9 +45,9 @@ const practice = !race.prizes.length;
 const href = competitionHref(race.slug);
 const badge = phaseBadge(race);
 // The podium: the top three standing on the card's floor, each seat its return and, once it is over, its prize.
-const steps = before ? [] : podiumSteps(race).map((s) => ({ ...s, prize: done ? s.prize : undefined }));
-const entered = race.standings.slice(0, 6);
-const more = Math.max(0, race.entrants - entered.length);
+const ranked = before ? [] : podiumSteps(race).map((s) => ({ ...s, prize: done ? s.prize : undefined }));
+// Nobody ranked yet and still to run: the podium's open seats with their prizes.
+const steps = ranked.length || done ? ranked : openSteps(race);
 const at = before ? race.startsAt : race.endsAt;
 ---
 
@@ -108,14 +108,14 @@ const at = before ? race.startsAt : race.endsAt;
 
         {/* Below sm a grid stretches each Button to the column's width; from sm they sit side by side. */}
         <div class="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-          <Button tone="primary" size="lg" href={href}>
-            {done ? "See the results" : before ? "See who's in" : "Watch the race"}
-          </Button>
           {!done && (
-            <Button tone="secondary" size="lg" popovertarget={`enter-${race.slug}`}>
-              Join now
+            <Button tone="primary" size="lg" popovertarget={`enter-${race.slug}`}>
+              Join competition
             </Button>
           )}
+          <Button tone={done ? "primary" : "secondary"} size="lg" href={href}>
+            {done ? "See the results" : before ? "Open" : "Watch the race"}
+          </Button>
         </div>
       </div>
 
@@ -123,39 +123,8 @@ const at = before ? race.startsAt : race.endsAt;
         {
           steps.length ? (
             <Podium places={3} size="md" ground="floor" steps={steps} detail="badge" />
-          ) : done ? (
-            <p class="text-body text-muted">No one placed.</p>
-          ) : entered.length ? (
-            <div class="flex flex-col items-center gap-4">
-              <ul class="grid w-full grid-cols-3 gap-x-4 gap-y-6" aria-label="Entered so far">
-                {entered.map((s) => (
-                  <li class="flex min-w-0 flex-col items-center gap-2 text-center">
-                    <Avatar kind="tile" src={robot(s.address)} size={12} alt="" />
-                    <span class="flex max-w-full min-w-0 flex-col">
-                      {s.listed ? (
-                        <a class="truncate text-label text-ink press-text" href={agentHref(s.address)} data-heading>
-                          {s.name}
-                        </a>
-                      ) : (
-                        <span class="truncate text-label text-ink" data-heading>
-                          {s.name}
-                        </span>
-                      )}
-                      <span class="truncate text-fine text-muted" data-read>
-                        {s.runner.label}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {more > 0 && (
-                <p class="text-label text-muted tabular-nums" data-read>
-                  +{count(more)} more {noun(more, "entrant")}
-                </p>
-              )}
-            </div>
           ) : (
-            <p class="text-body text-muted">No one has entered yet. Be the first.</p>
+            <p class="text-body text-muted">No one placed.</p>
           )
         }
       </div>
