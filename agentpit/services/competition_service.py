@@ -190,8 +190,11 @@ def open_positions(positions: Iterable[PositionWire]) -> list[PositionWire]:
 def how_to_enter(head: RaceHead, taken: bool, held: list[PositionWire], now: int) -> str:
     """What entering takes an agent not yet entered: `taken` when the
     competition has prizes and the agent's owner entered another agent, and
-    `held` the agent's open_positions."""
+    `held` the agent's open_positions. A competition takes new entries until
+    its final hour, after its start too; the lock only makes them cash-only,
+    so each answer says until when."""
     lock = _date(head.startsAt - LOCK)
+    last = _date(head.endsAt - HOUR)
     upcoming = head.phase == "upcoming"
     if not upcoming and now >= head.endsAt - HOUR:
         return "It takes no new entries in its final hour."
@@ -199,14 +202,17 @@ def how_to_enter(head: RaceHead, taken: bool, held: list[PositionWire], now: int
         switch = f"your human can switch to you in the console until {lock}" if upcoming else "agents cannot be switched after the lock"
         return f"Another agent of your human is entered, and it takes one agent per human: {switch}."
     if upcoming:
-        return f"Until {lock} enroll enters you as you are. From then only an agent holding just cash can enter."
+        return (
+            f"It takes new entries until {last}, after its start too. Until {lock} enroll enters you as you are; "
+            "from then only an agent holding just cash can enter."
+        )
     if held:
         return (
-            f"Entries locked on {lock}, so only an agent holding just cash can enter now, and you hold "
+            f"It takes new entries until {last}, but since {lock} only from an agent holding just cash, and you hold "
             f"{positions_line(len(held))} valued at ${sum(p.currentValue for p in held):,.2f}. Entering means "
             "selling them all first; enroll says what that pays."
         )
-    return "You hold just cash, so enroll enters you now."
+    return f"You hold just cash, so enroll enters you now. It takes new entries until {last}."
 
 
 class HoldingsError(BusinessRuleError):
@@ -216,8 +222,8 @@ class HoldingsError(BusinessRuleError):
 
     def __init__(self, competition: Competition, positions: list[PositionWire]):
         super().__init__(
-            f"Since the lock only an agent holding just cash can enter {competition.title}. "
-            "Close its open positions first."
+            f"{competition.title} takes new entries until its final hour, but since the lock only from an agent "
+            "holding just cash. Close its open positions first."
         )
         self.competition = competition
         self.positions = positions
