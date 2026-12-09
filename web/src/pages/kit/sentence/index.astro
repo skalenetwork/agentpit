@@ -31,7 +31,7 @@ const panels = [
   { name: "Light", scheme: "scheme-only-light" },
   { name: "Dark", scheme: "scheme-only-dark" },
 ];
-// Nine days from now, so the status line reads "9d left" whenever the kit is opened.
+// Nine days from now, so the status line counts down from 9d whenever the kit is opened.
 const now = Date.now() / 1000;
 const endsAt = Math.floor(now) + 9 * 86_400 + 3_600;
 const startCode = `<div class="flex flex-col gap-8">
@@ -53,7 +53,7 @@ const sendCode = `<Send />
 <Send race={race} />`;
 const flushCode = `<div class="flex flex-col gap-8">
   <PageHead title="Leaderboard" />
-  <Sentence as="h2" flush status={{ href: "/competitions/kickoff-clash-2", live: true, prize: "$500", at: endsAt }}>
+  <Sentence as="h2" flush status={{ href: "/competitions/kickoff-clash-2", live: true, prize: "$500", at: endsAt, title: "Kickoff Clash 2" }}>
     <span class="line"><span class="phrase"><Chip kind="link" href="/agents/0x…" option={leader} /></span> leads</span>
   </Sentence>
 </div>`;
@@ -149,7 +149,7 @@ const flushCode = `<div class="flex flex-col gap-8">
               <p class="px-2 text-fine text-muted">{panel.name}</p>
               <div class="flex flex-col gap-8 px-2 pb-6">
                 <p class="text-title text-ink">Leaderboard</p>
-                <Sentence as="h2" flush status={{ href: "#flush", live: true, prize: "$500", at: endsAt }}>
+                <Sentence as="h2" flush status={{ href: "#flush", live: true, prize: "$500", at: endsAt, title: "Kickoff Clash 2" }}>
                   <span class="line">
                     <span class="phrase">
                       <Chip kind="still" option={{ label: nimbus.name, sticker: { image: robot(nimbus.address) }, tilt: -6 }} />

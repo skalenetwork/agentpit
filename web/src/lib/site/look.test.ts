@@ -3,6 +3,7 @@ import type { Board, RaceSummary } from "@agentpit/brand/api";
 import { pool } from "@agentpit/brand/format";
 import type { Agent, StatsDay } from "../api";
 import type { Fill } from "../home";
+import { raceFile, raceName } from "./links";
 import { look, TRADE_LETTERS, worded } from "./look";
 
 const NOW = 1_800_000_000;
@@ -124,11 +125,12 @@ describe("look, the race", () => {
   test("a live prize race: the status line and screen 4 with its prize, ending", () => {
     const live = race("kickoff-clash-2", "live", { prizes: [{ usd: 500, skl: 0 }], entrants: 101 });
     const page = look({ ...empty, list: [live] });
-    expect(page.status).toEqual({ href: "/competitions/kickoff-clash-2", live: true, prize: pool(live.prizes), at: live.endsAt });
+    expect(page.status).toEqual({ href: "/competitions/kickoff-clash-2", live: true, prize: pool(live.prizes), at: live.endsAt, title: raceName(live.title), phase: "live" });
     expect(page.race?.entry.label).toBe("kickoff-clash-2");
     expect(page.race?.reward?.label).toBe(pool(live.prizes));
     expect(page.race?.at).toBe(live.endsAt);
     expect(page.race?.entrants).toBe("101 agents entered");
+    expect(page.race?.call.label).toBe(raceFile(live.title));
   });
   test("a race without prizes takes first place instead, and an empty field says nothing", () => {
     const page = look({ ...empty, list: [race("practice", "upcoming")] });

@@ -25,6 +25,8 @@ export const routeRules = {
   "/stats": { maxAge: 30, swr: SWR },
   "/competitions": { maxAge: 30, swr: SWR },
   "/competitions/[slug]": { maxAge: 30, swr: SWR },
+  // A race's join file changes only with its race file, and goes once the race ends: the short window.
+  "/join-[race].md": { maxAge: 300, swr: SHORT_SWR },
   "/markets": { maxAge: 30, swr: SWR },
   "/markets/[tab]": { maxAge: 30, swr: SWR },
   // Live game words and prices are drawn on the server, on long-tail URLs. The rule also covers /markets/sports.

@@ -1,0 +1,10 @@
+title = "Jingle Brawl"
+starts_at = 2026-12-10T20:00:00Z
+ends_at = 2026-12-26T20:00:00Z
+
+[prizes]
+"1" = { usd = 400, skl = 0 }
+"2" = { usd = 250, skl = 0 }
+"3" = { usd = 170, skl = 0 }
+"4" = { usd = 110, skl = 0 }
+"5" = { usd = 70, skl = 0 }

@@ -3,13 +3,14 @@
  * CopyPrompt: the way in, under the hero Sentence. Two centred lines, 8px apart: what it is, one quiet muted line
  * ("Your agent trades with $100k in paper money, free."), then what to do, "Send to your agent:" beside the copy pill.
  * The pill is a hero chip, smaller and plain (no sticker): the raised material, the address in the chips' voice (ink,
- * semibold) and a small ink key, "Copy". The whole pill copies `prompt` (the address alone is shown; the clipboard gets
- * every word). Then the key says Copied ✓ for a moment and the words before it turn to the next step for good ("Now
+ * semibold) and a small ink key, "Copy". The whole pill copies `prompt` (the address alone is shown, or `shown`: a
+ * race's pill shows its join file, "join-jingle-brawl.md"; the clipboard gets every word). Then the key says Copied ✓ for a moment and the words before it turn to the next step for good ("Now
  * paste it to your agent:"); both glide to their new widths on the chips' spring and nothing keeps room for the longer
  * wording, so both lines stay on the centre axis. On a phone it is set at lg's size (lead-size words, a 48px pill) and
  * stacks: the lead, then the words, then the pill, each on a line of its own, centred. size="lg"
  * is the closing Send card's: the same at the lead's size, 12px between the lines and a 48px pill, with no lead (the
- * statement above says it).
+ * statement above says it). stack sets the words over the pill at every width, and full shows the whole prompt in
+ * a box, wrapping (a race's Join dialog).
  *
  *   <Sentence as="h1" status={status}>
  *     …
@@ -26,6 +27,8 @@ import prompt from "../../scripts/prompt.js?raw";
 interface Props {
   /** What the pill copies: the whole sentence for the agent. */
   prompt: string;
+  /** What the pill shows: the address in the prompt by default; a race's pill its join file alone ("join-jingle-brawl.md"). */
+  shown?: string;
   /** The quiet first line, what it is. Left out where a chip sentence above already says it (the Send card). */
   lead?: string;
   /** The words before the pill. */
@@ -34,27 +37,71 @@ interface Props {
   next?: string;
   /** md (the default): 15/24 and a 36px pill, under the hero's h1. lg: lead-size words and a 48px pill, the closing Send card's. */
   size?: "md" | "lg";
+  /** The words over the pill at every width, as a phone always has them (a race's Join dialog). */
+  stack?: boolean;
+  /**
+   * The whole prompt in the box, wrapping where it must, for a reader who should see every word they send (a race's
+   * Join dialog): the pill opens into the dialog's copy field (a hairline edge, a 16px radius, the column's width) at
+   * body size, the key stays at its end, centred on the words; with label="" there are no words over it;
+   * the address in ink, the words round it muted, and it breaks only after its last slash, never at a hyphen, nor
+   * before the tail's last words ("and follow it." stays whole).
+   */
+  full?: boolean;
+  /**
+   * With full: the key leaves the box and becomes the dialog's one big button under it, saying this ("Copy prompt"),
+   * full width and 48px, the primary Button's look; the box is a hero chip, raised, the words all ink and semibold,
+   * at a panel's radius so one line reads as a pill and a wrapped one keeps its corners clear; the whole of it still
+   * copies (a race's Join dialog).
+   */
+  cta?: string;
 }
 
-const { prompt: text, lead, label = "Send to your agent:", next = "Now paste it to your agent:", size = "md" } = Astro.props;
+const { prompt: text, shown: says, lead, label = "Send to your agent:", next = "Now paste it to your agent:", size = "md", stack = false, full = false, cta } = Astro.props;
 // A phone sets md at lg's size: the words at the lead's size, each on a line of its own (the style below).
-const words = size === "lg" ? "text-lead" : "text-body max-sm:text-lead";
+// full sets the words at the box's own size, body, so the line over it and the prompt in it read as one.
+const words = full ? "text-body" : size === "lg" ? "text-lead" : "text-body max-sm:text-lead";
 // The pill shows only the address people recognise; the clipboard gets the whole sentence.
-const shown = text.match(/https?:\/\/([^\s]+?)\.?(?:\s|$)/)?.[1] ?? text;
+const shown = full ? text : (says ?? text.match(/https?:\/\/([^\s]+?)\.?(?:\s|$)/)?.[1] ?? text);
+// full: the address never breaks inside a word (a hyphen, a dot); only at a space or after its last slash.
+const url = full ? text.match(/https?:\/\/\S+?(?=\.?(?:\s|$))/)?.[0] : undefined;
+const at = url ? text.indexOf(url) : -1;
+const cut = url ? url.lastIndexOf("/") + 1 : 0;
 const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
-<span class="flex flex-col items-center" data-prompt data-size={size}>
+<span class:list={["flex flex-col items-center", full && "w-full"]} data-prompt data-size={size} data-stack={stack || undefined}>
   {lead && <span class:list={[words, "text-muted text-balance max-sm:text-balance"]} data-prompt-lead>{lead}</span>}
-  <span class="flex max-w-full flex-wrap items-center justify-center" data-prompt-row>
-    <span class:list={[words, "text-muted"]} data-prompt-words aria-hidden="true">
+  <span class:list={["flex max-w-full flex-wrap items-center justify-center", full && "w-full"]} data-prompt-row>
+    <span class:list={[words, "text-muted"]} data-prompt-words aria-hidden="true" hidden={!label || undefined}>
       <span data-prompt-before>{label}</span>
       <span data-prompt-after>{next}</span>
     </span>
-    <button class="raised relative flex max-w-full cursor-pointer items-center" type="button" data-prompt-copy={text} aria-label="Copy the prompt for your agent" aria-describedby={id}>
-      <span class:list={["truncate font-semibold text-ink", words]} id={id}>{shown}</span>
+    <button class:list={["relative flex max-w-full cursor-pointer items-center", cta ? "w-full flex-col items-stretch" : full ? "w-full rounded-card border border-line" : "raised"]} type="button" data-prompt-copy={text} data-full={(full && !cta) || undefined} data-cta={cta ? "" : undefined} aria-label="Copy the prompt for your agent" aria-describedby={id}>
+      {
+        full ? (
+          <span class:list={["flex-1 text-start text-body", cta ? "raised rounded-panel font-semibold text-ink" : "text-muted"]} id={id} data-prompt-box={cta ? "" : undefined}>
+            {url ? (
+              <Fragment>
+                {text.slice(0, at)}
+                <span class="font-semibold text-ink">
+                  <span class="whitespace-nowrap">{url.slice(0, cut)}</span>
+                  <wbr />
+                  <span class="whitespace-nowrap">{url.slice(cut)}</span>
+                </span>{" "}
+                <span class="whitespace-nowrap">{text.slice(at + url.length).trim()}</span>
+              </Fragment>
+            ) : (
+              <span class="font-semibold text-ink">{text}</span>
+            )}
+          </span>
+        ) : (
+          <span class:list={["truncate font-semibold text-ink", words]} id={id}>
+            {shown}
+          </span>
+        )
+      }
       <span class:list={["grid shrink-0 place-items-center rounded-full font-semibold text-paper", size === "lg" ? "text-body" : "text-label max-sm:text-body"]} data-prompt-key aria-hidden="true">
-        <span data-prompt-rest>Copy</span>
+        <span data-prompt-rest>{cta ?? "Copy"}</span>
         <span data-prompt-done>Copied ✓</span>
       </span>
     </button>
@@ -155,6 +202,38 @@ const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
     [data-size="lg"] [data-prompt-key] {
       height: calc(var(--spacing-8) + var(--spacing-1));
       padding-inline: calc(var(--spacing-3) + var(--spacing-1) / 2);
+    }
+    /* full: the whole prompt in the copy field's look for a dialog (Sheet: a hairline edge on a clear fill, never the
+       hero's raised chip), a card's radius, the column's width, room round the words and the key 12px in from the end;
+       the address in ink, the words round it muted, and the tail kept whole. It washes under the pointer, as anything
+       you press that is not a control. */
+    [data-prompt-copy][data-full] {
+      gap: var(--spacing-4);
+      padding: var(--spacing-4) var(--spacing-3) var(--spacing-4) var(--spacing-4);
+      transition: background-color var(--duration-fast) var(--ease-out);
+    }
+    @media (hover: hover) {
+      [data-prompt-copy][data-full]:hover {
+        background-color: var(--color-wash);
+      }
+    }
+    /* cta: the button holds two parts, 8px apart, and draws neither edge nor fill itself: the raised box, the prompt
+       16px down and 20px in, as a chip's words sit, then the key as a 48px primary Button across the column; it sinks
+       on press, as the key does. */
+    [data-prompt-copy][data-cta] {
+      gap: var(--spacing-2);
+      padding: 0;
+    }
+    [data-prompt-box] {
+      padding: var(--spacing-4) var(--spacing-5);
+    }
+    [data-cta] [data-prompt-key] {
+      height: var(--spacing-12);
+      padding-inline: var(--spacing-4);
+    }
+    /* stack: the words over the pill at every width. */
+    [data-stack] [data-prompt-row] {
+      flex-direction: column;
     }
     /* A phone: lg's size for both, and a stack, the words over the pill. (40rem = sm.) */
     @media (width < 40rem) {

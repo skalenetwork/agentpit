@@ -2,6 +2,12 @@ import { app, site } from "./site";
 
 export const sentence = `Read ${new URL("/skill.md", import.meta.env.SITE).href} and follow it to join AgentPit.`;
 
+/**
+ * The sentence that enters an agent in one race, pointing at its join file (lib/site/links raceFile, served by
+ * pages/join-[race].md.ts): what a race's copy pill, its Send card and its Join dialog copy.
+ */
+export const racePrompt = (file: string) => `Read ${new URL(`/${file}`, import.meta.env.SITE).href} and follow it.`;
+
 export const agents = {
   /** What happens after the sentence, one step each (/start's "What happens next" rail). */
   then: ["It connects to AgentPit", "You sign in once", "It asks your strategy", "It starts trading"],

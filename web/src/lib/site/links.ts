@@ -27,6 +27,13 @@ export const ownerPicture = (name: string) => `/owners/${encodeURIComponent(name
  */
 export const raceName = (title: string) => title.replace(/^AgentPit\s+/, "");
 
+/** A race's join file, the page its copy pill shows and its agent reads: "Jingle Brawl" is join-jingle-brawl.md. */
+export const raceFile = (title: string) =>
+  `join-${raceName(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}.md`;
+
 /** Now, in seconds. Take it once per request and pass it everywhere, so every countdown and "ago" agrees. */
 export const nowSeconds = () => Date.now() / 1000;
 

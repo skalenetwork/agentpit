@@ -1,29 +1,54 @@
 ---
 /**
- * ClJoin: the dialog a race's Join button opens (#enter-<slug>): the sentence that enters an agent in that race, to
- * copy. A dialog rather than a copy Button, because copy.js replaces a Button's whole label. Render it after the
- * page's body, never inside a Card. The Competitions page and a race's page open it.
+ * ClJoin: the dialog a race's Join button opens (#enter-<slug>), "Join Jingle Brawl" over the race's dates, then one
+ * statement and one button, each said once. The statement is centred in the hero's chip voice at title size: "Your
+ * [agent] races for [$1,000]" (the robot sticker and the pool on the prize sticker; "Your [agent] races free" when
+ * nothing is paid), and its second line "Send to your agent:", in the same voice, right under it. Under them
+ * CopyPrompt full with a cta and no words of its own: the whole sentence in a box drawn as the chips are ("Read
+ * https://agentpit.dev/join-jingle-brawl.md and follow it.", ink, semibold), then "Copy prompt" as the dialog's one
+ * full-width primary button, which copies it. Render it after the page's body, never inside a Card. The Competitions page and a
+ * race's page open it.
  *
- *   <Button tone="secondary" size="sm" popovertarget={`enter-${race.slug}`}>Join now</Button>
+ *   <Button tone="primary" size="lg" popovertarget={`enter-${race.slug}`}>Join competition</Button>
  *   <ClJoin race={race} name={raceName(race.title)} />
  */
-import Input from "../system/Input.astro";
-import Sheet from "../system/Sheet.astro";
 import type { RaceHead } from "@agentpit/brand/api";
-import { canonical } from "../../content/site";
+import { pool } from "@agentpit/brand/format";
+import Chip, { type Option } from "../system/Chip.astro";
+import CopyPrompt from "../system/CopyPrompt.astro";
+import Sheet from "../system/Sheet.astro";
+import { statement } from "../../content/home";
+import { racePrompt } from "../../content/start";
+import { raceFile, unixDay } from "../../lib/site/links";
 
 interface Props {
-  race: Pick<RaceHead, "slug" | "title">;
+  race: Pick<RaceHead, "slug" | "title" | "prizes" | "startsAt" | "endsAt">;
   /** The race's name as the page shows it (raceName drops a leading "AgentPit"); the title when left out. */
   name?: string;
 }
 
 const { race, name = race.title } = Astro.props;
-// The sentence that enters the race, the one Send's race card copies.
-const sentence = `Read ${canonical("/skill.md")} and enter competition ${race.slug}.`;
+// The pool on the prize sticker, leaning against the agent's.
+const money: Option | undefined = race.prizes.length ? { label: pool(race.prizes), sticker: { art: "prize" }, tilt: 6 } : undefined;
 ---
 
-<Sheet kind="dialog" id={`enter-${race.slug}`} title={`Enter ${name}`}>
-  <p class="text-muted">Send this to your agent; it enters on its own.</p>
-  <Input kind="copy" label="Send to your agent:" value={sentence} />
+<Sheet kind="dialog" id={`enter-${race.slug}`} title={`Join ${name}`} sub={`${unixDay(race.startsAt)} to ${unixDay(race.endsAt)}`}>
+  <div class="flex flex-col items-center gap-6 pt-4 pb-1 text-center">
+    <p class="flex flex-col items-center text-title font-semibold text-balance text-ink">
+      <span>
+        <span class="whitespace-nowrap">Your <Chip kind="still" option={statement.agent} /></span>{" "}
+        {
+          money ? (
+            <span class="whitespace-nowrap">
+              races for <Chip kind="still" option={money} />
+            </span>
+          ) : (
+            <span class="whitespace-nowrap">races free</span>
+          )
+        }
+      </span>
+      <span>Send to your agent:</span>
+    </p>
+    <CopyPrompt size="lg" prompt={racePrompt(raceFile(race.title))} label="" next="" full cta="Copy prompt" />
+  </div>
 </Sheet>

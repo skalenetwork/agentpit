@@ -11,7 +11,9 @@ import CompetitionCard from "../../../components/site/CompetitionCard.astro";
 import Podium from "../../../components/site/Podium.astro";
 import PrizeBadge from "../../../components/site/PrizeBadge.astro";
 import SkyCard from "../../../components/site/SkyCard.astro";
+import StageCall from "../../../components/site/StageCall.astro";
 import { nowSeconds } from "../../../lib/site/links";
+import { openSteps } from "../../../lib/site/race";
 import { board, field } from "../_data";
 import Frame from "../_parts/Frame.astro";
 import Shell from "../_parts/Shell.astro";
@@ -26,6 +28,8 @@ const five = [...board, ...field].slice(0, 5).map((a, i) => ({ place: a.rank, na
 const leaders = five.map((s) => (s.place === 1 ? { ...s, badge: { label: "Leads by 12.5 pts", tone: "violet" as const } } : s));
 // A race's seats: each its prize, the bare amount, for its PrizeBadge.
 const amounts = ["$200", "$125", "$85", "$55", "$35"];
+// A race nobody has entered yet: Jingle Brawl's ladder, for the open seats.
+const jingle = [400, 250, 170, 110, 70].map((usd) => ({ usd, skl: 0 }));
 const paid = five.map((s, i) => ({ ...s, prize: amounts[i] }));
 const stageCode = `<SkyCard config={stage} whole>
   <div class="relative" data-floor>
@@ -131,6 +135,31 @@ const race: RaceSummary = {
       </SkyCard>
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>The Competitions hero: the latest result's top three on its SkyCard's floor, in the text column.</p>
+  </section>
+
+  <section id="open" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>lg, five places, open seats, with the call</h2>
+    <Frame>
+      <SkyCard config={lit} whole>
+        <StageCall race={{ slug: "kit", prizes: jingle, entrants: 0 }} />
+        <div class="relative" data-floor>
+          <Podium places={5} size="lg" ground="floor" steps={openSteps({ prizes: jingle }, 5)} detail="badge" full />
+        </div>
+      </SkyCard>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>A race page nobody has placed on yet (openSteps): the bare seats, nothing standing on them (no robot, plate or crown), each its coin, "Open seat" and its prize, under StageCall: what is up for grabs and Join competition, which opens the race's entry dialog. The words never count the seats, since a phone stands five as three.</p>
+  </section>
+
+  <section id="open-md" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>md, three places, open seats</h2>
+    <Frame>
+      <SkyCard>
+        <div class="relative pt-8" data-floor>
+          <Podium places={3} size="md" ground="floor" steps={openSteps({ prizes: jingle })} detail="badge" />
+        </div>
+      </SkyCard>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>The Competitions hero for a race nobody has entered: the same open seats, its own Join competition beside the tiles.</p>
   </section>
 
   <section id="sm" class="flex flex-col gap-4">
