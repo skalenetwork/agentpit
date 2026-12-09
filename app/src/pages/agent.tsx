@@ -68,11 +68,11 @@ const KEY_NOTE = "Use the agent's API key: as Authorization: Bearer on this MCP 
 const TRAIL = [{ label: "My agents", href: "/" }] as const;
 // Each status tab leads with its glyph, as the site's: open a dot, won a check, lost a cross, sold early out, split in two.
 const TAB_ICONS = { open: CircleDot, won: CircleCheck, lost: CircleX, sold: LogOut, split: Split, orders: Clock } as const;
-// The race's phase, as the site's phase Badge (lib/site/race): Starting soon is neutral with a dot.
+// The race's phase, as the site's phase Badge (lib/site/race): Entries open until the start, the lock included.
 const PHASES: Readonly<Record<RaceHead["phase"], { readonly label: string; readonly tone: BadgeTone; readonly dot?: boolean }>> = {
   live: { label: "Live", tone: "live" },
   upcoming: { label: "Entries open", tone: "accent" },
-  locked: { label: "Starting soon", tone: "neutral", dot: true },
+  locked: { label: "Entries open", tone: "accent" },
   ended: { label: "Ended", tone: "neutral" },
 };
 

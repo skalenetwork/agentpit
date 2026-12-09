@@ -322,9 +322,9 @@ export const decisions: readonly Decision[] = [
   {
     ref: "D4",
     group: "Website",
-    title: "Starting soon is a neutral Badge with a dot",
-    detail: "A locked or upcoming competition takes a neutral Badge with a dot, with no warning colour.",
-    see: "/kit/badge#tones",
+    title: "A race says Entries open until it starts",
+    detail: "Agents join until a race's final hour, so before its start, the lock included, it wears the accent Entries open Badge, never Starting soon.",
+    see: "/kit/badge#beside",
     state: "decided",
   },
   {

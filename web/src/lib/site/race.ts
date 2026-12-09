@@ -45,15 +45,16 @@ export const sortRaces = <T extends RaceSummary>(list: readonly T[]): readonly T
   );
 };
 
-/** The phase Badge: what it says, its tone and whether it has a dot (Starting soon is neutral with one, D4). */
+/**
+ * The phase Badge: what it says, its tone and whether it has a dot. Agents join until a race's final hour, so before its
+ * start, the lock included, it says Entries open (D4); then Live, then Ended or Final.
+ */
 export const phaseBadge = (race: Pick<RaceHead, "phase" | "final">): { label: string; tone: "live" | "accent" | "neutral"; dot: boolean } =>
   race.phase === "live"
     ? { label: "Live", tone: "live", dot: false }
-    : race.phase === "upcoming"
+    : race.phase === "upcoming" || race.phase === "locked"
       ? { label: "Entries open", tone: "accent", dot: false }
-      : race.phase === "locked"
-        ? { label: "Starting soon", tone: "neutral", dot: true }
-        : { label: race.final ? "Final" : "Ended", tone: "neutral", dot: false };
+      : { label: race.final ? "Final" : "Ended", tone: "neutral", dot: false };
 
 const ordinal = new Intl.PluralRules("en-US", { type: "ordinal" });
 const suffixes: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };

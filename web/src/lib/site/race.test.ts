@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Standing } from "@agentpit/brand/api";
-import { joinWindow, nth, places, podiumSteps, prizeGroups, prizeLine, vacancies } from "./race";
+import { joinWindow, nth, phaseBadge, places, podiumSteps, prizeGroups, prizeLine, vacancies } from "./race";
 
 const usd = (n: number) => ({ usd: n, skl: 0 });
 const five = [usd(200), usd(125), usd(85), usd(55), usd(35)];
@@ -85,6 +85,14 @@ describe("podiumSteps", () => {
 });
 
 // Jingle Brawl: 10 Dec 2026 20:00 UTC to 26 Dec 2026 20:00 UTC, locking a day before the start.
+describe("phaseBadge", () => {
+  test("says Entries open until the start, the lock included", () => {
+    expect(phaseBadge({ phase: "upcoming", final: false }).label).toBe("Entries open");
+    expect(phaseBadge({ phase: "locked", final: false })).toEqual({ label: "Entries open", tone: "accent", dot: false });
+    expect(phaseBadge({ phase: "live", final: false }).label).toBe("Live");
+  });
+});
+
 describe("joinWindow", () => {
   const race = { startsAt: 1796932800, endsAt: 1798315200 };
   test("before the lock: open until the final hour, as the agent is, cash only from the lock", () => {
