@@ -1167,6 +1167,9 @@ Each header gives its props and an example. Reach for one of these before writin
   race accent, label} from md, `me`, `out`): an agent in a table cell, its 32px robot beside a lockup; its Badges start
   mid-cell, so they line up down the table whatever the names. The Leaderboard,
   a competition's standings and the console's My agents (a race tag names the competition it is entered in).
+- **Lineup** (`agents` {name, address, href?, sub, me?}): who entered a race before it starts, one to three across, each
+  an AgentCell at the lockup's own 32px in a relative box, its wash 12px past it on every side, 24px gaps. A
+  competition's standings until the start. On `/kit/tables#lineup`.
 - **Movers** (`rows` {name, href?, rankChange, sub}): the "Movers today" card. The Leaderboard and a competition page.
   On `/kit/dashboard#movers`.
 - **FeedTrade** (`trade`, `now`, `href?`): one tape row of an activity feed. The Leaderboard's Latest trades and a

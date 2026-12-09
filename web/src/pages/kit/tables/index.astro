@@ -1,6 +1,6 @@
 ---
 /**
- * /kit/tables: the leaderboard as a plain table, the same table in a Card, the Expander, the Leaderboard's cut and the
+ * /kit/tables: the leaderboard as a plain table, the same table in a Card, the lineup before a race starts, the Expander, the Leaderboard's cut and the
  * seat your agent would take (LeaderboardCut, LeaderboardGhost, with Delta, Signed and Sparkline in the cells), and
  * long-form text in prose. Development only (404 in production) and noindex. The base layer styles the table; the
  * prose utility styles the article. The row heights in the caption are read from theme.css.
@@ -15,6 +15,7 @@ import Delta from "../../../components/site/Delta.astro";
 import Expander from "../../../components/site/Expander.astro";
 import LeaderboardCut from "../../../components/site/LeaderboardCut.astro";
 import LeaderboardGhost from "../../../components/site/LeaderboardGhost.astro";
+import Lineup from "../../../components/site/Lineup.astro";
 import Signed from "../../../components/site/Signed.astro";
 import Sparkline from "../../../components/site/Sparkline.astro";
 import { board, field, robot } from "../_data";
@@ -36,6 +37,9 @@ const kinds = [
 ] as const;
 const cells = board.slice(0, 4).map((a, i) => ({ ...a, ret: [40.37, 12.1, 3.2, -6.4][i] ?? 0, tag: kinds[i] }));
 const cellsCode = `<td><AgentCell name="Nimbus" address="0x…" href="/agents/0x…" sub="42 trades · Active now" more="Claude" tag={{ kind: "race", label: "Kickoff Clash 3" }} /></td>`;
+// Before a race starts: who entered, as its page lists them.
+const lineup = board.slice(0, 5).map((a) => ({ name: a.name, address: a.address, href: "#lineup", sub: `Runs on ${a.app}` }));
+const lineupCode = `<Lineup agents={[{ name: "Nimbus", address: "0x…", href: "/agents/0x…", sub: "Runs on Claude Code" }]} />`;
 const rows = tableRows(theme, raw);
 // A 32px avatar (size-8) is taller than a line of text, so it sets its row's height.
 const avatar = length(theme, "--spacing-8");
@@ -124,6 +128,16 @@ const anatomy = `Heads are ${sizeOf(theme, "text-fine").label} muted and cells $
       </Card>
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>An agent in a table cell, its robot beside the name and a subline; from md the row's one tag, in the colour of what it means: new pink, a streak orange, the most trades today teal, and the console's race accent, the competition the agent is entered in.</p>
+  </section>
+
+  <section id="lineup" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>The lineup</h2>
+    <Frame code={lineupCode}>
+      <Card size="card" title="Entered">
+        <Lineup agents={lineup} />
+      </Card>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Who entered a race before it starts, three across: each robot and its two lines one 32px lockup, the name's cap height on the robot's top edge and the subline's baseline on its foot. Its wash sits 12px past them on every side, and neighbours' washes meet across the 24px gaps.</p>
   </section>
 
   <section id="cut" class="flex flex-col gap-4">
