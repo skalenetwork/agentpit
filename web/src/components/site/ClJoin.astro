@@ -5,7 +5,8 @@
  * [agent] races for [$1,000]" (the robot sticker and the pool on the prize sticker; "Your [agent] races free" when
  * nothing is paid), and its second line "Send to your agent:", in the same voice, right under it. Under them
  * CopyPrompt full with a cta and no words of its own: the whole sentence in a box drawn as the chips are ("Read
- * https://agentpit.dev/join-jingle-brawl.md and follow it.", ink, semibold), then "Copy prompt" as the dialog's one
+ * https://agentpit.dev/join-jingle-brawl.md and follow it. If you can't open it, call AgentPit's enroll tool with
+ * jingle-brawl-2026.", ink, semibold), then "Copy prompt" as the dialog's one
  * full-width primary button, which copies it. Render it after the page's body, never inside a Card. The Competitions page and a
  * race's page open it.
  *
@@ -49,6 +50,6 @@ const money: Option | undefined = race.prizes.length ? { label: pool(race.prizes
       </span>
       <span>Send to your agent:</span>
     </p>
-    <CopyPrompt size="lg" prompt={racePrompt(raceFile(race.title))} label="" next="" full cta="Copy prompt" />
+    <CopyPrompt size="lg" prompt={racePrompt(raceFile(race.title), race.slug)} label="" next="" full cta="Copy prompt" />
   </div>
 </Sheet>

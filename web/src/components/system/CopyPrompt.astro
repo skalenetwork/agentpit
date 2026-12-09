@@ -44,7 +44,7 @@ interface Props {
    * Join dialog): the pill opens into the dialog's copy field (a hairline edge, a 16px radius, the column's width) at
    * body size, the key stays at its end, centred on the words; with label="" there are no words over it;
    * the address in ink, the words round it muted, and it breaks only after its last slash, never at a hyphen, nor
-   * before the tail's last words ("and follow it." stays whole).
+   * inside its own sentence ("and follow it." stays whole); what follows wraps at spaces, never at a hyphen.
    */
   full?: boolean;
   /**
@@ -66,6 +66,11 @@ const shown = full ? text : (says ?? text.match(/https?:\/\/([^\s]+?)\.?(?:\s|$)
 const url = full ? text.match(/https?:\/\/\S+?(?=\.?(?:\s|$))/)?.[0] : undefined;
 const at = url ? text.indexOf(url) : -1;
 const cut = url ? url.lastIndexOf("/") + 1 : 0;
+// After the address: its own sentence stays whole ("and follow it."); what follows wraps at spaces, a hyphenated word
+// (a race's slug) never at its hyphens.
+const tail = url ? text.slice(at + url.length).trim() : "";
+const close = tail.match(/^[^.]*\./)?.[0] ?? tail;
+const rest = tail.slice(close.length).trim().split(/(\S*-\S*)/);
 const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
@@ -88,7 +93,9 @@ const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
                   <wbr />
                   <span class="whitespace-nowrap">{url.slice(cut)}</span>
                 </span>{" "}
-                <span class="whitespace-nowrap">{text.slice(at + url.length).trim()}</span>
+                <span class="whitespace-nowrap">{close}</span>
+                {rest.length > 1 || rest[0] ? " " : ""}
+                {rest.map((part, i) => (i % 2 ? <span class="whitespace-nowrap">{part}</span> : part))}
               </Fragment>
             ) : (
               <span class="font-semibold text-ink">{text}</span>

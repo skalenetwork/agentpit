@@ -28,7 +28,7 @@ interface Props {
 
 const { id = "join", race } = Astro.props;
 const file = race && raceFile(race.title);
-const prompt = file ? racePrompt(file) : sentence;
+const prompt = file ? racePrompt(file, race.slug) : sentence;
 // The statement, in the hero's chip language (still chips with their stickers): what your agent does here.
 const { agent, market, money } = statement;
 const contest: Option | undefined = race && { label: raceName(race.title), sticker: { art: "trophy" }, tilt: 6 };

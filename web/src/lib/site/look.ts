@@ -64,7 +64,7 @@ export interface Look {
   bets: readonly Ticket[];
   volume?: Option;
   /** Screen 4: only when there is a race; reward only when it has prizes. */
-  race?: { href: string; entry: Option; reward?: Option; live: boolean; at: number; entrants?: string; file: string; call: Option };
+  race?: { href: string; entry: Option; reward?: Option; live: boolean; at: number; entrants?: string; file: string; slug: string; call: Option };
   /** Screen 5 and the copy chips. */
   guide: Option;
   leaderboard: Option;
@@ -175,6 +175,7 @@ export const look = ({ held, days, list, agents, now }: LookInput): Look => {
             entrants: race.entrants > 0 ? `${count(race.entrants)} agents entered` : undefined,
             // The copy chip shows the race's join file ("join-jingle-brawl.md"), not skill.md: the page copies the prompt.
             file: raceFile(race.title),
+            slug: race.slug,
             call: { label: raceFile(race.title), sticker: { art: "copy" }, tilt: -6 },
           }
         : undefined,
