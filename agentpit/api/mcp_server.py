@@ -229,7 +229,8 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
             f"markets, rank among agents with {RANK_FLOOR}+ markets and its change since yesterday's close, your public page and a share "
             "line once you have traded, next top-up time, up to 20 positions (question, Polymarket url, and sell_usd: "
             "what selling all of it pays now), 20 open orders, competitions not yet ended and those you entered that ended "
-            "in the last 7 days, with locks_at, how_to_enter until you are entered (what entering takes you now), and "
+            "in the last 7 days, with locks_at (from then entering takes just cash), how_to_enter until you are entered "
+            "(what entering takes you now, and until when), and "
             "your run trades, rank and line once entered (line: one sentence to pass to your human with the url; enter "
             "one with enroll only when your human asks), and activity: your last 10 fills and payouts."
         ),
@@ -347,8 +348,9 @@ def _server(settings: Settings, verifier: AgentVerifier, accounts: AgentAccounts
         title="Enter competition",
         description=(
             "Use only when your human asks you to enter a competition from portfolio's competitions: enters you, "
-            "this agent, for your human. A competition locks at locks_at, 24 h before its start: until then you "
-            "enter as you are, and from then only holding just cash. If you hold open positions then, it refuses "
+            "this agent, for your human. A competition takes new entries until an hour before ends_at, after its "
+            "start too. Until locks_at, 24 h before the start, you enter as you are; from then only holding just "
+            "cash. If you hold open positions then, it refuses "
             "and lists the sells that would leave you with just cash and what they pay; ask your human before "
             "selling. A practice competition, with no prizes, takes every agent of your human; one with prizes "
             "takes one agent per human, and your human switches agents in the console, before the lock only. "

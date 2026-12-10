@@ -698,14 +698,16 @@ def test_portfolio_lists_competitions_not_yet_ended_and_entered_ones_a_week_past
     upcoming, live, recent = portfolio.competitions
 
     lock = datetime.fromtimestamp(now + DAY, UTC)
+    last = datetime.fromtimestamp(now + 4 * DAY - 3_600, UTC)
     assert portfolio.competitions_hint == ENTER_HINT
     assert (upcoming.competition, upcoming.phase, upcoming.entered, upcoming.trades, upcoming.rank, upcoming.line, upcoming.url) == (
         "next", "upcoming", False, None, None, None, "https://agentpit.dev/competitions/next"
     )
     assert (upcoming.locks_at, upcoming.how_to_enter) == (
         lock,
-        f"Until {lock:%b} {lock.day} at {lock:%H:%M} UTC enroll enters you as you are. From then only an agent "
-        "holding just cash can enter.",
+        f"It takes new entries until {last:%b} {last.day} at {last:%H:%M} UTC, after its start too. Until "
+        f"{lock:%b} {lock.day} at {lock:%H:%M} UTC enroll enters you as you are; from then only an agent holding "
+        "just cash can enter.",
     )
     assert live == CompetitionCard(
         competition="live",
@@ -761,7 +763,8 @@ def test_an_entry_refused_for_positions_lists_each_sell_down_the_bids_and_what_i
     refusal = _desk()._cash_out(CLASH, [_held(snow, "snow", 150, 60.0), _held(rain, "rain", 20.004, 12.0)])
 
     assert refusal == (
-        "Clash locked on Jan 14 at 08:00 UTC, so it now takes only an agent holding just cash, and you hold "
+        "Clash takes new entries until its final hour, but since Jan 14 at 08:00 UTC only from an agent holding "
+        "just cash, and you hold "
         "2 open positions valued at $72.00. Selling them pays about $48.50 now: snow Yes: 150.0 shares at "
         "limit_price 0.25 for about $42.50; rain Yes: 20.0 shares at limit_price 0.6 for about $6.00, bids take "
         "10.0 of them now and the rest waits at that price. Ask your human before you sell, with these numbers. If "
@@ -798,7 +801,8 @@ def test_an_entry_refused_for_positions_nothing_buys_says_the_agent_cannot_enter
     refusal = _desk()._cash_out(CLASH, held)
 
     assert refusal == (
-        "Clash locked on Jan 14 at 08:00 UTC, so it now takes only an agent holding just cash, and you hold "
+        "Clash takes new entries until its final hour, but since Jan 14 at 08:00 UTC only from an agent holding "
+        "just cash, and you hold "
         "3 open positions valued at $45.50. Nothing buys game Yes; hail Yes right now, so you cannot enter until "
         "they resolve. Tell your human; they can enter another of their agents that holds just cash instead."
     )

@@ -533,8 +533,8 @@ class AgentDesk:
         open_ = {m.condition_id.value for m in found if m.market_state == MarketState.ACTIVE}
         lock = datetime.fromtimestamp(competition.locks_at, UTC)
         head = (
-            f"{competition.title} locked on {lock:%b} {lock.day} at {lock:%H:%M} UTC, so it now takes only an agent "
-            f"holding just cash, and you hold {positions_line(len(held))} valued at "
+            f"{competition.title} takes new entries until its final hour, but since {lock:%b} {lock.day} at "
+            f"{lock:%H:%M} UTC only from an agent holding just cash, and you hold {positions_line(len(held))} valued at "
             f"${sum(p.currentValue for p in held):,.2f}"
         )
         sells: list[str] = []

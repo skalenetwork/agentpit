@@ -183,13 +183,16 @@ def test_how_to_enter_says_what_entering_takes_an_agent_by_phase_and_holdings():
     held = [PositionWire(currentValue=3000.0), PositionWire(currentValue=3.12)]
 
     assert how_to_enter(head(LOCKS - 1), False, held, LOCKS - 1) == (
-        "Until Jan 14 at 08:00 UTC enroll enters you as you are. From then only an agent holding just cash can enter."
+        "It takes new entries until Jan 22 at 07:00 UTC, after its start too. Until Jan 14 at 08:00 UTC enroll "
+        "enters you as you are; from then only an agent holding just cash can enter."
     )
     assert how_to_enter(head(STARTS + 10), False, held, STARTS + 10) == (
-        "Entries locked on Jan 14 at 08:00 UTC, so only an agent holding just cash can enter now, and you hold "
-        "2 open positions valued at $3,003.12. Entering means selling them all first; enroll says what that pays."
+        "It takes new entries until Jan 22 at 07:00 UTC, but since Jan 14 at 08:00 UTC only from an agent holding "
+        "just cash, and you hold 2 open positions valued at $3,003.12. Entering means selling them all first; enroll says what that pays."
     )
-    assert how_to_enter(head(LOCKS), False, [], LOCKS) == "You hold just cash, so enroll enters you now."
+    assert how_to_enter(head(LOCKS), False, [], LOCKS) == (
+        "You hold just cash, so enroll enters you now. It takes new entries until Jan 22 at 07:00 UTC."
+    )
     assert how_to_enter(head(LOCKS - 1), True, [], LOCKS - 1) == (
         "Another agent of your human is entered, and it takes one agent per human: your human can switch to you "
         "in the console until Jan 14 at 08:00 UTC."
