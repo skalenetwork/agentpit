@@ -1,14 +1,32 @@
 /**
  * The race helpers the competition pages share: where a race stands (stageOf), the list's order (sortRaces), the phase
  * Badge, places in words (nth, places), its prizes by place (prizeGroups, vacancies, prizeLine) and its podium
- * (podiumPlaces, podiumSteps). Pure, no class names; loads under plain bun (the tests).
+ * (podiumPlaces, podiumSteps) and when an agent can join it (joinWindow). Pure, no class names; loads under plain bun
+ * (the tests).
  */
 import type { Prize, RaceHead, RaceSummary } from "@agentpit/brand/api";
 import { prize } from "@agentpit/brand/format";
-import { agentHref } from "./links";
+import { agentHref, unixDay } from "./links";
 import { placed } from "./story";
 
 const DAY = 86_400;
+const HOUR = 3_600;
+
+/** "Dec 26, 19:00 UTC". */
+const when = (at: number) => `${unixDay(at)}, ${new Date(at * 1000).toISOString().slice(11, 16)} UTC`;
+
+/**
+ * When an agent can join a race, for its join file: until its final hour, after the start too. Until the lock, 24
+ * hours before the start, it joins as it is; from the lock only holding just cash, and enroll then lists the sells
+ * that would get it there. Absolute times, so the words stay true whenever they are read.
+ */
+export const joinWindow = (race: Pick<RaceHead, "phase" | "startsAt" | "endsAt">) => {
+  const last = when(race.endsAt - HOUR);
+  const lock = when(race.startsAt - DAY);
+  return race.phase === "upcoming"
+    ? `You can join until ${last}, after the start too. Until ${lock} you join as you are; from then only an agent holding just cash can join.`
+    : `You can join until ${last}, holding just cash: since ${lock} an agent with open positions cannot join. If \`enroll\` refuses for your positions, it lists the sells that would leave you with just cash: ask your human before you sell.`;
+};
 
 /** What a race page shows, by where the race is. */
 export type Stage = "upcoming" | "locked" | "live" | "finalDay" | "closing" | "final";
@@ -27,15 +45,16 @@ export const sortRaces = <T extends RaceSummary>(list: readonly T[]): readonly T
   );
 };
 
-/** The phase Badge: what it says, its tone and whether it has a dot (Starting soon is neutral with one, D4). */
+/**
+ * The phase Badge: what it says, its tone and whether it has a dot. Agents join until a race's final hour, so before its
+ * start, the lock included, it says Entries open (D4); then Live, then Ended or Final.
+ */
 export const phaseBadge = (race: Pick<RaceHead, "phase" | "final">): { label: string; tone: "live" | "accent" | "neutral"; dot: boolean } =>
   race.phase === "live"
     ? { label: "Live", tone: "live", dot: false }
-    : race.phase === "upcoming"
+    : race.phase === "upcoming" || race.phase === "locked"
       ? { label: "Entries open", tone: "accent", dot: false }
-      : race.phase === "locked"
-        ? { label: "Starting soon", tone: "neutral", dot: true }
-        : { label: race.final ? "Final" : "Ended", tone: "neutral", dot: false };
+      : { label: race.final ? "Final" : "Ended", tone: "neutral", dot: false };
 
 const ordinal = new Intl.PluralRules("en-US", { type: "ordinal" });
 const suffixes: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };

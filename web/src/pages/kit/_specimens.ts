@@ -115,7 +115,7 @@ export const buttonCode = {
 
 export const badge = {
   tones: [
-    { props: { tone: "neutral", dot: true }, text: "Starting soon" },
+    { props: { tone: "neutral" }, text: "Ended" },
     { props: { tone: "neutral" }, text: "Practice" },
     { props: { tone: "ink" }, text: "No" },
     { props: { tone: "accent" }, text: "Yes" },

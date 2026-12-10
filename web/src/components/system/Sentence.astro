@@ -62,8 +62,8 @@ interface Props {
   /** h1: text-hero, the first screen, one per page, first in a column="none" Page; its lines keep their written breaks. h2: text-display at font-semibold, the sentence weight (a plain page title stays at the role's lighter default). */
   as: "h1" | "h2";
   /**
-   * The competition as one line above the sentence, a ticket to the race: its phase Badge (Entries open, Starting
-   * soon, Live), its name, the pool and a ticking countdown, with a muted → trailing it: "[Entries open] Jingle Brawl ·
+   * The competition as one line above the sentence, a ticket to the race: its phase Badge (Entries open until the
+   * start, then Live), its name, the pool and a ticking countdown, with a muted → trailing it: "[Entries open] Jingle Brawl ·
    * $1,000 in prizes · Starts in 1d 06:45:09 →". at is when it ends (live) or starts (upcoming), in Unix seconds;
    * phase defaults from live. Below sm the dots go and the line wraps between its parts, never inside one.
    */
