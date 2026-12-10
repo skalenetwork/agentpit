@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type Agent, GRANT, type Order, refreshing, useAgents, useCompetitions, useDeleteAgent, useEntry, useNewKey, useOrders, useProfile, useRaceEntries, useRenameAgent, useTopUp } from "../api";
+import { entryState } from "../entry";
 import { marked, Pending } from "../fallback";
 import { useNow } from "../now";
 import { ApiError } from "../session";
@@ -733,11 +734,7 @@ const CompeteDialog = ({ agent, races, now, open, onClose }: Opened & { agent: A
     <Sheet kind="dialog" id="compete" title="Compete" open={open} onClose={onClose}>
       <ul className="divide-y divide-line">
         {races.map((race) => {
-          const other = race.prizes.length ? agents.find((owned) => owned.eth_address !== agent.eth_address && owned.competitions.includes(race.slug)) : undefined;
-          const entered = agent.competitions.includes(race.slug);
-          const upcoming = race.phase === "upcoming";
-          const line = entered ? (upcoming ? undefined : "Entered") : other && (upcoming ? `Replaces ${other.name}` : `${other.name} is entered`);
-          const action = entered ? (upcoming ? "Leave" : undefined) : upcoming || !other ? "Enter" : undefined;
+          const { entered, line, action } = entryState(agent, race, agents);
           return (
             <Row
               key={race.slug}

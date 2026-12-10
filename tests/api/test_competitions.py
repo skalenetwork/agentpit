@@ -138,6 +138,34 @@ def test_an_owner_enters_and_leaves_with_only_their_own_agents(sign_in):
     assert left.status_code == 204 and after[0]["competitions"] == []
 
 
+def test_an_agent_enters_with_its_own_key_as_its_enroll_tool_does(sign_in):
+    with TestClient(app) as client:
+        _save(TEST)
+        token = sign_in(client, "owner@example.com")["access_token"]
+        created = client.post("/me/agents", headers={"Authorization": f"Bearer {token}"}).json()
+        key = {"X-API-Key": created["api_key"]}
+        conn = fresh_test_conn()
+        human = TableRead.get_user_by_workos_id(conn, token.removeprefix("at-"))
+        conn.close()
+        assert human is not None
+
+        entered = client.post("/me/competitions/october-test", headers=key)
+        again = client.post("/me/competitions/october-test", headers=key)
+        page = client.get("/competitions/october-test").json()
+        missing = client.post("/me/competitions/nope", headers=key)
+        nobody = client.post("/me/competitions/october-test")
+        person = client.post("/me/competitions/october-test", headers={"X-API-Key": human.api_key})
+
+    assert entered.status_code == 200
+    body = entered.json()
+    assert body["competition"] == "october-test"
+    assert body["url"].endswith("/competitions/october-test")
+    assert datetime.fromisoformat(body["run_starts_at"]).timestamp() == TEST.starts_at
+    assert again.json() == body
+    assert [s["address"] for s in page["standings"]] == [created["eth_address"]]
+    assert (missing.status_code, nobody.status_code, person.status_code) == (404, 401, 400)
+
+
 def test_an_agent_query_swaps_the_line_and_adds_the_agent_s_chart_line():
     conn = fresh_test_conn()
     with TestClient(app) as client:

@@ -15,6 +15,7 @@ from agentpit.domain.exceptions import FeatureDisabledError
 from agentpit.onchain.admin import OnchainAdmin
 from agentpit.services.account_service import AccountService
 from agentpit.services.agent_accounts import AgentAccounts
+from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.agent_service import AgentService
 from agentpit.services.auth_service import AuthService
 from agentpit.services.authkit_service import AuthKitService
@@ -198,6 +199,14 @@ def get_competition_service(
 CompetitionServiceDep = Annotated[
     CompetitionService, Depends(get_competition_service)
 ]
+
+
+def get_agent_desk(db: SessionDep, onchain: OnchainAdminDep, settings: SettingsDep) -> AgentDesk:
+    """What an agent's MCP tools call, for a REST route that must answer as its tool does."""
+    return AgentDesk(db, onchain, settings)
+
+
+AgentDeskDep = Annotated[AgentDesk, Depends(get_agent_desk)]
 
 
 BalanceServiceDep = Annotated[BalanceService, Depends(get_balance_service)]
