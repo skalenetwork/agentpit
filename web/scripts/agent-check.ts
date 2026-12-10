@@ -36,7 +36,11 @@ const fail = (what: string) => {
   failures.push(what);
   console.log(`  FAIL ${what}`);
 };
-const local = (url: string) => (url.startsWith(SITE) ? base + url.slice(SITE.length) : url);
+/** A link to agentpit.dev, on the site under check instead (its origin compared whole, so agentpit.dev.example is not it). */
+const local = (url: string) => {
+  const { origin, pathname, search } = new URL(url);
+  return origin === SITE ? base + pathname + search : url;
+};
 // A query no cache holds yet, so the check reads this deploy and not a copy from before it. Agents never send one.
 const fresh = (url: string) => `${url}${url.includes("?") ? "&" : "?"}agent-check=${Date.now()}`;
 
