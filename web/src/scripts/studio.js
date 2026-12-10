@@ -28,7 +28,9 @@
     // motion nothing is held; closing lets go.
     if (sheet && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const css = getComputedStyle(sheet);
-      const duration = parseFloat(css.getPropertyValue("--duration-base")) || 420;
+      // In milliseconds: the build minifies 420ms to .42s, so the unit is read, not just the number.
+      const time = css.getPropertyValue("--duration-base").trim();
+      const duration = time.endsWith("ms") ? parseFloat(time) : parseFloat(time) * 1000 || 420;
       const easing = css.getPropertyValue("--ease-out").trim() || "ease-out";
       let held = null;
       new ResizeObserver(() => {
