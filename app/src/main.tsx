@@ -79,6 +79,13 @@ const routes = root.addChildren([
     createRoute({ getParentRoute: () => console, path: "/new", component: lazyRouteComponent(() => import("./pages/add"), "AddAgent") }),
     agentRoute,
     createRoute({ getParentRoute: () => console, path: "/account", component: lazyRouteComponent(() => import("./pages/account"), "Account") }),
+    // A race's Join dialog on the site (its Console tab): the owner's agents, each with Enter.
+    createRoute({
+      getParentRoute: () => console,
+      path: "/join/$slug",
+      component: lazyRouteComponent(() => import("./pages/join"), "JoinRace"),
+      loader: ({ context: { queries: cache } }) => void cache.prefetchQuery(queries.competitions()),
+    }),
   ]),
   createRoute({
     getParentRoute: () => root,

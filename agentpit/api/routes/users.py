@@ -8,6 +8,7 @@ from web3 import Web3
 
 from agentpit.api.deps import (
     AgentAccountsDep,
+    AgentDeskDep,
     AuthServiceDep,
     BalanceServiceDep,
     CompetitionServiceDep,
@@ -22,6 +23,7 @@ from agentpit.api.deps import (
 )
 from agentpit.auth.api_keys import key_hash, new_api_key
 from agentpit.auth.workos_client import WorkOsNotFoundError
+from agentpit.datastructures.agent_desk import Enrolled
 from agentpit.datastructures.agent_summary import AgentSummary, NewAgent, OwnedAgent
 from agentpit.datastructures.auth_response import UserPublic
 from agentpit.datastructures.change_password_request import ChangePasswordRequest
@@ -332,6 +334,15 @@ def top_up_balance(user: CurrentUserDep, service: BalanceServiceDep) -> TopUpWir
         minted=str(result.minted_raw),
         nextAllowedAt=result.next_allowed_at,
     )
+
+
+@router.post("/me/competitions/{slug}", response_model=Enrolled)
+def enter_competition_with_key(slug: str, user: CurrentUserDep, desk: AgentDeskDep) -> Enrolled:
+    """Enter the calling agent, as its MCP `enroll` tool does: until an hour
+    before the end, after the start too; from the lock only holding just cash
+    (a 400 lists the sells that would get it there); never switching its
+    owner's entry. Already entered, it returns the same entry."""
+    return desk.enroll(user, slug)
 
 
 @router.get("/me/credits", response_model=CreditsWire)
