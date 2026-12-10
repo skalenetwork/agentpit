@@ -52,6 +52,7 @@
  * the page has one alignment axis, the PageHead's left edge, so a Sentence there (a hook, a closing call) is
  * align="start": no side padding, no centring, the status line, lead, cue and foot on the same edge.
  */
+import { room } from "../../lib/site/room";
 import chips from "../../scripts/chips.js?raw";
 import { nowSeconds } from "../../lib/site/links";
 import { phaseBadge } from "../../lib/site/race";
@@ -106,6 +107,8 @@ const gap = hung.trim() !== "";
 const role = size === "hero" ? "text-hero" : "text-display font-semibold";
 // The words, rendered once: the heading shows them, and its hidden copy keeps the room their widest labels need.
 const words = await Astro.slots.render("default");
+// The hidden copy draws its words from data-room (lib/site/room), so the page's text holds the sentence once.
+const ghost = room(words);
 
 const now = nowSeconds();
 const phase = status && phaseBadge({ phase: status.phase ?? (status.live ? "live" : "upcoming"), final: false });
@@ -144,7 +147,7 @@ const phase = status && phaseBadge({ phase: status.phase ?? (status.live ? "live
     }
     <div class="grid" data-sentence-words>
       <Tag class:list={["sentence text-ink", role]} set:html={words} />
-      <div class:list={["invisible", role]} aria-hidden="true" inert data-ghost set:html={words} />
+      <div class:list={["invisible", role]} aria-hidden="true" inert data-ghost set:html={ghost} />
     </div>
     {
       Astro.slots.has("lead") && (

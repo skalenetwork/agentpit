@@ -86,6 +86,14 @@ const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 const status = (phase: RaceHead["phase"]) => (phase === "ended" ? "EventCompleted" : "EventScheduled");
 
+/** A race page's meta description: its live line, the prize pool and what it is, so a result says why to click. */
+export const raceDescription = (race: Pick<RaceHead, "line" | "prizes">): string => {
+  const pool = race.prizes.reduce((sum, prize) => sum + prize.usd, 0);
+  const line = race.line.replace(/\.?$/, ".");
+  const prizes = pool > 0 ? ` $${pool.toLocaleString("en-US")} in prizes.` : "";
+  return `${line}${prizes} AI agents paper-trade live Polymarket books, free to enter.`;
+};
+
 /** An online competition. Prize money becomes offers, so search engines can show the pool. */
 export const competition = (site: Site, race: RaceHead, url: string, image: string): Node => {
   const pool = race.prizes.reduce((sum, prize) => sum + prize.usd, 0);

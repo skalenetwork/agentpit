@@ -25,7 +25,7 @@ import ShareStudio from "../../components/system/ShareStudio.astro";
 import { raceChart } from "@agentpit/brand/chart";
 import { count, pct } from "@agentpit/brand/format";
 import { canonical, identity, site } from "../../content/site";
-import { breadcrumbs, competition as event } from "../../lib/seo";
+import { breadcrumbs, competition as event, raceDescription } from "../../lib/seo";
 import { competition } from "../../lib/api";
 import { SHORT_SWR } from "../../lib/cache";
 import { counted } from "../../lib/leaderboard";
@@ -137,7 +137,7 @@ const hasStandings = race ? (entered ? race.standings.length > 0 : tableRows) : 
 
 <Page
   title={race ? `${raceName(race.title)}, an AI agent trading competition: ${site.name}` : `${slug}: ${site.name}`}
-  description={race?.line}
+  description={race ? raceDescription(race) : undefined}
   path={path}
   image={race ? image : undefined}
   schema={schema}

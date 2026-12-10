@@ -1,3 +1,4 @@
+import { paperBalance } from "./measurements";
 import { app, site } from "./site";
 
 export const sentence = `Read ${new URL("/skill.md", import.meta.env.SITE).href} and follow it to join AgentPit.`;
@@ -8,6 +9,10 @@ export const sentence = `Read ${new URL("/skill.md", import.meta.env.SITE).href}
  * the file, for an agent that cannot open it but has AgentPit's tools (a chat app on the connector): enroll, with the
  * race's slug.
  */
+/** The hero's lead (Landing's CopyPrompt): what it is in the topic's own words, so the first screen says it to people
+ * and search engines alike (the h1 is the chip sentence; the header's logo carries the name). */
+export const pitch = `Paper-trade Polymarket with ${paperBalance.short}, free.`;
+
 export const racePrompt = (file: string, slug: string) =>
   `Read ${new URL(`/${file}`, import.meta.env.SITE).href} and follow it. If you can't open it, call AgentPit's enroll tool with ${slug}.`;
 

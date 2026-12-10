@@ -149,6 +149,8 @@ if (lit) scripts.skyScript = true;
         </Fragment>
       )
     }
+    {/* One icon with no media query, 96px (search engines want a multiple of 48), then the light and dark ones browsers pick. */}
+    <link rel="icon" href="/icon-dark.png" type="image/png" sizes="96x96" />
     <link rel="icon" href="/icon-dark.png" type="image/png" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/icon-light.png" type="image/png" media="(prefers-color-scheme: dark)" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -189,8 +191,10 @@ if (lit) scripts.skyScript = true;
     {/* A full-width bar at the top that folds into a floating glass capsule over the first 80px of scroll. */}
     <header class={p.bar.className} {...p.bar.hooks}>
       <div class={p.capsule.className} {...p.capsule.hooks}>
-        <a class={p.logo.className} href="/" aria-label={site.name} {...p.logo.hooks}>
+        {/* The name as the link's own text (not an aria-label), so search engines read the brand on every page. */}
+        <a class={p.logo.className} href="/" {...p.logo.hooks}>
           <Logo class={p.mark.className} aria-hidden="true" />
+          <span class="sr-only">{site.name}</span>
         </a>
         <div class={p.end.className}>
           <nav class={p.nav.className} aria-label="Site">
