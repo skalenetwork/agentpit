@@ -1262,6 +1262,41 @@
         "title": "CreditsWire",
         "type": "object"
       },
+      "Enrolled": {
+        "properties": {
+          "competition": {
+            "title": "Competition",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "run_starts_at": {
+            "format": "date-time",
+            "title": "Run Starts At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "competition",
+          "run_starts_at",
+          "ends_at",
+          "url",
+          "line"
+        ],
+        "title": "Enrolled",
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "description": "Every JSON error the API answers.\n\n`detail` is what it always was -- a sentence, or for a 422 the list of\nwhat was wrong -- and stays for the clients that read it. `code` is a\nstable machine-readable slug, `message` one human sentence, and\n`retry_after` the seconds to wait before retrying when that is known\n(also the `Retry-After` header), else null.",
         "properties": {
@@ -9023,6 +9058,59 @@
           }
         },
         "summary": "Update Me Auto Redeem",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/me/competitions/{slug}": {
+      "post": {
+        "description": "Enter the calling agent, as its MCP `enroll` tool does: until an hour\nbefore the end, after the start too; from the lock only holding just cash\n(a 400 lists the sells that would get it there); never switching its\nowner's entry. Already entered, it returns the same entry.",
+        "operationId": "enter_competition_with_key_me_competitions__slug__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolled"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client error, in the error envelope"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server error, in the error envelope"
+          }
+        },
+        "summary": "Enter Competition With Key",
         "tags": [
           "users"
         ]
