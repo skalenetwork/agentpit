@@ -158,7 +158,7 @@
     chip.at = (a + 1) % chip.labels.length;
     const label = chip.labels[chip.at];
     const w0 = chip.el.getBoundingClientRect().width;
-    chip.sizer.textContent = label;
+    chip.sizer.dataset.room = label;
     morph(chip.text, label, smooth);
     swap(chip, a, chip.at, smooth);
     if (!("copy" in chip.el.dataset)) chip.el.setAttribute("aria-label", `${label}. Show ${chip.labels[(chip.at + 1) % chip.labels.length]}`);

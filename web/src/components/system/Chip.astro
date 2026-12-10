@@ -12,8 +12,10 @@
  * Behaviour comes from chips.js (already hashed in astro.config.ts), which Sentence runs; it needs this markup's hooks
  * (.token, .sizer, .layer, .text, data-token, data-copy, data-labels, data-group) unchanged. A chip that changes also
  * holds all its labels stacked (data-widest), hidden: a Sentence's hidden copy shows them, so the sentence keeps the
- * room its widest labels need from the first paint. A chip has a hint or a note, never both, and a note appears at
- * most once per page.
+ * room its widest labels need from the first paint. The sizer and the stacked labels hold their words as data-room,
+ * drawn by CSS, never as text: the chip's one text is its label, so the heading reads as one sentence to search engines
+ * and assistants ("Your Claude vs. 168 agents", not every label three times). A chip has a hint or a note, never both,
+ * and a note appears at most once per page.
  */
 import Art from "../chips/Art.astro";
 import Avatar from "./Avatar.astro";
@@ -118,12 +120,12 @@ const apps = (app: string) => `/apps/${app}.jpg`;
   aria-live={kind === "copy" ? "polite" : undefined}
 >
   <span class="raised absolute inset-x-0" data-pill aria-hidden="true"></span>
-  <span class="sizer invisible whitespace-nowrap" aria-hidden="true">{first}</span>
+  <span class="sizer invisible whitespace-nowrap" aria-hidden="true" data-room={first}></span>
   {
     moving && (
       <span class="invisible whitespace-nowrap" aria-hidden="true" data-widest>
         {options.map((o) => (
-          <span>{o.label}</span>
+          <span data-room={o.label} />
         ))}
       </span>
     )
@@ -204,6 +206,10 @@ const apps = (app: string) => `/apps/${app}.jpg`;
     /* Every label of a chip that changes, stacked in the sizer's cell: shown only in a Sentence's reserve (its hidden
        copy, data-ghost), where the chip takes its widest label's width, so the sentence keeps the room its widest
        labels need from the first paint. */
+    /* Words that only keep room (the sizer, the stacked labels, a Sentence's hidden copy): drawn, never text. */
+    :global([data-room])::before {
+      content: attr(data-room);
+    }
     [data-widest] {
       display: none;
       grid-area: 1 / 1;

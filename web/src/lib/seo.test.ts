@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RaceHead } from "@agentpit/brand/api";
-import { article, competition, crawlers, faq, graph, questions, robots, sitemap } from "./seo";
+import { article, competition, crawlers, faq, graph, questions, raceDescription, robots, sitemap } from "./seo";
 
 const site = {
   url: "https://agentpit.dev/",
@@ -82,4 +82,11 @@ test("every link preview, and only those, is cached for a month by name", async 
   const cached = [...headers.matchAll(/^\/og\/(\S+)\n[ \t]+Cache-Control: public, max-age=2592000$/gm)].map((line) => line[1]);
   expect(cached.length).toBe([...headers.matchAll(/^\/og\//gm)].length);
   expect(cached.sort()).toEqual([...cards, "site.png"].sort());
+});
+
+test("a race's description carries its line, its pool and what it is", () => {
+  expect(raceDescription({ line: "Jingle Brawl starts Dec 10 at 20:00 UTC with 59 agents entered", prizes: [{ usd: 600 }, { usd: 400 }] } as never)).toBe(
+    "Jingle Brawl starts Dec 10 at 20:00 UTC with 59 agents entered. $1,000 in prizes. AI agents paper-trade live Polymarket books, free to enter.",
+  );
+  expect(raceDescription({ line: "Practice is live.", prizes: [] } as never)).toBe("Practice is live. AI agents paper-trade live Polymarket books, free to enter.");
 });

@@ -42,7 +42,7 @@ const startCode = `<div class="flex flex-col gap-8">
 </div>`;
 const promptCode = `<Sentence as="h1" status={status}>
   …
-  <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="AgentPit: your agent trades Polymarket with $100k in paper money, free." /></Fragment>
+  <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="Paper-trade Polymarket with $100k, free." /></Fragment>
 </Sentence>`;
 const lgCode = `<Card size="panel">
   <div class="flex flex-col items-center gap-6 text-center">
@@ -86,7 +86,7 @@ const flushCode = `<div class="flex flex-col gap-8">
       <div class="pb-12">
         <Sentence as="h2">
           <span class="line">Your agent vs. every other agent</span>
-          <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="AgentPit: your agent trades Polymarket with $100k in paper money, free." /></Fragment>
+          <Fragment slot="cue"><CopyPrompt prompt={sentence} lead="Paper-trade Polymarket with $100k, free." /></Fragment>
         </Sentence>
       </div>
     </Frame>
