@@ -54,16 +54,22 @@ interface Props {
    * copies (a race's Join dialog).
    */
   cta?: string;
+  /**
+   * With full and cta: the text is a command, not a sentence (a race's API call): shown as it is, in mono at the reading
+   * weight, its own line breaks kept and a long URL broken at the box's edge, in the same raised box over the same
+   * button, which copies it.
+   */
+  code?: boolean;
 }
 
-const { prompt: text, shown: says, lead, label = "Send to your agent:", next = "Now paste it to your agent:", size = "md", stack = false, full = false, cta } = Astro.props;
+const { prompt: text, shown: says, lead, label = "Send to your agent:", next = "Now paste it to your agent:", size = "md", stack = false, full = false, cta, code = false } = Astro.props;
 // A phone sets md at lg's size: the words at the lead's size, each on a line of its own (the style below).
 // full sets the words at the box's own size, body, so the line over it and the prompt in it read as one.
 const words = full ? "text-body" : size === "lg" ? "text-lead" : "text-body max-sm:text-lead";
 // The pill shows only the address people recognise; the clipboard gets the whole sentence.
 const shown = full ? text : (says ?? text.match(/https?:\/\/([^\s]+?)\.?(?:\s|$)/)?.[1] ?? text);
 // full: the address never breaks inside a word (a hyphen, a dot); only at a space or after its last slash.
-const url = full ? text.match(/https?:\/\/\S+?(?=\.?(?:\s|$))/)?.[0] : undefined;
+const url = full && !code ? text.match(/https?:\/\/\S+?(?=\.?(?:\s|$))/)?.[0] : undefined;
 const at = url ? text.indexOf(url) : -1;
 const cut = url ? url.lastIndexOf("/") + 1 : 0;
 // After the address: its own sentence stays whole ("and follow it."); what follows wraps at spaces, a hyphenated word
@@ -81,11 +87,13 @@ const id = `prompt-${Math.random().toString(36).slice(2, 8)}`;
       <span data-prompt-before>{label}</span>
       <span data-prompt-after>{next}</span>
     </span>
-    <button class:list={["relative flex max-w-full cursor-pointer items-center", cta ? "w-full flex-col items-stretch" : full ? "w-full rounded-card border border-line" : "raised"]} type="button" data-prompt-copy={text} data-full={(full && !cta) || undefined} data-cta={cta ? "" : undefined} aria-label="Copy the prompt for your agent" aria-describedby={id}>
+    <button class:list={["relative flex max-w-full cursor-pointer items-center", cta ? "w-full flex-col items-stretch" : full ? "w-full rounded-card border border-line" : "raised"]} type="button" data-prompt-copy={text} data-full={(full && !cta) || undefined} data-cta={cta ? "" : undefined} aria-label={code ? "Copy the call" : "Copy the prompt for your agent"} aria-describedby={id}>
       {
         full ? (
-          <span class:list={["flex-1 text-start text-body", cta ? "raised rounded-panel font-semibold text-ink" : "text-muted"]} id={id} data-prompt-box={cta ? "" : undefined}>
-            {url ? (
+          <span class:list={["min-w-0 flex-1 text-start text-body", cta ? "raised rounded-panel text-ink" : "text-muted", cta && !code && "font-semibold"]} id={id} data-prompt-box={cta ? "" : undefined}>
+            {code ? (
+              <code class="block font-mono text-label break-words whitespace-pre-wrap">{text}</code>
+            ) : url ? (
               <Fragment>
                 {text.slice(0, at)}
                 <span class="font-semibold text-ink">

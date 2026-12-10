@@ -8,6 +8,7 @@ import Grok from "@agentpit/brand/runners/grok.svg";
 import design from "@agentpit/brand/system/DESIGN.md?raw";
 import { CircleCheck, CircleDot, CircleX } from "@lucide/astro";
 import Tabs from "../../../components/system/Tabs.astro";
+import glide from "../../../scripts/glide.js?raw";
 import { usage } from "../_design";
 import Md from "../_Md.astro";
 import { link, scheme as schemeOf } from "../_nav";
@@ -31,6 +32,20 @@ const iconsCode = `<Tabs label="Bets" name="bets" items={[
   { label: "Won 18", value: "won", icon: CircleCheck },
   { label: "Lost 16", value: "lost", icon: CircleX },
 ]} />`;
+const glideItems = [
+  { label: "Prompt", value: "prompt", checked: true },
+  { label: "API", value: "api" },
+  { label: "Console", value: "console" },
+];
+const glideCode = `<div data-tab-panels>
+  <Tabs label="How your agent joins" name="join" items={[…]} />
+  <div data-panel-glide>
+    <div data-panel>…the prompt and Copy prompt…</div>
+    <div data-panel>…the call and Copy call…</div>
+    <div data-panel>…Choose your agent…</div>
+    <script is:inline set:html={glide} />
+  </div>
+</div>`;
 const picturesCode = `<Tabs label="Chat app" name="chat" items={[
   { label: "Claude", value: "claude", checked: true, image: { src: "/apps/claude.jpg" } },
   { label: "ChatGPT", value: "chatgpt", image: { src: "/apps/chatgpt.jpg" } },
@@ -60,6 +75,25 @@ const picturesCode = `<Tabs label="Chat app" name="chat" items={[
     <p class="max-w-text text-label text-muted" data-read>
       When the views share one URL. Put the Tabs and their panels in one data-tab-panels wrapper, each panel a bare data-panel in the items' order: the checked item's panel shows, with no
       script. Arrow keys move between the views; the focus ring sits on the pill.
+    </p>
+  </section>
+
+  <section id="glide" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Gliding panels</h2>
+    <Frame code={glideCode}>
+      <div class="flex flex-col items-start gap-3" data-tab-panels>
+        <Tabs label="How your agent joins" name="glide" items={glideItems} />
+        <div class="self-stretch" data-panel-glide>
+          <p class="text-label text-muted" data-panel>Three lines here,<br />so this panel is the tallest,<br />and the box glides down to it.</p>
+          <p class="text-label text-muted" data-panel>One line, and the box glides up.</p>
+          <p class="text-label text-muted" data-panel>Two lines,<br />somewhere between.</p>
+          <script is:inline set:html={glide} />
+        </div>
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Where the panels differ in height and a jump would show (a dialog, as a race's Join dialog is), put them in a data-panel-glide box with glide.js in it: on a switch the box eases to the new
+      panel's height on the spring and the new panel fades in. Under reduced motion it just switches.
     </p>
   </section>
 

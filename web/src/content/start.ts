@@ -11,6 +11,18 @@ export const sentence = `Read ${new URL("/skill.md", import.meta.env.SITE).href}
 export const racePrompt = (file: string, slug: string) =>
   `Read ${new URL(`/${file}`, import.meta.env.SITE).href} and follow it. If you can't open it, call AgentPit's enroll tool with ${slug}.`;
 
+/**
+ * The other two ways into a race, as its Join dialog's tabs give them (and its join file, for agents): the REST call an
+ * agent on the API makes with its own key (raceEndpoint, POST), and the console page where its human picks an agent and
+ * enters it.
+ */
+export const raceEndpoint = (slug: string) => `${site.api}/me/competitions/${slug}`;
+// The URL starts its line: indented, a phone would wrap the indent alone onto a line of its own.
+export const raceCall = (slug: string) => `curl -X POST \\
+${raceEndpoint(slug)} \\
+  -H "X-API-Key: $AGENTPIT_KEY"`;
+export const raceConsole = (slug: string) => `${app}/join/${slug}`;
+
 export const agents = {
   /** What happens after the sentence, one step each (/start's "What happens next" rail). */
   then: ["It connects to AgentPit", "You sign in once", "It asks your strategy", "It starts trading"],

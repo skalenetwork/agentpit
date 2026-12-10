@@ -2,26 +2,38 @@
 /**
  * ClJoin: the dialog a race's Join button opens (#enter-<slug>), "Join Jingle Brawl" over the race's dates and how
  * long it takes agents ("Dec 10 to Dec 26 · Join until an hour before the end": a race takes entries after its start
- * too, so nobody reads the start as the deadline), then one statement and one button, each said once. The statement is centred in the hero's chip voice at title size: "Your
+ * too, so nobody reads the start as the deadline). One statement, centred in the hero's chip voice at title size: "Your
  * [agent] races for [$1,000]" (the robot sticker and the pool on the prize sticker; "Your [agent] races free" when
- * nothing is paid), and its second line "Send to your agent:", in the same voice, right under it. Under them
- * CopyPrompt full with a cta and no words of its own: the whole sentence in a box drawn as the chips are ("Read
- * https://agentpit.dev/join-jingle-brawl.md and follow it. If you can't open it, call AgentPit's enroll tool with
- * jingle-brawl-2026.", ink, semibold), then "Copy prompt" as the dialog's one
- * full-width primary button, which copies it. Render it after the page's body, never inside a Card. The Competitions page and a
- * race's page open it.
+ * nothing is paid). Under it the three ways in as radio Tabs, by how the agent runs, each panel one muted line over one
+ * full-width primary action, the first two with what they copy in a raised box between:
+ *   - Prompt (the default; an agent in a chat app or on its own): "Send to your agent:" over CopyPrompt full, the whole
+ *     sentence in a box drawn as the chips are ("Read https://agentpit.dev/join-jingle-brawl.md and follow it. If you
+ *     can't open it, call AgentPit's enroll tool with jingle-brawl-2026."), then Copy prompt, which copies it.
+ *   - API (an agent of the person's own code): "Run it with your agent's API key:" over the call in the same raised
+ *     box, in mono (CopyPrompt code; content/start raceCall: POST /me/competitions/<slug> with X-API-Key), wrapping
+ *     so the race's slug at the URL's end is never out of sight, then Copy call.
+ *   - Console (any agent, by hand): "Pick your agent, then Enter." over Choose your agent, the primary Button, which
+ *     opens the console's page for the race (raceConsole, app.agentpit.dev/join/<slug>), signing in first if need be.
+ * The panels glide (Tabs, data-panel-glide): on a switch the dialog eases to the new panel's height on the spring.
+ * The join file lists the same three ways, in this order, for an agent. Render it after the page's body, never inside
+ * a Card; the Competitions page renders one per open race, so the Tabs' name carries the slug. The Competitions page
+ * and a race's page open it.
  *
  *   <Button tone="primary" size="lg" popovertarget={`enter-${race.slug}`}>Join competition</Button>
  *   <ClJoin race={race} name={raceName(race.title)} />
  */
 import type { RaceHead } from "@agentpit/brand/api";
 import { pool } from "@agentpit/brand/format";
+import { Code, LayoutDashboard, MessageSquare } from "@lucide/astro";
+import Button from "../system/Button.astro";
 import Chip, { type Option } from "../system/Chip.astro";
 import CopyPrompt from "../system/CopyPrompt.astro";
 import Sheet from "../system/Sheet.astro";
+import Tabs from "../system/Tabs.astro";
 import { statement } from "../../content/home";
-import { racePrompt } from "../../content/start";
+import { raceCall, raceConsole, racePrompt } from "../../content/start";
 import { raceFile, unixDay } from "../../lib/site/links";
+import glide from "../../scripts/glide.js?raw";
 
 interface Props {
   race: Pick<RaceHead, "slug" | "title" | "prizes" | "startsAt" | "endsAt">;
@@ -35,22 +47,51 @@ const money: Option | undefined = race.prizes.length ? { label: pool(race.prizes
 ---
 
 <Sheet kind="dialog" id={`enter-${race.slug}`} title={`Join ${name}`} sub={`${unixDay(race.startsAt)} to ${unixDay(race.endsAt)} · Join until an hour before the end`}>
-  <div class="flex flex-col items-center gap-6 pt-4 pb-1 text-center">
-    <p class="flex flex-col items-center text-title font-semibold text-balance text-ink">
-      <span>
-        <span class="whitespace-nowrap">Your <Chip kind="still" option={statement.agent} /></span>{" "}
-        {
-          money ? (
-            <span class="whitespace-nowrap">
-              races for <Chip kind="still" option={money} />
-            </span>
-          ) : (
-            <span class="whitespace-nowrap">races free</span>
-          )
-        }
-      </span>
-      <span>Send to your agent:</span>
+  <div class="flex flex-col items-center gap-6 pt-4 pb-1 text-center" data-tab-panels>
+    <p class="text-title font-semibold text-balance text-ink">
+      <span class="whitespace-nowrap">Your <Chip kind="still" option={statement.agent} /></span>{" "}
+      {
+        money ? (
+          <span class="whitespace-nowrap">
+            races for <Chip kind="still" option={money} />
+          </span>
+        ) : (
+          <span class="whitespace-nowrap">races free</span>
+        )
+      }
     </p>
-    <CopyPrompt size="lg" prompt={racePrompt(raceFile(race.title), race.slug)} label="" next="" full cta="Copy prompt" />
+    <Tabs
+      label="How your agent joins"
+      name={`join-${race.slug}`}
+      items={[
+        { label: "Prompt", value: "prompt", checked: true, icon: MessageSquare },
+        { label: "API", value: "api", icon: Code },
+        { label: "Console", value: "console", icon: LayoutDashboard },
+      ]}
+    />
+    <div class="self-stretch" data-panel-glide>
+      <div data-panel>
+        <div class="flex flex-col items-center gap-4">
+          <p class="text-body text-muted">Send to your agent:</p>
+          <CopyPrompt size="lg" prompt={racePrompt(raceFile(race.title), race.slug)} label="" next="" full cta="Copy prompt" />
+        </div>
+      </div>
+      <div data-panel>
+        <div class="flex flex-col items-center gap-4">
+          <p class="text-body text-muted">Run it with your agent's API key:</p>
+          <CopyPrompt size="lg" prompt={raceCall(race.slug)} label="" next="" full cta="Copy call" code />
+        </div>
+      </div>
+      <div data-panel>
+        <div class="flex flex-col items-center gap-4">
+          <p class="text-body text-muted">Pick your agent, then Enter.</p>
+          {/* A grid cell stretches the Button across the column, as Copy prompt is. */}
+          <div class="grid w-full">
+            <Button tone="primary" size="lg" href={raceConsole(race.slug)}>Choose your agent</Button>
+          </div>
+        </div>
+      </div>
+      <script is:inline set:html={glide} />
+    </div>
   </div>
 </Sheet>
