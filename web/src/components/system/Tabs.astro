@@ -29,6 +29,14 @@
  *     <div data-panel>…Claude's steps…</div>
  *     <div data-panel>…ChatGPT's steps…</div>
  *   </div>
+ *
+ * Where the panels differ in height and a jump would show (a dialog, which grows and shrinks around them), put them in
+ * a data-panel-glide box with glide.js inline in it (hashed in astro.config.ts): on a change the box eases from the
+ * old panel's height to the new one's on the spring and the new panel fades in; under reduced motion it just switches.
+ *   <div data-tab-panels>
+ *     <Tabs label="How your agent joins" name="join-jingle-brawl-2026" items={…} />
+ *     <div data-panel-glide><div data-panel>…</div><div data-panel>…</div><script is:inline set:html={glide} /></div>
+ *   </div>
  */
 import { tab, tabGlyph, tabId, tabInput, tabs } from "@agentpit/brand/system/components/Tabs.ts";
 import { ChevronDown } from "@lucide/astro";
