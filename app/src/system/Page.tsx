@@ -62,8 +62,9 @@ export const Page = ({ current, primary, centred = false, children }: PageProps)
       {/* A full-width bar at the top that folds into a floating glass capsule over the first 80px of scroll. */}
       <header className={p.bar.className} {...p.bar.hooks}>
         <div className={p.capsule.className} {...p.capsule.hooks}>
-          <a className={p.logo.className} href={home} aria-label={site.name} {...p.logo.hooks}>
+          <a className={p.logo.className} href={home} {...p.logo.hooks}>
             <Mark mark="logo" className={p.mark.className} aria-hidden="true" />
+            <span className="sr-only">{site.name}</span>
           </a>
           <div className={p.end.className}>
             <nav className={p.nav.className} aria-label="Site">

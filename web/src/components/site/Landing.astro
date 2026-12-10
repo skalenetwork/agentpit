@@ -25,8 +25,7 @@ import CopyPrompt from "../system/CopyPrompt.astro";
 import Page from "../system/Page.astro";
 import Sentence from "../system/Sentence.astro";
 import { chips, statement } from "../../content/home";
-import { paperBalance } from "../../content/measurements";
-import { racePrompt, sentence } from "../../content/start";
+import { pitch, racePrompt, sentence } from "../../content/start";
 import type { Node } from "../../lib/seo";
 import { look, type LookInput } from "../../lib/site/look";
 import type { Ticket } from "../../lib/site/tickets";
@@ -76,7 +75,7 @@ const shared = decor.trim() !== "";
     <span class="line">Your <span class="phrase"><Chip kind="rotating" options={clients} /></span></span>{" "}
     <span class="line">vs.<span class="cut" /> <span class="phrase">{rivals.length > 1 ? <Chip kind="rotating" options={rivals} /> : rival && <Chip kind="still" option={rival} />}</span></span>
     <Fragment slot="cue">
-      <CopyPrompt prompt={sentence} lead={`Your agent trades with ${paperBalance.short} in paper money, free.`} />
+      <CopyPrompt prompt={sentence} lead={pitch} />
     </Fragment>
   </Sentence>
 
