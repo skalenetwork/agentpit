@@ -133,7 +133,7 @@ const shared = decor.trim() !== "";
           </Fragment>
         )}
         <Fragment slot="cue">
-          Send to your agent: <Chip kind="copy" copy={racePrompt(race.file)} label={chips.copyLabel} option={race.call} hint="Click to copy prompt" />
+          Send to your agent: <Chip kind="copy" copy={racePrompt(race.file, race.slug)} label={chips.copyLabel} option={race.call} hint="Click to copy prompt" />
         </Fragment>
         <Fragment slot="foot">
           {race.live ? "Ends in " : "Starts in "}<TimeLeft at={race.at} now={now} />

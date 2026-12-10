@@ -488,7 +488,8 @@ exception is `scrollbar-width: none` on a control strip that scrolls (a row of t
   laid out, or opens a race page's own entry dialog)
   and its quiet link "My agents" (the console, which signs a visitor in first; the console's own header is the same,
   with "New agent" as its primary); the copy action says "Send to your agent:" (a race's copy pill shows its join file, "join-jingle-brawl.md", and copies
-  "Read https://agentpit.dev/join-jingle-brawl.md and follow it."); the race line over the hero says
+  "Read https://agentpit.dev/join-jingle-brawl.md and follow it. If you can't open it, call AgentPit's enroll tool
+  with jingle-brawl-2026.", the way in for an agent that cannot open the file); the race line over the hero says
   "[Entries open] Jingle Brawl · $1,000 in prizes · Starts in 1d 06:45:09 →" (the phase Badge, then "Ends in" once live).
 - Type arrows as `->` with a space on each side. Inline marks are Allo symbols, not icons.
 - A handwritten Caveat note appears at most once per page: lower case, a few words ("click to copy prompt"), with the

@@ -25,7 +25,7 @@ if (import.meta.env.PROD) return new Response(null, { status: 404 });
 // Jingle Brawl's ladder and its prompt.
 const prizes = [400, 250, 170, 110, 70].map((usd) => ({ usd, skl: 0 }));
 const ladder = prizes.map((p, i) => ({ place: i + 1, amount: `$${p.usd}` }));
-const prompt = racePrompt(raceFile("Jingle Brawl"));
+const prompt = racePrompt(raceFile("Jingle Brawl"), "jingle-brawl-2026");
 // The apps a reader pastes into, as the hero's still chips.
 const apps: Option[] = [
   { label: "Claude", sticker: { app: "claude" }, tilt: -6 },

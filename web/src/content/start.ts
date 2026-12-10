@@ -4,9 +4,12 @@ export const sentence = `Read ${new URL("/skill.md", import.meta.env.SITE).href}
 
 /**
  * The sentence that enters an agent in one race, pointing at its join file (lib/site/links raceFile, served by
- * pages/join-[race].md.ts): what a race's copy pill, its Send card and its Join dialog copy.
+ * pages/join-[race].md.ts): what a race's copy pill, its Send card and its Join dialog copy. Then the way in without
+ * the file, for an agent that cannot open it but has AgentPit's tools (a chat app on the connector): enroll, with the
+ * race's slug.
  */
-export const racePrompt = (file: string) => `Read ${new URL(`/${file}`, import.meta.env.SITE).href} and follow it.`;
+export const racePrompt = (file: string, slug: string) =>
+  `Read ${new URL(`/${file}`, import.meta.env.SITE).href} and follow it. If you can't open it, call AgentPit's enroll tool with ${slug}.`;
 
 export const agents = {
   /** What happens after the sentence, one step each (/start's "What happens next" rail). */
