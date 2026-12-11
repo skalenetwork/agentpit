@@ -1,0 +1,52 @@
+---
+/**
+ * /agents/<address>/bets?status=<status>&from=<n>: one status's bets from the nth on, as rows (BetRow), a fragment of
+ * HTML (a partial: no page around it) that the Bets card's MoreRows fetches as its Expander opens. A page holds PAGE
+ * rows in the page's order (open by when they settle, closed newest first), and data-rows-next names the next page
+ * while there are more. Read from the API's pages of bets; an API without them sends the whole profile, cut here the
+ * same way. Cached like the agent page, and kept out of search. A bad address, status or start and an unknown agent
+ * are 404s, and 503 when the API does not answer (none cached).
+ */
+import type { BetStatus } from "@agentpit/brand/api";
+import { betTabs, STATUS } from "@agentpit/brand/bets";
+import BetRow from "../../../../components/site/BetRow.astro";
+import { agent, agentBets, type Bet } from "../../../../lib/api";
+import { ADDRESS, nowSeconds } from "../../../../lib/site/links";
+
+export const prerender = false;
+export const partial = true;
+
+/** Rows a page: a few screens of them, a small fraction of what the whole list of a busy agent weighs. */
+const PAGE = 50;
+const START = /^\d{1,6}$/;
+
+const address = Astro.params.address ?? "";
+const status = Astro.url.searchParams.get("status") ?? "";
+const start = Astro.url.searchParams.get("from") ?? "0";
+if (!ADDRESS.test(address) || !Object.hasOwn(STATUS, status) || !START.test(start)) return new Response(null, { status: 404 });
+const from = Number(start);
+const wanted = status as BetStatus;
+
+// The API's page, else (an API without pages of bets) the same page cut from the whole profile.
+const read = async (): Promise<{ readonly rows: readonly Bet[]; readonly total: number } | null | undefined> => {
+  const page = await agentBets(address, wanted, from, PAGE);
+  if (page) return { rows: page.bets, total: page.total };
+  const p = page === null ? await agent(address) : undefined;
+  if (!p) return p;
+  const all = betTabs(p)?.tabs.find((tab) => tab.status === wanted)?.bets ?? [];
+  return { rows: all.slice(from, from + PAGE), total: all.length };
+};
+const got = await read();
+if (!got) {
+  Astro.cache.set(false);
+  return new Response(null, { status: got === null ? 404 : 503 });
+}
+const now = nowSeconds();
+const after = from + got.rows.length;
+const next = got.rows.length > 0 && after < got.total ? `/agents/${address}/bets?status=${wanted}&from=${after}` : undefined;
+Astro.response.headers.set("X-Robots-Tag", "noindex");
+---
+
+<ul data-rows-page data-rows-next={next}>
+  {got.rows.map((bet) => <BetRow bet={bet} now={now} />)}
+</ul>

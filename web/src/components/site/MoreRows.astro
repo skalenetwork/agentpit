@@ -1,0 +1,43 @@
+---
+/**
+ * MoreRows: the Expander for the rest of a list the page does not carry (an agent's bets past the first eight of each
+ * status). The page renders only the rows it shows; opening "Show all 102" fetches the rest from `src`, an HTML fragment
+ * of rows (pages/agents/[address]/bets), a page at a time: the rows join the list under the Expander, and Show more
+ * under them (the Expander's look, as a button) asks for the next page while there is one. It says Loading while a page comes, and that it did not come,
+ * with Try again. Without script the opened list says the rest open with JavaScript on. rows.js (hashed) does the
+ * fetching for every MoreRows on the page, so only the first carries it (`script`, on by default).
+ *
+ *   <MoreRows src={`/agents/${address}/bets?status=won&from=8`} label="Show all 102" />
+ *   <MoreRows src={…} label="Show all 40" script={false} />   a later one on the same page
+ */
+import Button from "../system/Button.astro";
+import rows from "../../scripts/rows.js?raw";
+import Expander from "./Expander.astro";
+
+interface Props {
+  /** The first page of the rest: a fragment whose <ul data-rows-page> holds rows, data-rows-next naming the next page. */
+  src: string;
+  /** What it opens, said whole ("Show all 102"). */
+  label: string;
+  /** Whether it carries rows.js; false for every MoreRows after the page's first, which serves them all. */
+  script?: boolean;
+}
+
+const { src, label, script = true } = Astro.props;
+const line = "py-3 text-label text-muted";
+---
+
+<details data-rows={src}>
+  <Expander label={label} under="card" />
+  <ul class="divide-y divide-line border-t border-line" data-rows-list></ul>
+  <p class={line} role="status" aria-busy="true" data-rows-loading hidden>Loading…</p>
+  <div class="flex items-center justify-between gap-3" role="alert" data-rows-failed hidden>
+    <p class={line}>The rest did not load.</p>
+    <Button tone="secondary" size="sm">Try again</Button>
+  </div>
+  <div class="pt-4" data-rows-more hidden>
+    <Expander label="Show more" button />
+  </div>
+  <noscript><p class={line}>The rest open with JavaScript on.</p></noscript>
+</details>
+{script && <script is:inline set:html={rows} />}

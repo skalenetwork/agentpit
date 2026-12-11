@@ -1,9 +1,30 @@
-import { board, entry, ownerPage, profile, race, raceSummary, usd, type Agent, type Board, type OwnerPage, type Profile, type Race, type RaceSummary, type WireEntry, type WireRaceSummary } from "@agentpit/brand/api";
+import {
+  bet,
+  betPage,
+  board,
+  entry,
+  ownerPage,
+  profile,
+  race,
+  raceSummary,
+  usd,
+  type Agent,
+  type Bet,
+  type BetPage,
+  type BetStatus,
+  type Board,
+  type OwnerPage,
+  type Profile,
+  type Race,
+  type RaceSummary,
+  type WireEntry,
+  type WireRaceSummary,
+} from "@agentpit/brand/api";
 import { site } from "../content/site";
 import { createLoader } from "./upstream";
 
 export { RANK_FLOOR } from "@agentpit/brand/api";
-export type { Agent, Bet, OwnerPage, Profile } from "@agentpit/brand/api";
+export type { Agent, Bet, BetPage, OwnerPage, Profile } from "@agentpit/brand/api";
 
 export const TREND_DAYS = 30;
 
@@ -31,7 +52,21 @@ export const leaderboard = async (): Promise<readonly Agent[] | undefined> =>
 // deletion in every data centre that holds one. The edge keeps these pages briefly for the same reason (lib/cache).
 const never = { keep: () => false } as const;
 
-export const agent = async (address: string): Promise<Profile | null | undefined> => load(`/agents/${address}`, profile, never);
+/**
+ * The agent's profile. With `perStatus`, a trimmed one: at most that many bets of each status (in the page's order), the
+ * bets its latest activity and its best and worst bet name, none with fills or prices. An API without trimming sends
+ * the whole profile, which the page cuts the same way.
+ */
+export const agent = async (address: string, perStatus?: number): Promise<Profile | null | undefined> =>
+  load(`/agents/${address}${perStatus ? `?bets=${perStatus}` : ""}`, profile, never);
+
+/** A page of one status's bets, without fills or prices; null for an unknown agent, or an API without the route. */
+export const agentBets = async (address: string, status: BetStatus, offset: number, limit: number): Promise<BetPage | null | undefined> =>
+  load(`/agents/${address}/bets?${new URLSearchParams({ status, offset: String(offset), limit: String(limit) })}`, betPage, never);
+
+/** One bet whole, with its fills and prices; null for a bet the profile does not list, or an API without the route. */
+export const agentBet = async (address: string, id: string): Promise<Bet | null | undefined> =>
+  load(`/agents/${address}/bets/${encodeURIComponent(id)}`, bet, never);
 
 export const owner = async (name: string): Promise<OwnerPage | null | undefined> => load(`/owners/${name}`, ownerPage, never);
 

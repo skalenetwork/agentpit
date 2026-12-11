@@ -60,6 +60,19 @@ const BURST = 3_600;
  * its loss at the moment it closed (no fill marks it). A burst is folded into one event before the limit, as the race
  * tape folds a run: AISAHX's 20 buys of Yes in four minutes are one row, so the card still reaches back past them.
  */
+/**
+ * The agent page's latest activity: the API's own lines when it sends them (a trimmed profile holds no fills), each with
+ * its bet from the profile, else worked out from the bets' fills (activity).
+ */
+export const latestOf = (p: Pick<Profile, "bets" | "latest">, limit = 8): readonly Event[] => {
+  if (!p.latest) return activity(p.bets, limit);
+  const bets = new Map(p.bets.map((bet) => [bet.id, bet]));
+  return p.latest.flatMap(({ bet: id, ...line }) => {
+    const bet = bets.get(id);
+    return bet ? [{ ...line, bet }] : [];
+  }).slice(0, limit);
+};
+
 export const activity = (bets: readonly Bet[], limit = 8): readonly Event[] =>
   bets
     .flatMap((bet): Event[] => [

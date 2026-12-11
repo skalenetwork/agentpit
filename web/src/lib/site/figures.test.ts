@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Bet, BetStatus, Profile } from "@agentpit/brand/api";
 import { today } from "@agentpit/brand/bets";
-import { activity, age, dailyPnl, earnedCloses, earnedTrend, glance, midnightClose, moneySplit } from "./figures";
+import { activity, age, dailyPnl, earnedCloses, earnedTrend, glance, latestOf, midnightClose, moneySplit } from "./figures";
 
 const DAY = 86_400;
 // Nov 16 2026, 00:00 UTC, and the first trade that evening.
@@ -142,6 +142,39 @@ describe("moneySplit", () => {
       betTotals: totals({ open: { n: 2, pnl: 900 }, won: { n: 8, pnl: 34_000 }, lost: { n: 6, pnl: -19_000 }, sold: { n: 2, pnl: -800 } }),
     });
     expect(moneySplit(p)).toEqual({ worth: 123_175, cash: 86_175, inOpen: 36_000, openN: 2, unpaid: 1_000, settled: 14_200, settledN: 16 });
+  });
+
+  test("a trimmed profile's split comes from the API's totals, not the few bets it lists", () => {
+    const p = profile({
+      bets: [bet({ value: 30_000 })],
+      betTotals: {
+        open: { n: 40, pnl: 900, value: 90_000, listed: 40 },
+        won: { n: 8, pnl: 34_000, value: 2_000, listed: 8 },
+        lost: { n: 6, pnl: -19_000, value: 0, listed: 6 },
+        sold: { n: 2, pnl: -800, value: 0, listed: 2 },
+        split: { n: 0, pnl: 0, value: 0, listed: 0 },
+      },
+    });
+    expect(moneySplit(p)).toMatchObject({ inOpen: 90_000, unpaid: 2_000, cash: 31_175, openN: 40 });
+  });
+});
+
+describe("latestOf", () => {
+  test("the API's lines, each with its bet; a line whose bet is not listed is left out", () => {
+    const dip = bet({ id: "dip" });
+    const p = profile({
+      bets: [dip],
+      latest: [
+        { at: NOW - 60, kind: "buy", bet: "dip", dollars: 175, n: 3 },
+        { at: NOW - 90, kind: "sell", bet: "gone", dollars: 4, n: 1 },
+      ],
+    });
+    expect(latestOf(p).map((e) => [e.bet, e.kind, e.at, e.dollars, e.n])).toEqual([[dip, "buy", NOW - 60, 175, 3]]);
+  });
+
+  test("without them, worked out from the bets' fills", () => {
+    const burst = bet({ id: "dip", fills: [{ at: NOW - 60, side: "BUY", shares: 10, price: 0.5, dollars: 100, tx: null }] });
+    expect(latestOf(profile({ bets: [burst] }))).toEqual(activity([burst]));
   });
 });
 

@@ -1,6 +1,46 @@
 {
   "components": {
     "schemas": {
+      "Activity": {
+        "description": "One line of the agent's latest activity: a fill, a payout or a loss, a\nburst on one bet folded into one line (`n` fills, `dollars` summed).",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "bet": {
+            "title": "Bet",
+            "type": "string"
+          },
+          "dollars": {
+            "title": "Dollars",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "buy",
+              "sell",
+              "paid",
+              "lost"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "bet",
+          "dollars",
+          "n"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
       "ActivityWire": {
         "description": "Data-API activity object (§8.10); floats + int-seconds, profile fields\ndefault to empty so partial data serializes the exact shape.",
         "properties": {
@@ -148,6 +188,13 @@
             "title": "Lasttradeat",
             "type": "integer"
           },
+          "latest": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "title": "Latest",
+            "type": "array"
+          },
           "markets": {
             "title": "Markets",
             "type": "integer"
@@ -203,7 +250,8 @@
           "share",
           "money",
           "bets",
-          "betTotals"
+          "betTotals",
+          "latest"
         ],
         "title": "AgentProfile",
         "type": "object"
@@ -673,8 +721,50 @@
         "title": "BetFill",
         "type": "object"
       },
+      "BetPage": {
+        "properties": {
+          "bets": {
+            "items": {
+              "$ref": "#/components/schemas/Bet"
+            },
+            "title": "Bets",
+            "type": "array"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "won",
+              "lost",
+              "sold",
+              "split"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "offset",
+          "total",
+          "bets"
+        ],
+        "title": "BetPage",
+        "type": "object"
+      },
       "BetTotal": {
         "properties": {
+          "listed": {
+            "title": "Listed",
+            "type": "integer"
+          },
           "n": {
             "title": "N",
             "type": "integer"
@@ -682,11 +772,17 @@
           "pnl": {
             "title": "Pnl",
             "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
           }
         },
         "required": [
           "n",
-          "pnl"
+          "pnl",
+          "value",
+          "listed"
         ],
         "title": "BetTotal",
         "type": "object"
@@ -5683,6 +5779,26 @@
               "title": "Address",
               "type": "string"
             }
+          },
+          {
+            "description": "At most this many bets of each status, each without its fills and prices: a page that shows the first few. GET /agents/{address}/bets pages the rest.",
+            "in": "query",
+            "name": "bets",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At most this many bets of each status, each without its fills and prices: a page that shows the first few. GET /agents/{address}/bets pages the rest.",
+              "title": "Bets"
+            }
           }
         ],
         "responses": {
@@ -5718,6 +5834,161 @@
           }
         },
         "summary": "Get Agent",
+        "tags": [
+          "leaderboard"
+        ]
+      }
+    },
+    "/agents/{address}/bets": {
+      "get": {
+        "description": "One status's bets as the profile lists them, a page at a time, each\nwithout its fills and prices: open by when they settle (a game's start,\nelse the market's end), closed newest first. `total` counts them all.",
+        "operationId": "get_agent_bets_agents__address__bets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "won",
+                "lost",
+                "sold",
+                "split"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client error, in the error envelope"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server error, in the error envelope"
+          }
+        },
+        "summary": "Get Agent Bets",
+        "tags": [
+          "leaderboard"
+        ]
+      }
+    },
+    "/agents/{address}/bets/{bet_id}": {
+      "get": {
+        "description": "One of the bets the profile lists, whole: with its fills and prices. A\nbet it does not list is a 404.",
+        "operationId": "get_agent_bet_agents__address__bets__bet_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bet_id",
+            "required": true,
+            "schema": {
+              "title": "Bet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client error, in the error envelope"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server error, in the error envelope"
+          }
+        },
+        "summary": "Get Agent Bet",
         "tags": [
           "leaderboard"
         ]

@@ -82,6 +82,20 @@ export interface Bet extends MarketContext {
 export interface BetTotal {
   readonly n: number;
   readonly pnl: number;
+  /** What these bets are worth now, summed; absent from an API that sends no such total. */
+  readonly value?: number;
+  /** How many of them the full profile lists (every open bet, the closed among the newest 100); absent likewise. */
+  readonly listed?: number;
+}
+
+/** One line of the agent's latest activity, as the API folds it: a burst on one bet is one line (n fills, dollars summed). */
+export interface ActivityLine {
+  readonly at: number;
+  readonly kind: "buy" | "sell" | "paid" | "lost";
+  /** The bet's id, always among the profile's bets. */
+  readonly bet: string;
+  readonly dollars: number;
+  readonly n: number;
 }
 
 /** A board tag the API gives a profile: the most trades of the ranked, or one of the two closest neighbours on return. */
@@ -129,6 +143,17 @@ export interface Profile {
   };
   readonly bets: readonly Bet[];
   readonly betTotals: Readonly<Record<BetStatus, BetTotal>>;
+  /** The latest activity, newest first (up to 8); absent from an API that sends none. */
+  readonly latest?: readonly ActivityLine[];
+}
+
+/** One page of one status's bets (GET /agents/<address>/bets), each without its fills and prices. */
+export interface BetPage {
+  readonly status: BetStatus;
+  readonly offset: number;
+  /** How many bets of this status the profile lists. */
+  readonly total: number;
+  readonly bets: readonly Bet[];
 }
 
 type Micro<T, K extends keyof T> = Omit<T, K> & { readonly [P in K]: string };
@@ -138,10 +163,17 @@ export type WireBet = Micro<Omit<Bet, "fills" | "prices">, "cost" | "back" | "va
   readonly prices: { readonly start: number; readonly minutes: readonly number[]; readonly permille: readonly number[] } | null;
 };
 
-export interface WireProfile extends Omit<Profile, "money" | "bets" | "betTotals"> {
+type WireBetTotal = Omit<BetTotal, "pnl" | "value"> & { readonly pnl: string; readonly value?: string };
+
+export interface WireProfile extends Omit<Profile, "money" | "bets" | "betTotals" | "latest"> {
   readonly money: Micro<Omit<Profile["money"], "trend">, "capital" | "deposited" | "earned"> & { readonly trend: readonly string[] };
   readonly bets: readonly WireBet[];
-  readonly betTotals: Readonly<Record<BetStatus, Micro<BetTotal, "pnl">>>;
+  readonly betTotals: Readonly<Record<BetStatus, WireBetTotal>>;
+  readonly latest?: readonly Micro<ActivityLine, "dollars">[];
+}
+
+export interface WireBetPage extends Omit<BetPage, "bets"> {
+  readonly bets: readonly WireBet[];
 }
 
 export const usd = (raw: string): number => Number(raw) / 1e6;
@@ -183,7 +215,7 @@ export const marketCaption = ({ eventTitle, endDate, resolvedAt, winner, kickoff
 const priceLine = (line: WireBet["prices"]): readonly PricePoint[] =>
   line ? line.minutes.map((minute, i) => ({ at: line.start + minute * 60, price: (line.permille[i] ?? 0) / 1000 })) : [];
 
-const bet = ({ cost, back, value, sellsFor, pnl, fills, prices, ...rest }: WireBet): Bet => ({
+export const bet = ({ cost, back, value, sellsFor, pnl, fills, prices, ...rest }: WireBet): Bet => ({
   ...rest,
   cost: usd(cost),
   back: usd(back),
@@ -194,14 +226,22 @@ const bet = ({ cost, back, value, sellsFor, pnl, fills, prices, ...rest }: WireB
   prices: priceLine(prices),
 });
 
-const total = ({ n, pnl }: Micro<BetTotal, "pnl">): BetTotal => ({ n, pnl: usd(pnl) });
+const total = ({ n, pnl, value, listed }: WireBetTotal): BetTotal => ({
+  n,
+  pnl: usd(pnl),
+  ...(value === undefined ? {} : { value: usd(value) }),
+  ...(listed === undefined ? {} : { listed }),
+});
 
-export const profile = ({ money, bets, betTotals, ...rest }: WireProfile): Profile => ({
+export const profile = ({ money, bets, betTotals, latest, ...rest }: WireProfile): Profile => ({
   ...rest,
   money: { ...money, capital: usd(money.capital), deposited: usd(money.deposited), earned: usd(money.earned), trend: money.trend.map(usd) },
   bets: bets.map(bet),
   betTotals: { open: total(betTotals.open), won: total(betTotals.won), lost: total(betTotals.lost), sold: total(betTotals.sold), split: total(betTotals.split) },
+  ...(latest ? { latest: latest.map((line) => ({ ...line, dollars: usd(line.dollars) })) } : {}),
 });
+
+export const betPage = ({ bets, ...rest }: WireBetPage): BetPage => ({ ...rest, bets: bets.map(bet) });
 
 export interface WireEntry {
   readonly rank: number | null;

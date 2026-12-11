@@ -210,11 +210,11 @@ def test_the_profile_lists_every_open_bet_and_the_newest_100_closed_and_counts_t
         body = _profile(client, address)
     assert [b["id"] for b in body["bets"]] == [str(n) for n in range(103)]
     assert body["betTotals"] == {
-        "open": {"n": 3, "pnl": "15"},
-        "won": {"n": 52, "pnl": "52"},
-        "lost": {"n": 51, "pnl": "-51"},
-        "sold": {"n": 0, "pnl": "0"},
-        "split": {"n": 0, "pnl": "0"},
+        "open": {"n": 3, "pnl": "15", "value": "0", "listed": 3},
+        "won": {"n": 52, "pnl": "52", "value": "0", "listed": 50},
+        "lost": {"n": 51, "pnl": "-51", "value": "0", "listed": 50},
+        "sold": {"n": 0, "pnl": "0", "value": "0", "listed": 0},
+        "split": {"n": 0, "pnl": "0", "value": "0", "listed": 0},
     }
 
 
@@ -232,7 +232,7 @@ def test_the_bet_totals_add_up_to_earned():
         body = _profile(client, address)
     assert body["money"]["earned"] == "3000000"
     assert sum(int(t["pnl"]) for t in body["betTotals"].values()) == int(body["money"]["earned"])
-    assert body["betTotals"]["won"] == {"n": 1, "pnl": "3000000"}
+    assert body["betTotals"]["won"] == {"n": 1, "pnl": "3000000", "value": "0", "listed": 1}
 
 
 def test_an_agent_not_on_the_board_is_a_404():

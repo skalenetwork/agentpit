@@ -8,8 +8,12 @@
  * a step from the list while shut (`under`): 16px in a Card, 8px in a Sheet's denser body. In a table's cut
  * (LeaderboardCut) it has none: its hairline is the seam.
  *
+ * With `button` it is a button of the same look instead of a summary, for a list whose next page is fetched (MoreRows'
+ * Show more under the rows it fetched): the click is its owner's.
+ *
  *   <details data-toggle><Expander label="Show all 114 agents" fold="Show fewer" /></details>
  *   <details><Expander label="Show all 12" under="card" /><ul>…the rest…</ul></details>
+ *   <Expander label="Show more" button />
  */
 import { ChevronDown } from "@lucide/astro";
 import { expander, expanderParts as part, type ExpanderUnder } from "@agentpit/brand/system/components/Expander.ts";
@@ -21,13 +25,16 @@ interface Props {
   fold?: string;
   /** Under a list, what it sits in: a step above it while shut, 16px in a Card, 8px in a Sheet. */
   under?: ExpanderUnder;
+  /** A button of the same look, not a details' summary: the next page of a fetched list (MoreRows). */
+  button?: boolean;
 }
 
-const { label, fold, under } = Astro.props;
+const { label, fold, under, button = false } = Astro.props;
 const { className, hooks } = expander({ fold: Boolean(fold), under });
+const Tag = button ? "button" : "summary";
 ---
 
-<summary {...hooks} class={className}>
+<Tag {...hooks} class:list={[className, button && "w-full"]} type={button ? "button" : undefined}>
   <span {...part.rule.hooks} class={part.rule.className} aria-hidden="true"></span>
   <span {...part.pill.hooks} class={part.pill.className}>
     <span {...part.shut.hooks}>{label}</span>
@@ -35,4 +42,4 @@ const { className, hooks } = expander({ fold: Boolean(fold), under });
     <ChevronDown {...part.chevron.hooks} class={part.chevron.className} aria-hidden="true" />
   </span>
   <span {...part.rule.hooks} class={part.rule.className} aria-hidden="true"></span>
-</summary>
+</Tag>

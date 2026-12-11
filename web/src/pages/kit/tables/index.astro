@@ -1,6 +1,7 @@
 ---
 /**
- * /kit/tables: the leaderboard as a plain table, the same table in a Card, the lineup before a race starts, the Expander, the Leaderboard's cut and the
+ * /kit/tables: the leaderboard as a plain table, the same table in a Card, the lineup before a race starts, the Expander
+ * and MoreRows (on live data: the busiest agent's open bets, the rest fetched as it opens), the Leaderboard's cut and the
  * seat your agent would take (LeaderboardCut, LeaderboardGhost, with Delta, Signed and Sparkline in the cells), and
  * long-form text in prose. Development only (404 in production) and noindex. The base layer styles the table; the
  * prose utility styles the article. The row heights in the caption are read from theme.css.
@@ -11,13 +12,17 @@ import AgentCell from "../../../components/site/AgentCell.astro";
 import Avatar from "../../../components/system/Avatar.astro";
 import Badge from "../../../components/system/Badge.astro";
 import Card from "../../../components/system/Card.astro";
+import BetRow from "../../../components/site/BetRow.astro";
 import Delta from "../../../components/site/Delta.astro";
 import Expander from "../../../components/site/Expander.astro";
 import LeaderboardCut from "../../../components/site/LeaderboardCut.astro";
 import LeaderboardGhost from "../../../components/site/LeaderboardGhost.astro";
 import Lineup from "../../../components/site/Lineup.astro";
+import MoreRows from "../../../components/site/MoreRows.astro";
 import Signed from "../../../components/site/Signed.astro";
 import Sparkline from "../../../components/site/Sparkline.astro";
+import { agentBets, leaderboard } from "../../../lib/api";
+import { nowSeconds } from "../../../lib/site/links";
 import { board, field, robot } from "../_data";
 import { length, sizeOf, tableRows } from "../_design";
 import Board from "../_parts/Board.astro";
@@ -28,6 +33,12 @@ export const prerender = false;
 if (import.meta.env.PROD) return new Response(null, { status: 404 });
 
 const theme = parseTheme(raw);
+// MoreRows on live data: the busiest agent's first three open bets, the rest fetched a page at a time as it opens.
+const busiest = (await leaderboard())?.toSorted((a, b) => b.trades - a.trades)[0];
+const opened = busiest ? await agentBets(busiest.address, "open", 0, 3) : undefined;
+const now = nowSeconds();
+const moreCode = `<ul class="divide-y divide-line">{shown.map((bet) => <BetRow bet={bet} now={now} />)}</ul>
+<MoreRows src={\`/agents/\${address}/bets?status=open&from=3\`} label="Show all 115" />`;
 // One row per tag kind, as the Leaderboard and the console's My agents show them.
 const kinds = [
   { kind: "new", label: "New" },
@@ -93,6 +104,28 @@ const anatomy = `Heads are ${sizeOf(theme, "text-fine").label} muted and cells $
       </Card>
     </Frame>
     <p class="max-w-text text-label text-muted" data-read>How a long list opens in place: a pill on a hairline, its chevron turning over. With a fold it stays as Show fewer; without, it goes and the rest follows on. Under a list in a Card (under="card") it keeps a 16px step from the list while shut.</p>
+  </section>
+
+  <section id="more" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>More rows, fetched as it opens</h2>
+    <Frame code={moreCode}>
+      {
+        busiest && opened && opened.total > 3 ? (
+          <Card size="card" title={`${busiest.name}'s open bets`} note={`${opened.total}`}>
+            <ul class="divide-y divide-line">
+              {opened.bets.map((bet) => (
+                <BetRow bet={bet} now={now} />
+              ))}
+            </ul>
+            <MoreRows src={`/agents/${busiest.address}/bets?status=open&from=3`} label={`Show all ${opened.total}`} />
+            <MoreRows src={`/agents/${busiest.address}/bets?status=pending`} label="Show all (a page that does not come)" script={false} />
+          </Card>
+        ) : (
+          <p class="text-label text-muted">The busiest agent's bets did not load (an API without pages of bets, or none open).</p>
+        )
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>For a list the page does not carry: the page renders the rows it shows, and opening the Expander fetches the rest, 50 at a time with Show more under them. Loading… while a page comes; a page that did not come says so over Try again.</p>
   </section>
 
   <section id="agents" class="flex flex-col gap-4">
