@@ -84,8 +84,15 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
  * cash + inOpen + unpaid = worth. settled: the profit and loss of every closed bet, from betTotals, with its count.
  */
 export const moneySplit = (p: Pick<Profile, "money" | "bets" | "betTotals">) => {
-  const inOpen = sum(p.bets.filter((bet) => bet.status === "open").map((bet) => bet.value));
-  const unpaid = sum(p.bets.filter((bet) => bet.status !== "open").map((bet) => bet.value));
+  // From the totals when the API sends them (a trimmed profile lists only a few bets), else from the bets listed.
+  const worth = (statuses: readonly BetStatus[]) => {
+    const totals = statuses.map((status) => p.betTotals[status].value);
+    return totals.every((value) => value !== undefined)
+      ? sum(totals as number[])
+      : sum(p.bets.filter((bet) => statuses.includes(bet.status)).map((bet) => bet.value));
+  };
+  const inOpen = worth(["open"]);
+  const unpaid = worth(CLOSED);
   return {
     worth: p.money.capital,
     cash: p.money.capital - inOpen - unpaid,

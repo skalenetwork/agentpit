@@ -312,6 +312,15 @@ test("a profile reads its money, every bet's money and fills in dollars and its 
   ]);
   expect(lost?.prices).toEqual([]);
   expect(p.betTotals).toEqual({ open: { n: 1, pnl: 0.617284 }, won: { n: 0, pnl: 0 }, lost: { n: 1, pnl: -100 }, sold: { n: 0, pnl: 0 }, split: { n: 0, pnl: 0 } });
+  expect(p.latest).toBeUndefined();
+  // A newer API adds each status's worth and listed count, and the latest activity, in dollars.
+  const newer = profile({
+    ...wire,
+    betTotals: { ...wire.betTotals, open: { n: 1, pnl: "617284", value: "100617284", listed: 1 } },
+    latest: [{ at: 1792661847, kind: "buy", bet: "7311", dollars: "100000000", n: 1 }],
+  });
+  expect(newer.betTotals.open).toEqual({ n: 1, pnl: 0.617284, value: 100.617284, listed: 1 });
+  expect(newer.latest).toEqual([{ at: 1792661847, kind: "buy", bet: "7311", dollars: 100, n: 1 }]);
   // The board fields the API serves under standing pass through as they come.
   expect(p.standing).toEqual(wire.standing);
 });

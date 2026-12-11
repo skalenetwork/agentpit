@@ -34,6 +34,7 @@ export const routeRules = {
   // A deleted agent or account must leave every public page (content/privacy.md), and how the edge evicts an entry
   // whose refresh is a 404 under a longer window is unverified. Raise these once a purge on delete exists.
   "/agents/[address]": { maxAge: 30, swr: 90 },
+  "/agents/[address]/bets": { maxAge: 30, swr: 90 },
   "/agents/[address]/bets/[key]": { maxAge: 30, swr: 90 },
   "/owners/[name]": { maxAge: 30, swr: 90 },
   "/agents/[address]/avatar.svg": { maxAge: 86_400, swr: 604_800 },

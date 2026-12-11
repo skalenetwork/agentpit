@@ -30,6 +30,10 @@
  * 503 when the API does not answer (none cached, and no last good copy is kept of an agent: lib/api). Every figure
  * is the profile's or worked out from it (lib/site/figures). Kept out of search (noindex) until it has the markets a
  * rank takes (RANK_FLOOR).
+ *
+ * The page asks the API for only the bets it shows (lib/api agent's perStatus): each status's first few, and the ones
+ * its activity and its best and worst bet name. Each tab's "Show all" (MoreRows) fetches the rest 50 at a time
+ * (pages/agents/[address]/bets), so an agent's thousand trades weigh what its first screen does.
  */
 import {
   Activity,
@@ -53,8 +57,8 @@ import {
   Wallet,
 } from "@lucide/astro";
 import type { BetStatus } from "@agentpit/brand/api";
-import { betTabs, highlights as betHighlights, rowCaption, SHOWN, STATUS, today, visible } from "@agentpit/brand/bets";
-import { ago, chance, count, dollars, pct, shortAddress, signedDollars, utcTime } from "@agentpit/brand/format";
+import { betTabs, highlights as betHighlights, SHOWN, STATUS, today, visible } from "@agentpit/brand/bets";
+import { ago, count, dollars, pct, shortAddress, signedDollars, utcTime } from "@agentpit/brand/format";
 import { isActive } from "@agentpit/brand/standing";
 import { betDialog } from "@agentpit/brand/system/components/BetSheet.ts";
 import Avatar from "../../components/system/Avatar.astro";
@@ -71,22 +75,22 @@ import Tabs from "../../components/system/Tabs.astro";
 import { paperBalance } from "../../content/measurements";
 import { canonical, site } from "../../content/site";
 import { breadcrumbs } from "../../lib/seo";
-import { agent, RANK_FLOOR, type Bet } from "../../lib/api";
+import { agent, RANK_FLOOR } from "../../lib/api";
 import { counted, noun } from "../../lib/leaderboard";
 import AgentAround from "../../components/site/AgentAround.astro";
+import BetRow from "../../components/site/BetRow.astro";
 import BetSheet from "../../components/site/BetSheet.astro";
 import DailyBars from "../../components/site/DailyBars.astro";
 import EmptyState from "../../components/site/EmptyState.astro";
-import Expander from "../../components/site/Expander.astro";
+import MoreRows from "../../components/site/MoreRows.astro";
 import Send from "../../components/site/Send.astro";
-import MarketTile from "../../components/site/MarketTile.astro";
 import Signed from "../../components/site/Signed.astro";
 import Ticket from "../../components/site/Ticket.astro";
 import TrendChart from "../../components/site/TrendChart.astro";
 import WalletRow from "../../components/site/WalletRow.astro";
 import { ticketOfBet } from "../../lib/site/tickets";
 import { ADDRESS, nowSeconds, ownerHref, ownerPicture, robot, unixDay } from "../../lib/site/links";
-import { activity, age, dailyPnl, earnedCloses, glance, midnightClose, moneySplit, neighboursOf } from "../../lib/site/figures";
+import { age, dailyPnl, earnedCloses, latestOf, midnightClose, moneySplit, neighboursOf } from "../../lib/site/figures";
 import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/agent";
 
 export const prerender = false;
@@ -95,7 +99,9 @@ const DAY = 86_400;
 const now = nowSeconds();
 const address = Astro.params.address ?? "";
 if (!ADDRESS.test(address)) return new Response(null, { status: 404 });
-const p = await agent(address);
+// Only the bets the page shows: the first few of each status (all of a status that has SHOWN + 2 or fewer), and the ones
+// its activity and its best and worst bet name. The rest come as the Bets card's "Show all" opens (MoreRows).
+const p = await agent(address, SHOWN + 2);
 if (p === null) {
   Astro.cache.set(false);
   return new Response(null, { status: 404 });
@@ -112,10 +118,15 @@ const neighbours = p ? neighboursOf(p) : [];
 
 const view = p ? betTabs(p) : null;
 const pair = p ? betHighlights(p.bets) : null;
-// A bet row's subline: the stake and side as the bet's dialog heads it ($3,969 on Knicks at 62%), short enough to stay
-// whole beside the market's picture on a phone (the lockup: one line each). The price now, or the price it sold at, is
-// the dialog's (its chart and facts); the row's value already says what the move made.
-const stake = (bet: Bet) => `${dollars(bet.cost)} on ${bet.outcome} at ${chance(bet.entry)}`;
+// Each tab's rows on the page: how many bets of the status the profile lists, and the first few shown of them; the rest
+// come as its "Show all" opens (MoreRows), the first of which carries the script for all.
+const cuts = Object.fromEntries(
+  (view?.tabs ?? []).map((t) => {
+    const listed = p?.betTotals[t.status].listed ?? t.bets.length;
+    return [t.status, { listed, cut: Math.min(visible(listed, SHOWN), t.bets.length) }];
+  }),
+) as Record<BetStatus, { listed: number; cut: number }>;
+const firstMore = view?.tabs.find((t) => cuts[t.status].cut < cuts[t.status].listed)?.status;
 
 // Earned at each 00:00 UTC close, then now (lib/site/figures). The reference is the last close, when today moved.
 const series = p ? earnedCloses(p) : [];
@@ -183,7 +194,7 @@ const EVENTS = {
 const TAB_ICONS = { open: CircleDot, won: CircleCheck, lost: CircleX, sold: LogOut, split: Split } as const;
 // The latest five, as many as the agents around it, so the two cards side by side end level.
 const AROUND = 5;
-const feed = p ? activity(p.bets).map((e) => ({ ...e, ...EVENTS[e.kind], value: e.kind === "buy" || e.kind === "sell" ? dollars(e.dollars) : signedDollars(e.dollars) })) : [];
+const feed = p ? latestOf(p).map((e) => ({ ...e, ...EVENTS[e.kind], value: e.kind === "buy" || e.kind === "sell" ? dollars(e.dollars) : signedDollars(e.dollars) })) : [];
 
 const since = p ? unixDay(p.firstTradeAt) : "";
 const path = p ? `/agents/${p.address}` : `/agents/${address}`;
@@ -483,7 +494,7 @@ const moved = p?.standing.placeChange ?? null;
               <div id="bets" data-tab-panels>
                 {/* The status Tabs sit in the head's right corner (Card's control slot), the counts in them; one status has
                     nothing to switch to, so it gets no Tabs and the note names it. */}
-                <Card size="card" title="Bets" note={view.tabs.length > 1 ? undefined : `${view.tabs[0]?.label ?? ""} · ${count(p.bets.length)}`}>
+                <Card size="card" title="Bets" note={view.tabs.length > 1 || !view.tabs[0] ? undefined : `${view.tabs[0].label} · ${count(cuts[view.tabs[0].status].listed)}`}>
                   <IconTile slot="tile" tone="neutral" size="sm">
                     <ListChecks />
                   </IconTile>
@@ -496,7 +507,7 @@ const moved = p?.standing.placeChange ?? null;
                     />
                   )}
                   {view.tabs.map((t) => {
-                    const cut = visible(t.bets.length, SHOWN);
+                    const { listed, cut } = cuts[t.status];
                     return (
                       <div data-panel>
                         {/* The tab (or the note) names the status and its count; the line adds only their total, and a
@@ -508,38 +519,11 @@ const moved = p?.standing.placeChange ?? null;
                         )}
                         <ul class="divide-y divide-line">
                           {t.bets.slice(0, cut).map((bet) => (
-                            <Row
-                              density="default"
-                              title={bet.title}
-                              sub={stake(bet)}
-                              meta={glance(rowCaption(bet, now).text)}
-                              value={signedDollars(bet.pnl)}
-                              popovertarget={betDialog}
-                              item={bet.id}
-                            >
-                              <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
-                            </Row>
+                            <BetRow bet={bet} now={now} />
                           ))}
                         </ul>
-                        {cut < t.bets.length && (
-                          <details>
-                            <Expander label={`Show all ${count(t.bets.length)}`} under="card" />
-                            <ul class="divide-y divide-line border-t border-line">
-                              {t.bets.slice(cut).map((bet) => (
-                                <Row
-                                  density="default"
-                                  title={bet.title}
-                                  sub={stake(bet)}
-                                  meta={glance(rowCaption(bet, now).text)}
-                                  value={signedDollars(bet.pnl)}
-                                  popovertarget={betDialog}
-                                  item={bet.id}
-                                >
-                                  <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
-                                </Row>
-                              ))}
-                            </ul>
-                          </details>
+                        {cut < listed && (
+                          <MoreRows src={`${path}/bets?status=${t.status}&from=${cut}`} label={`Show all ${count(listed)}`} script={t.status === firstMore} />
                         )}
                       </div>
                     );

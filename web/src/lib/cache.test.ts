@@ -25,6 +25,7 @@ describe("routeRules", () => {
       "/markets/[tab]": 30,
       "/markets/sports/[...item]": 30,
       "/agents/[address]": 30,
+      "/agents/[address]/bets": 30,
       "/agents/[address]/bets/[key]": 30,
       "/owners/[name]": 30,
       "/agents/[address]/avatar.svg": 86_400,
@@ -42,6 +43,7 @@ describe("routeRules", () => {
       // A deleted agent or account must leave every public page (content/privacy.md), and how the edge evicts an entry
       // whose refresh is a 404 under a longer window is unverified: today's window until a purge on delete exists.
       "/agents/[address]": 90,
+      "/agents/[address]/bets": 90,
       "/agents/[address]/bets/[key]": 90,
       "/owners/[name]": 90,
     });

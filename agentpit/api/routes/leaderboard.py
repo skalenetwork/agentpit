@@ -7,12 +7,14 @@ from pydantic import BaseModel
 from agentpit.api import paging
 from agentpit.api.deps import LeaderboardServiceDep, SessionDep, SettingsDep
 from agentpit.api.snapshot_response import render, respond
+from agentpit.config import Settings
 from agentpit.db.session import DbSession
 from agentpit.domain.exceptions import NotFoundError
 from agentpit.db.table_read import TableRead
 from agentpit.liquidity import feed
 from agentpit.domain.runner import Runner, runner_for
-from agentpit.services.agent_profile import PROFILES, AgentProfile, build_profile
+from agentpit.datastructures.bet import Bet, BetStatus
+from agentpit.services.agent_profile import PROFILES, AgentProfile, build_profile, by_status, trimmed
 from agentpit.services.leaderboard_service import SORTS, LeaderboardRow, LeaderboardService, compute_return_pct, rank_rows
 from agentpit.services.snapshot import Built, Rendered, Snapshot
 
@@ -150,6 +152,21 @@ def leaderboard_page(
     return LeaderboardResponse(sort=sort, entries=entries, asOf=as_of)
 
 
+#: The most bets of each status a trimmed profile lists, and the most a page of bets holds.
+MAX_PER_STATUS = 100
+#: Trimmed profiles kept per build: one body per value up to this, so a crawl
+#: over values cannot fill memory.
+MAX_CACHED_PER_STATUS = 20
+
+
+class BetPage(BaseModel):
+    status: BetStatus
+    offset: int
+    #: How many bets of this status the profile lists.
+    total: int
+    bets: list[Bet]
+
+
 @router.get("/agents/{address}", response_model=AgentProfile)
 def get_agent(
     request: Request,
@@ -157,6 +174,13 @@ def get_agent(
     service: LeaderboardServiceDep,
     db: SessionDep,
     settings: SettingsDep,
+    bets: int | None = Query(
+        default=None,
+        ge=1,
+        le=MAX_PER_STATUS,
+        description="At most this many bets of each status, each without its fills and prices: a page that "
+        "shows the first few. GET /agents/{address}/bets pages the rest.",
+    ),
 ) -> Response:
     """One agent's whole page in one read: the board and the latest
     valuation's holdings and bets. Any letter case; an agent not on the board
@@ -164,13 +188,66 @@ def get_agent(
 
     Served from a per-agent snapshot rebuilt as often as the board, with a
     weak ETag (304 on a match) and `X-As-Of`, the unix second it was built."""
+    built = _profile_build(address, service, db, settings)
+    if bets is None:
+        rendered = render(built, "profile", lambda profile: profile)
+    else:
+        rendered = render(
+            built, ("profile", bets), lambda profile: trimmed(profile, bets), cached=bets <= MAX_CACHED_PER_STATUS
+        )
+    return respond(request, rendered, built.as_of, max_age=5)
+
+
+@router.get("/agents/{address}/bets", response_model=BetPage)
+def get_agent_bets(
+    request: Request,
+    address: str,
+    service: LeaderboardServiceDep,
+    db: SessionDep,
+    settings: SettingsDep,
+    status: BetStatus = Query(default="open"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=MAX_PER_STATUS),
+) -> Response:
+    """One status's bets as the profile lists them, a page at a time, each
+    without its fills and prices: open by when they settle (a game's start,
+    else the market's end), closed newest first. `total` counts them all."""
+    built = _profile_build(address, service, db, settings)
+    start = paging.offset(offset)
+
+    def page(profile: AgentProfile) -> BetPage:
+        group = by_status(profile.bets, status)
+        rows = [b.model_copy(update={"fills": [], "prices": None}) for b in group[start:start + limit]]
+        return BetPage(status=status, offset=start, total=len(group), bets=rows)
+
+    return respond(request, render(built, ("bets", status, start, limit), page, cached=False), built.as_of, max_age=5)
+
+
+@router.get("/agents/{address}/bets/{bet_id}", response_model=Bet)
+def get_agent_bet(
+    request: Request,
+    address: str,
+    bet_id: str,
+    service: LeaderboardServiceDep,
+    db: SessionDep,
+    settings: SettingsDep,
+) -> Response:
+    """One of the bets the profile lists, whole: with its fills and prices. A
+    bet it does not list is a 404."""
+    built = _profile_build(address, service, db, settings)
+    bet = next((b for b in built.value.bets if b.id == bet_id), None)
+    if bet is None:
+        raise NotFoundError("This agent has no such bet.")
+    return respond(request, render(built, ("bet", bet_id), lambda _profile: bet), built.as_of, max_age=5)
+
+
+def _profile_build(address: str, service: LeaderboardService, db: DbSession, settings: Settings) -> "Built[AgentProfile]":
     row = _board_row(service.board_snapshot().value, address)
     if row is None:
         raise NotFoundError("There is no agent at that address on the board.")
-    built = PROFILES.get(
+    return PROFILES.get(
         row.address.lower(), lambda: agent_profile(service, db, row.address), max_age=settings.board_ttl_seconds
     )
-    return respond(request, render(built, "profile", lambda profile: profile), built.as_of, max_age=5)
 
 
 def _board_row(board: "list[LeaderboardRow]", address: str) -> "LeaderboardRow | None":

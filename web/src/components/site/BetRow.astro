@@ -1,0 +1,38 @@
+---
+/**
+ * BetRow: one bet as a row of an agent's Bets card, the page's own and the ones MoreRows fetches
+ * (pages/agents/[address]/bets): the market's picture beside the question over the stake and side, as the bet's dialog
+ * heads it ($3,969 on Knicks at 62%, short enough to stay whole beside the picture on a phone), its money over when it
+ * closes, opening the bet's dialog. The price now, or the price it sold at, is the dialog's (its chart and facts); the
+ * row's value already says what the move made.
+ *
+ *   <ul class="divide-y divide-line">{bets.map((bet) => <BetRow bet={bet} now={now} />)}</ul>
+ */
+import { rowCaption } from "@agentpit/brand/bets";
+import { chance, dollars, signedDollars } from "@agentpit/brand/format";
+import { betDialog } from "@agentpit/brand/system/components/BetSheet.ts";
+import Row from "../system/Row.astro";
+import type { Bet } from "../../lib/api";
+import { glance } from "../../lib/site/figures";
+import MarketTile from "./MarketTile.astro";
+
+interface Props {
+  bet: Bet;
+  /** Now, in seconds. */
+  now: number;
+}
+
+const { bet, now } = Astro.props;
+---
+
+<Row
+  density="default"
+  title={bet.title}
+  sub={`${dollars(bet.cost)} on ${bet.outcome} at ${chance(bet.entry)}`}
+  meta={glance(rowCaption(bet, now).text)}
+  value={signedDollars(bet.pnl)}
+  popovertarget={betDialog}
+  item={bet.id}
+>
+  <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+</Row>

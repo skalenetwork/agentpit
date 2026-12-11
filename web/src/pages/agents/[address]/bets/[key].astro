@@ -1,12 +1,12 @@
 ---
 /**
  * /agents/<address>/bets/<id>: one bet's sheet as a fragment of HTML (a partial: no page around it), fetched into the
- * agent page's one bet dialog as the bet opens (components/site/BetSheet, scripts/bets.js). Cached like the agent page,
- * and kept out of search. A bad address, an unknown agent and a bet it does not have are 404s, and 503 when the API
- * does not answer (none cached).
+ * agent page's one bet dialog as the bet opens (components/site/BetSheet, scripts/bets.js). Read from the API's one
+ * bet; an API without it sends the whole profile, searched here. Cached like the agent page, and kept out of search. A
+ * bad address, an unknown agent and a bet it does not have are 404s, and 503 when the API does not answer (none cached).
  */
 import BetSheet from "../../../../components/site/BetSheet.astro";
-import { agent } from "../../../../lib/api";
+import { agent, agentBet, type Bet } from "../../../../lib/api";
 import { ADDRESS, nowSeconds } from "../../../../lib/site/links";
 
 export const prerender = false;
@@ -15,12 +15,18 @@ export const partial = true;
 const address = Astro.params.address ?? "";
 const key = Astro.params.key ?? "";
 if (!ADDRESS.test(address)) return new Response(null, { status: 404 });
-const p = await agent(address);
-if (p === undefined) {
+// The bet whole, else (an API without single bets, or no such bet) the whole profile's copy of it.
+const read = async (): Promise<Bet | null | undefined> => {
+  const one = await agentBet(address, key);
+  if (one !== null) return one;
+  const p = await agent(address);
+  return p && (p.bets.find((b) => b.id === key) ?? null);
+};
+const bet = await read();
+if (bet === undefined) {
   Astro.cache.set(false);
   return new Response(null, { status: 503 });
 }
-const bet = p?.bets.find((b) => b.id === key);
 if (!bet) {
   Astro.cache.set(false);
   return new Response(null, { status: 404 });
