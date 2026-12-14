@@ -1,0 +1,56 @@
+# vmauth: the only way in for data and for agents. One token per job, each
+# allowed only the paths that job needs; anything else is refused. Tokens come
+# from the environment (%{VAR}), set in .env.
+#
+# No token reaches a write path other than the two ingest endpoints, nor
+# /api/v1/admin, /snapshot, /delete or /internal.
+
+users:
+  # Alloy on the prod box: may add metrics and logs, nothing else. A
+  # compromised prod box cannot read, delete or snapshot history.
+  #
+  # Every pushed series gets origin="prod" (it replaces any origin the client
+  # sends), so prod can never write into a series the monitor scrapes itself,
+  # such as probe_success: the outside checks stay independent of prod.
+  #
+  # Request headers never reach the log store, whatever Alloy sends: Caddy's
+  # error lines carry them, and X-API-Key and X-Admin-Token are credentials.
+  - name: prod
+    bearer_token: "%{VMAUTH_PROD_TOKEN}"
+    url_map:
+      - src_paths: ["/api/v1/write"]
+        url_prefix: "http://victoriametrics:8428?extra_label=origin=prod"
+      - src_paths: ["/insert/loki/api/v1/push"]
+        url_prefix: "http://victorialogs:9428?ignore_fields=request.headers.*"
+
+  # Grafana, vmalert and the MCP servers: read-only queries.
+  - name: reader
+    bearer_token: "%{VMAUTH_READER_TOKEN}"
+    url_map:
+      - src_paths:
+          - "/api/v1/query"
+          - "/api/v1/query_range"
+          - "/api/v1/series"
+          - "/api/v1/series/count"
+          - "/api/v1/labels"
+          - "/api/v1/label/[^/]+/values"
+          - "/api/v1/metadata"
+          - "/api/v1/status/(tsdb|buildinfo|active_queries|top_queries|metric_names_stats)"
+          - "/prettify-query"
+          # vmalert's rules and alerts, proxied by VictoriaMetrics.
+          - "/api/v1/(rules|alerts)"
+          - "/vmalert/api/v1/(rules|alerts|alert|rule)"
+        url_prefix: "http://victoriametrics:8428"
+      - src_paths: ["/select/logsql/[a-z_]+", "/select/buildinfo"]
+        url_prefix: "http://victorialogs:9428"
+
+  # Claude Code on a team laptop: the two read-only MCP servers.
+  - name: agent
+    bearer_token: "%{VMAUTH_AGENT_TOKEN}"
+    url_map:
+      - src_paths: ["/mcp-vl/mcp"]
+        url_prefix: "http://mcp-victorialogs:8081"
+        drop_src_path_prefix_parts: 1
+      - src_paths: ["/mcp-vm/mcp"]
+        url_prefix: "http://mcp-victoriametrics:8080"
+        drop_src_path_prefix_parts: 1

@@ -1,0 +1,76 @@
+name: Monitoring
+
+# Checks the monitoring stack's config and alert rules with the same images
+# deploy/monitoring/compose.yml runs, so a version bump is checked too.
+on:
+  push:
+    paths: &paths
+      - deploy/monitoring/**
+      - deploy/prometheus/alerts.yml
+      - .github/workflows/monitoring.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoring-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Config and rules
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deploy/monitoring
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image tags from compose.yml
+        run: |
+          tag() { grep -oE "image: $1:[^@ ]+" compose.yml | cut -d: -f3; }
+          {
+            echo "VM=$(tag victoriametrics/victoria-metrics)"
+            echo "VMALERT=$(tag victoriametrics/vmalert)"
+            echo "VMAUTH=$(tag victoriametrics/vmauth)"
+            echo "AM=$(tag prom/alertmanager)"
+            echo "BLACKBOX=$(tag prom/blackbox-exporter)"
+          } >> "$GITHUB_ENV"
+
+      - name: Compose file
+        run: |
+          sed -E 's/^([A-Z_]+)=$/\1=ci/' .env.example > "$RUNNER_TEMP/ci.env"
+          docker compose --env-file "$RUNNER_TEMP/ci.env" config --quiet
+
+      - name: Alert rules parse
+        run: >-
+          docker run --rm -v "$PWD/..:/d:ro" "victoriametrics/vmalert:$VMALERT" -dryRun
+          -rule='/d/monitoring/vmalert/rules/*.yml'
+          -rule='/d/monitoring/vmalert/rules/vendor/*.yml'
+          -rule=/d/prometheus/alerts.yml
+
+      - name: Alert rule tests
+        run: >-
+          docker run --rm -v "$PWD/vmalert:/w:ro" "victoriametrics/vmalert-tool:$VMALERT"
+          unittest --files='/w/tests/*.yml'
+
+      - name: Alertmanager config
+        run: >-
+          docker run --rm -v "$PWD/alertmanager:/a:ro" --entrypoint amtool "prom/alertmanager:$AM"
+          check-config /a/alertmanager.yml
+
+      - name: vmauth, scrape and probe configs
+        run: |
+          docker run --rm -e VMAUTH_PROD_TOKEN=a -e VMAUTH_READER_TOKEN=b -e VMAUTH_AGENT_TOKEN=c \
+            -v "$PWD/vmauth:/c:ro" "victoriametrics/vmauth:$VMAUTH" -dryRun -auth.config=/c/auth.yml
+          docker run --rm -v "$PWD/victoriametrics:/c:ro" "victoriametrics/victoria-metrics:$VM" \
+            -promscrape.config.dryRun -promscrape.config.strictParse -promscrape.config=/c/scrape.yml
+          docker run --rm -v "$PWD/blackbox:/c:ro" "prom/blackbox-exporter:$BLACKBOX" \
+            --config.check --config.file=/c/blackbox.yml
+
+      - name: Dashboards are JSON
+        run: for f in grafana/dashboards/agentpit/*.json; do python3 -m json.tool "$f" > /dev/null; done

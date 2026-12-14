@@ -1,0 +1,32 @@
+# Both datasources read through vmauth with the read-only token, which
+# Grafana expands from its environment.
+apiVersion: 1
+
+prune: true
+
+datasources:
+  - name: VictoriaMetrics
+    uid: vm
+    type: prometheus
+    access: proxy
+    url: http://vmauth:8427
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      manageAlerts: false
+      timeInterval: 30s
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: "Bearer $VMAUTH_READER_TOKEN"
+
+  - name: VictoriaLogs
+    uid: vl
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth:8427
+    editable: false
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: "Bearer $VMAUTH_READER_TOKEN"

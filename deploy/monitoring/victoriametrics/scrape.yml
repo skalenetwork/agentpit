@@ -1,0 +1,73 @@
+# VictoriaMetrics scrapes the probes and the monitor box's own components.
+# Prod metrics do not come through here: Alloy on the prod box pushes them
+# to vmauth (job names `agentpit-api` and `prod-host`).
+
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  # Public pages and API endpoints, from outside the prod box.
+  - job_name: blackbox-http
+    metrics_path: /probe
+    static_configs:
+      - labels: {module: http_2xx}
+        targets:
+          - https://api.agentpit.dev/healthz
+          - https://api.agentpit.dev/leaderboard?limit=1&trend=false
+          - https://app.agentpit.dev/
+          - https://agentpit.dev/
+      - labels: {module: http_readyz}
+        targets:
+          - https://api.agentpit.dev/readyz
+    relabel_configs: &probe
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [module]
+        target_label: __param_module
+      - source_labels: [__param_target]
+        target_label: instance
+      # The host alone, so one outage or one certificate is one alert.
+      - source_labels: [__param_target]
+        regex: 'https?://([^/:?]+).*'
+        target_label: host
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # The MCP endpoint: a real tool call, the handshake older clients use,
+  # the OAuth metadata, and a keyless call that must be refused.
+  - job_name: blackbox-mcp
+    metrics_path: /probe
+    static_configs:
+      - labels: {module: mcp_tools_call}
+        targets: [https://api.agentpit.dev/mcp]
+      - labels: {module: mcp_initialize}
+        targets: [https://api.agentpit.dev/mcp]
+      - labels: {module: mcp_unauthenticated}
+        targets: [https://api.agentpit.dev/mcp]
+      - labels: {module: http_2xx}
+        targets: [https://api.agentpit.dev/.well-known/oauth-protected-resource/mcp]
+    relabel_configs: *probe
+
+  - job_name: blackbox
+    static_configs:
+      - targets: [blackbox:9115]
+
+  - job_name: victoriametrics
+    static_configs:
+      - targets: [localhost:8428]
+
+  - job_name: victorialogs
+    static_configs:
+      - targets: [victorialogs:9428]
+
+  - job_name: vmalert
+    static_configs:
+      - targets: [vmalert:8880]
+
+  - job_name: vmauth
+    static_configs:
+      - targets: [vmauth:8426]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: [alertmanager:9093]

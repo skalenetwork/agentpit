@@ -1,0 +1,77 @@
+# Probe modules. Targets live in victoriametrics/scrape.yml.
+
+modules:
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      headers:
+        User-Agent: agentpit-monitor
+  # 200 only while ready; "degraded" still serves traffic.
+  http_readyz:
+    prober: http
+    timeout: 10s
+    http:
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      headers:
+        User-Agent: agentpit-monitor
+      fail_if_body_json_not_matches_cel: 'body.status in ["ok", "degraded"]'
+
+  # MCP runs stateless with JSON responses, so one POST is a full check.
+  # The probe agent is marked bot (POST /admin/mark_bot): it never shows on
+  # a board, and the probe only calls the read tool `leaderboard`.
+  #
+  # mcp_tools_call speaks the current protocol (2026-07-28: no handshake,
+  # version and capabilities in params._meta, method and name repeated in
+  # headers). mcp_initialize checks the handshake older clients still use.
+  mcp_tools_call:
+    prober: http
+    timeout: 10s
+    http:
+      method: POST
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      headers:
+        User-Agent: agentpit-monitor
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+        MCP-Protocol-Version: "2026-07-28"
+        Mcp-Method: tools/call
+        Mcp-Name: leaderboard
+      body: '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"leaderboard","arguments":{"limit":1},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
+      authorization:
+        type: Bearer
+        credentials_file: /run/secrets/probe_agent_key
+      fail_if_body_json_not_matches_cel: 'has(body.result) && !(has(body.result.isError) && body.result.isError)'
+  mcp_initialize:
+    prober: http
+    timeout: 10s
+    http:
+      method: POST
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      headers:
+        User-Agent: agentpit-monitor
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+      body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"agentpit-monitor","version":"1"}}}'
+      authorization:
+        type: Bearer
+        credentials_file: /run/secrets/probe_agent_key
+      fail_if_body_json_not_matches_cel: 'has(body.result.protocolVersion)'
+  mcp_unauthenticated:
+    prober: http
+    timeout: 10s
+    http:
+      method: POST
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      headers:
+        User-Agent: agentpit-monitor
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+      body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+      valid_status_codes: [401]

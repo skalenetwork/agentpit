@@ -1,0 +1,224 @@
+# AgentPit monitoring. Runs on its own server, never on the prod box.
+#
+# Nothing here is reachable from the internet. vmauth and Grafana listen on
+# 127.0.0.1 only, and `tailscale serve` publishes them to the tailnet over
+# HTTPS (see README.md). vmauth is the only way in for data and for agents:
+# the stores, vmalert, Alertmanager and the MCP servers publish no port.
+#
+# Networks follow need, so nothing reaches a service it has no use for:
+#   front   vmauth, Grafana, the MCP servers   (no route out)
+#   back    vmauth, the stores, vmalert, Alertmanager   (no route out)
+#   probe   VictoriaMetrics, blackbox   (no route out)
+#   *_out   one per service that must talk out or publish a port
+# Grafana and the MCP servers can reach the data only through vmauth, and
+# nothing but VictoriaMetrics can ask blackbox to probe (it holds a key).
+# Images are pinned by tag and digest; Dependabot bumps both.
+#
+# Values live in two gitignored places (see README.md): .env for what a
+# container must take as environment, secrets/ for what it can read from a
+# file. Compose mounts each file only into the service that needs it.
+#
+#   cp .env.example .env && chmod 600 .env        # then fill it in
+#   mkdir -m 700 secrets                          # one file per secret, chmod 644
+#   ./grafana/fetch-dashboards.sh
+#   docker compose up -d
+
+name: agentpit-monitoring
+
+x-base: &base
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "3"}
+
+services:
+  vmauth:
+    <<: *base
+    image: victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661
+    command:
+      - -auth.config=/etc/vmauth/auth.yml
+      - -httpListenAddr=:8427
+      # /metrics, /-/reload and pprof on a port nothing outside can reach.
+      - -httpInternalListenAddr=:8426
+    environment:
+      VMAUTH_PROD_TOKEN: ${VMAUTH_PROD_TOKEN:?set in .env}
+      VMAUTH_READER_TOKEN: ${VMAUTH_READER_TOKEN:?set in .env}
+      VMAUTH_AGENT_TOKEN: ${VMAUTH_AGENT_TOKEN:?set in .env}
+    volumes:
+      - ./vmauth/auth.yml:/etc/vmauth/auth.yml:ro
+    ports:
+      - "127.0.0.1:8427:8427"
+    networks: [front, back, vmauth_out]
+
+  victoriametrics:
+    <<: *base
+    image: victoriametrics/victoria-metrics:v1.158.0@sha256:ba4d76cc1259e3cd11333778b303a9ba3e0929c7d6331888596abb056b31e4af
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=1y
+      - -promscrape.config=/etc/victoriametrics/scrape.yml
+      # Serves vmalert's rules and alerts under /api/v1/rules|alerts, which
+      # the reader token (Grafana, mcp-victoriametrics) may read.
+      - -vmalert.proxyURL=http://vmalert:8880
+    volumes:
+      - vm_data:/storage
+      - ./victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro
+    networks: [back, probe]
+
+  victorialogs:
+    <<: *base
+    image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
+    command:
+      - -storageDataPath=/vlogs
+      # No disk-usage cap: it would let a prod-token flood (even future-dated)
+      # evict the logs already stored. A full disk stops ingest instead, and
+      # MonitorDiskLow pages well before.
+      - -retentionPeriod=30d
+    volumes:
+      - vl_data:/vlogs
+    networks: [back]
+
+  vmalert:
+    <<: *base
+    image: victoriametrics/vmalert:v1.158.0@sha256:1c6ba1e3f3e627f8220f5e694ee15882958c0369b14bf2affc0d5058479950f1
+    command:
+      # Through vmauth, which sends /select/logsql/* to VictoriaLogs and the
+      # rest to VictoriaMetrics: one vmalert runs metric and log rules.
+      - -datasource.url=http://vmauth:8427
+      # The token comes from the environment, never the command line.
+      - -envflag.enable
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/vmalert/rules/*.yml
+      - -rule=/etc/vmalert/rules/vendor/*.yml
+      - -rule=/etc/vmalert/agentpit/alerts.yml
+      - -evaluationInterval=1m
+      # Alert state survives a restart: written as series, read back at start.
+      - -remoteWrite.url=http://victoriametrics:8428
+      - -remoteRead.url=http://vmauth:8427
+      # Alert links open Grafana: the AgentPit dashboard, and the vendor
+      # packs' dashboard links by uid.
+      - -external.url=${GRAFANA_ROOT_URL:?set in .env}
+      - -external.alert.source=d/agentpit/agentpit
+    environment:
+      datasource_bearerToken: ${VMAUTH_READER_TOKEN:?set in .env}
+      remoteRead_bearerToken: ${VMAUTH_READER_TOKEN:?set in .env}
+    volumes:
+      - ./vmalert/rules:/etc/vmalert/rules:ro
+      # The app's own rules, the same file the in-box Prometheus loads today.
+      - ../prometheus/alerts.yml:/etc/vmalert/agentpit/alerts.yml:ro
+    networks: [back]
+    depends_on: [vmauth, alertmanager]
+
+  alertmanager:
+    <<: *base
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      # One instance: no gossip port.
+      - --cluster.listen-address=
+    secrets: [telegram_bot_token, telegram_chat_id, healthchecks_ping_url]
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - am_data:/alertmanager
+    networks: [back, alertmanager_out]
+
+  blackbox:
+    <<: *base
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    secrets: [probe_agent_key]
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    networks: [probe, blackbox_out]
+
+  grafana:
+    <<: *base
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?set in .env}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      # Read by provisioning/datasources/datasources.yml.
+      VMAUTH_READER_TOKEN: ${VMAUTH_READER_TOKEN:?set in .env}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_METRICS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      # The logs datasource, pinned: bump it by hand with Grafana or
+      # VictoriaLogs (Dependabot does not see it). Nothing auto-updates.
+      GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@0.36.1
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+    secrets: [grafana_admin_password]
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana-dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [front, grafana_out]
+
+  mcp-victorialogs:
+    <<: *base
+    image: ghcr.io/victoriametrics/mcp-victorialogs:v1.11.0@sha256:0b3acd058159adc196ace66b2168895d4fbe6cb2ed75bbad49799863ac4dc56e
+    environment:
+      MCP_SERVER_MODE: http
+      MCP_LISTEN_ADDR: ":8081"
+      # Checked again here, behind vmauth's own check of the same token.
+      MCP_AUTH_TOKEN: ${VMAUTH_AGENT_TOKEN:?set in .env}
+      VL_INSTANCE_ENTRYPOINT: http://vmauth:8427
+      VL_INSTANCE_BEARER_TOKEN: ${VMAUTH_READER_TOKEN:?set in .env}
+      # Reads /flags, which the reader token may not.
+      MCP_DISABLED_TOOLS: flags
+    networks: [front]
+
+  mcp-victoriametrics:
+    <<: *base
+    image: ghcr.io/victoriametrics/mcp-victoriametrics:v1.22.0@sha256:d304060eaf2e104e6c90e6b68c71a0cac668b7c6aa9fedaa5b35023eaabbaa99
+    environment:
+      MCP_SERVER_MODE: http
+      MCP_LISTEN_ADDR: ":8080"
+      MCP_AUTH_TOKEN: ${VMAUTH_AGENT_TOKEN:?set in .env}
+      VM_INSTANCE_ENTRYPOINT: http://vmauth:8427
+      VM_INSTANCE_TYPE: single
+      VM_INSTANCE_BEARER_TOKEN: ${VMAUTH_READER_TOKEN:?set in .env}
+    networks: [front]
+
+secrets:
+  grafana_admin_password:
+    file: ./secrets/grafana_admin_password
+  probe_agent_key:
+    file: ./secrets/probe_agent_key
+  telegram_bot_token:
+    file: ./secrets/telegram_bot_token
+  telegram_chat_id:
+    file: ./secrets/telegram_chat_id
+  healthchecks_ping_url:
+    file: ./secrets/healthchecks_ping_url
+
+networks:
+  front: {internal: true}
+  back: {internal: true}
+  probe: {internal: true}
+  vmauth_out: {}
+  grafana_out: {}
+  alertmanager_out: {}
+  blackbox_out: {}
+
+volumes:
+  vm_data:
+  vl_data:
+  am_data:
+  grafana_data:

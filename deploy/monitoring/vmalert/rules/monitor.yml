@@ -1,0 +1,126 @@
+# Metric rules this stack adds. The app's own rules stay in
+# deploy/prometheus/alerts.yml, which vmalert loads unchanged.
+#
+# severity: page   -> wakes someone (Telegram, loud)
+# severity: ticket -> look at it today (Telegram, quiet)
+# Vendor packs use critical/warning; Alertmanager routes critical as page.
+
+groups:
+  # origin="" on the monitor's own series: prod's pushed copies (origin="prod")
+  # can neither silence these alerts nor raise them.
+  - name: monitor-probes
+    rules:
+      # ApiDown (alerts.yml) needs a sample with up == 0. When Alloy or the
+      # tailnet stops pushing there is no sample at all.
+      - alert: ApiMetricsAbsent
+        expr: absent_over_time(up{job="agentpit-api"}[5m])
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: No API metrics for 10m
+          description: Nothing from job agentpit-api reached the monitor. Check Alloy and Tailscale on the prod box, then the API.
+
+      - alert: EndpointProbeFailed
+        expr: probe_success{job="blackbox-http", origin=""} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.instance }} fails from outside"
+          description: The blackbox probe ({{ $labels.module }}) has failed for 2m.
+
+      - alert: McpProbeFailed
+        expr: probe_success{job="blackbox-mcp", origin=""} == 0
+        for: 3m
+        labels: {severity: page}
+        annotations:
+          summary: "MCP check {{ $labels.module }} fails"
+          description: "{{ $labels.instance }} has failed the {{ $labels.module }} check for 3m."
+
+      # One alert per host, not per probed URL.
+      - alert: CertExpiringSoon
+        expr: min by (host) (probe_ssl_earliest_cert_expiry{job=~"blackbox-.*", origin=""}) - time() < 14 * 86400
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: "TLS certificate of {{ $labels.host }} expires in under 14 days"
+          description: "app. and api. renew in Caddy at 30 days left (check the caddy logs); agentpit.dev renews in Cloudflare (check its SSL/TLS page)."
+
+      # The vendor ServiceDown covers the vm* components; these three are not.
+      - alert: MonitorTargetDown
+        expr: up{job=~"blackbox|victorialogs|alertmanager", origin=""} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.job }} on the monitor is down"
+          description: Without it, probes, logs or notifications stop. docker compose ps on the monitor.
+
+  - name: monitor-host
+    rules:
+      # Host metrics come from Alloy on the prod box, job prod-host.
+      - alert: HostDiskLow
+        expr: |
+          node_filesystem_avail_bytes{job="prod-host", fstype!~"tmpfs|overlay|squashfs|ramfs"}
+            / node_filesystem_size_bytes{job="prod-host", fstype!~"tmpfs|overlay|squashfs|ramfs"} < 0.15
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Prod disk {{ $labels.mountpoint }} under 15% free"
+          description: Postgres stops writing on a full disk. docker system prune, journald and backups first.
+
+      - alert: HostDiskFilling
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{job="prod-host", fstype!~"tmpfs|overlay|squashfs|ramfs"}[6h], 86400) < 0
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: "Prod disk {{ $labels.mountpoint }} full within a day at this rate"
+
+      # VictoriaLogs creates the counter on the first push, so after a restart
+      # with nothing arriving there is no series at all: hence `or vector(0)`.
+      # origin="" keeps out anything prod pushes under the same name.
+      # The monitor's own disk: when full, metrics and logs stop being stored.
+      - alert: MonitorDiskLow
+        expr: |
+          vm_free_disk_space_bytes{job="victoriametrics", origin=""} / vm_total_disk_space_bytes{job="victoriametrics", origin=""} < 0.15
+            or vl_free_disk_space_bytes{job="victorialogs", origin=""} / vl_total_disk_space_bytes{job="victorialogs", origin=""} < 0.15
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Monitor disk under 15% free ({{ $labels.job }})"
+          description: A full disk stops storing metrics and logs. Look for a log flood from prod first (ingest rate by service in Grafana).
+
+      - alert: LogIngestStopped
+        expr: (sum(rate(vl_rows_ingested_total{job="victorialogs", origin=""}[10m])) or vector(0)) == 0
+        for: 15m
+        labels: {severity: page}
+        annotations:
+          summary: No logs reached VictoriaLogs for 25m
+          description: Error alerts from logs are blind. Check Alloy on the prod box.
+
+  - name: agentpit-app-extra
+    rules:
+      - alert: SettlementFailedNow
+        expr: increase(agentpit_order_settlement_total{outcome="failed"}[30m]) > 0
+        labels: {severity: page}
+        annotations:
+          summary: An order failed to settle
+          description: Search the logs for the settlement error, then check the chain and the admin wallet.
+
+      - alert: AdminGasUnknown
+        expr: agentpit_admin_gas_state == -1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: The admin wallet balance cannot be read
+          description: The API cannot read the CREDIT balance, so AdminGasLow and AdminGasPaused cannot fire. Check the chain RPC.
+
+  - name: watchdog
+    rules:
+      # Always firing. Alertmanager pings Healthchecks.io with it every
+      # minute; when the pings stop (box, vmalert, vmauth, VictoriaMetrics or
+      # Alertmanager down) Healthchecks.io alerts from outside.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none}
+        annotations:
+          summary: The alert pipeline works

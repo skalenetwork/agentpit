@@ -1,0 +1,48 @@
+# Alertmanager. The bot token, the chat id and the Healthchecks.io ping URL
+# are files in secrets/ (see README.md), never written here.
+
+route:
+  receiver: ticket
+  # host: the probed host, so one outage is one message, not one per URL.
+  group_by: [alertname, service, host]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    # Always firing: each delivery is a ping. When pings stop, Healthchecks.io
+    # alerts from outside, so a dead monitor box is noticed too.
+    - matchers: [alertname="Watchdog"]
+      receiver: watchdog
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+    - matchers: ['severity=~"page|critical"']
+      receiver: page
+      repeat_interval: 2h
+
+inhibit_rules:
+  # Nothing reaches the monitor from prod: the per-metric alerts are noise.
+  - source_matchers: [alertname="ApiMetricsAbsent"]
+    target_matchers: ['alertname=~"ApiDown|ApiNotReady|LogIngestStopped"']
+  - source_matchers: ['severity=~"page|critical"']
+    target_matchers: ['severity=~"ticket|warning|info"']
+    equal: [alertname, instance]
+
+receivers:
+  - name: page
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id_file: /run/secrets/telegram_chat_id
+        send_resolved: true
+  # Tickets are "look at it today": no second message when they clear. Log
+  # alerts in particular clear on their own once the window has passed.
+  - name: ticket
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id_file: /run/secrets/telegram_chat_id
+        send_resolved: false
+        disable_notifications: true
+  - name: watchdog
+    webhook_configs:
+      - url_file: /run/secrets/healthchecks_ping_url
+        send_resolved: false

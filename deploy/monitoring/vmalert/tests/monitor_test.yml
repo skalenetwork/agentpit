@@ -1,0 +1,191 @@
+# vmalert-tool unittest --files deploy/monitoring/vmalert/tests/*.yml
+rule_files:
+  - ../rules/monitor.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: the API stops sending metrics
+    interval: 1m
+    input_series:
+      - series: 'up{job="agentpit-api", instance="api:8000"}'
+        values: "1x5 _x20"
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: monitor-probes
+        alertname: ApiMetricsAbsent
+        exp_alerts: []
+      - eval_time: 20m
+        groupname: monitor-probes
+        alertname: ApiMetricsAbsent
+        exp_alerts:
+          - exp_labels: {job: agentpit-api, severity: page}
+            exp_annotations:
+              summary: No API metrics for 10m
+              description: Nothing from job agentpit-api reached the monitor. Check Alloy and Tailscale on the prod box, then the API.
+
+  - name: an endpoint and the MCP tool call fail
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-http", instance="https://api.example/healthz", module="http_2xx"}'
+        values: "1 1 0x10"
+      - series: 'probe_success{job="blackbox-mcp", instance="https://api.example/mcp", module="mcp_tools_call"}'
+        values: "1 1 0x10"
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: monitor-probes
+        alertname: McpProbeFailed
+        exp_alerts: []
+      - eval_time: 6m
+        groupname: monitor-probes
+        alertname: EndpointProbeFailed
+        exp_alerts:
+          - exp_labels: {job: blackbox-http, instance: "https://api.example/healthz", module: http_2xx, severity: page}
+            exp_annotations:
+              summary: "https://api.example/healthz fails from outside"
+              description: The blackbox probe (http_2xx) has failed for 2m.
+      - eval_time: 6m
+        groupname: monitor-probes
+        alertname: McpProbeFailed
+        exp_alerts:
+          - exp_labels: {job: blackbox-mcp, instance: "https://api.example/mcp", module: mcp_tools_call, severity: page}
+            exp_annotations:
+              summary: MCP check mcp_tools_call fails
+              description: https://api.example/mcp has failed the mcp_tools_call check for 3m.
+
+  - name: the prod disk fills
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="prod-host", mountpoint="/", fstype="ext4"}'
+        values: "20x5 10x15"
+      - series: 'node_filesystem_size_bytes{job="prod-host", mountpoint="/", fstype="ext4"}'
+        values: "100x20"
+      - series: 'node_filesystem_avail_bytes{job="prod-host", mountpoint="/run", fstype="tmpfs"}'
+        values: "1x20"
+      - series: 'node_filesystem_size_bytes{job="prod-host", mountpoint="/run", fstype="tmpfs"}'
+        values: "100x20"
+    alert_rule_test:
+      - eval_time: 18m
+        groupname: monitor-host
+        alertname: HostDiskLow
+        exp_alerts:
+          - exp_labels: {job: prod-host, mountpoint: /, fstype: ext4, severity: page}
+            exp_annotations:
+              summary: Prod disk / under 15% free
+              description: Postgres stops writing on a full disk. docker system prune, journald and backups first.
+
+  - name: a settlement fails and the wallet is unreadable
+    interval: 1m
+    input_series:
+      - series: 'agentpit_order_settlement_total{job="agentpit-api", outcome="failed"}'
+        values: "0x3 1x10"
+      - series: 'agentpit_admin_gas_state{job="agentpit-api"}'
+        values: "0x3 -1x15"
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: agentpit-app-extra
+        alertname: SettlementFailedNow
+        exp_alerts:
+          - exp_labels: {job: agentpit-api, outcome: failed, severity: page}
+            exp_annotations:
+              summary: An order failed to settle
+              description: Search the logs for the settlement error, then check the chain and the admin wallet.
+      - eval_time: 15m
+        groupname: agentpit-app-extra
+        alertname: AdminGasUnknown
+        exp_alerts:
+          - exp_labels: {job: agentpit-api, severity: ticket}
+            exp_annotations:
+              summary: The admin wallet balance cannot be read
+              description: The API cannot read the CREDIT balance, so AdminGasLow and AdminGasPaused cannot fire. Check the chain RPC.
+
+  - name: the watchdog always fires
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 1m
+        groupname: watchdog
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: {severity: none}
+            exp_annotations:
+              summary: The alert pipeline works
+
+  - name: logs stop arriving, including right after a VictoriaLogs restart
+    interval: 1m
+    input_series:
+      - series: 'vl_rows_ingested_total{job="victorialogs", instance="victorialogs:9428", type="loki"}'
+        values: "0+10x10 100x30"
+      # Prod pushing a busy counter under the same name changes nothing.
+      - series: 'vl_rows_ingested_total{job="victorialogs", origin="prod"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: monitor-host
+        alertname: LogIngestStopped
+        exp_alerts: []
+      - eval_time: 38m
+        groupname: monitor-host
+        alertname: LogIngestStopped
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: No logs reached VictoriaLogs for 25m
+              description: Error alerts from logs are blind. Check Alloy on the prod box.
+
+  - name: no ingest counter at all
+    interval: 1m
+    input_series:
+      - series: 'up{job="victorialogs"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 16m
+        groupname: monitor-host
+        alertname: LogIngestStopped
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: No logs reached VictoriaLogs for 25m
+              description: Error alerts from logs are blind. Check Alloy on the prod box.
+
+  - name: one certificate, many probed URLs, one alert
+    interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="https://api.example/healthz", host="api.example"}'
+        values: "864000x80"
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-mcp", instance="https://api.example/mcp", host="api.example"}'
+        values: "864000x80"
+    alert_rule_test:
+      - eval_time: 70m
+        groupname: monitor-probes
+        alertname: CertExpiringSoon
+        exp_alerts:
+          - exp_labels: {host: api.example, severity: ticket}
+            exp_annotations:
+              summary: TLS certificate of api.example expires in under 14 days
+              description: app. and api. renew in Caddy at 30 days left (check the caddy logs); agentpit.dev renews in Cloudflare (check its SSL/TLS page).
+
+  - name: the monitor's own disk fills
+    interval: 1m
+    input_series:
+      - series: 'vm_free_disk_space_bytes{job="victoriametrics", instance="localhost:8428", path="/storage"}'
+        values: "20x5 10x20"
+      - series: 'vm_total_disk_space_bytes{job="victoriametrics", instance="localhost:8428", path="/storage"}'
+        values: "100x25"
+      # Prod cannot raise or clear it by pushing the same names.
+      - series: 'vm_free_disk_space_bytes{job="victoriametrics", instance="localhost:8428", path="/storage", origin="prod"}'
+        values: "1x25"
+      - series: 'vm_total_disk_space_bytes{job="victoriametrics", instance="localhost:8428", path="/storage", origin="prod"}'
+        values: "100x25"
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: monitor-host
+        alertname: MonitorDiskLow
+        exp_alerts: []
+      - eval_time: 20m
+        groupname: monitor-host
+        alertname: MonitorDiskLow
+        exp_alerts:
+          - exp_labels: {job: victoriametrics, instance: "localhost:8428", path: /storage, severity: page}
+            exp_annotations:
+              summary: Monitor disk under 15% free (victoriametrics)
+              description: A full disk stops storing metrics and logs. Look for a log flood from prod first (ingest rate by service in Grafana).

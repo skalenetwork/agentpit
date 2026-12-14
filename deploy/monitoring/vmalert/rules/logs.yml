@@ -1,0 +1,84 @@
+# Alerts from logs (LogsQL). vmalert queries aligned 5m windows ([:00, :05)
+# and so on), each once, between 30s and 5m30s after it closes: eval_delay
+# keeps lines that arrive a little late in their window.
+#
+# vmalert fires for every row a query returns, so a query must return no
+# rows when there is nothing to report: an ungrouped `stats count()` returns
+# a 0 row, so follow it with `filter n:>0` (or a higher bar).
+#
+# Logs arrive from Alloy on the prod box over Loki push. VictoriaLogs splits
+# JSON lines into fields; `service` is the container name. Label names cannot
+# hold dots, so exception.type becomes exception_type before it is a label.
+# exception.type arrives with the logging change; until then every ERROR line
+# has an empty type and NewErrorSignature stays quiet.
+
+groups:
+  - name: logs-errors
+    type: vlogs
+    interval: 5m
+    eval_delay: 30s
+    rules:
+      # The issue list without Sentry: every unexpected error is one ERROR
+      # line with its exception type (the API's JSON logs).
+      - alert: ErrorsByExceptionType
+        expr: >-
+          level:ERROR
+          | stats by (service, logger, exception.type) count() as n
+          | rename exception.type as exception_type
+          | filter n:>5
+        # Each window stands alone; without this a steady trickle near the
+        # bar fires and resolves every 5 minutes.
+        keep_firing_for: 30m
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $value }} {{ $labels.exception_type }} errors in 5m"
+          description: "{{ $labels.service }} / {{ $labels.logger }}. In Grafana Explore: level:ERROR exception.type:\"{{ $labels.exception_type }}\""
+
+      # An exception type not seen in the 7 days before: a new bug. The
+      # subquery opts out of vmalert's 5m window; its 6m offset leaves a
+      # 1m gap rather than an overlap, so at worst a new type is told twice.
+      - alert: NewErrorSignature
+        expr: >-
+          level:ERROR exception.type:*
+          NOT exception.type:in(options(ignore_global_time_filter=true) _time:7d offset 6m level:ERROR | fields exception.type)
+          | stats by (service, logger, exception.type) count() as n
+          | rename exception.type as exception_type
+        labels: {severity: ticket}
+        annotations:
+          summary: "New error: {{ $labels.exception_type }}"
+          description: "{{ $labels.service }} / {{ $labels.logger }} logged it {{ $value }} times, and not once in the 7 days before."
+
+  - name: logs-edge
+    type: vlogs
+    interval: 5m
+    eval_delay: 30s
+    rules:
+      # Caddy's JSON access log (on with Alloy): the API was unreachable or
+      # failed behind it. Access lines only: Caddy also writes an error line
+      # for each failure it raises itself, which would count it twice.
+      - alert: CaddyUpstreamErrors
+        expr: >-
+          {service="agentpit-caddy"} logger:http.log.access* status:>=502 status:<=504
+          | stats by (request.host) count() as n
+          | rename request.host as host
+          | filter n:>10
+        labels: {severity: ticket}
+        annotations:
+          summary: "{{ $value }} 502-504 answers from {{ $labels.host }} in 5m"
+
+      # The level in its place after Postgres's line prefix ('%m [%p] '), never
+      # anywhere in the line: DETAIL lines echo user values, and a handle
+      # can be FATAL.
+      - alert: PostgresFatal
+        expr: >-
+          {service="agentpit-db"} ~"^[0-9-]+ [0-9:.]+ [A-Z]+ \\[[0-9]+\\] (FATAL|PANIC):"
+          NOT "terminating connection due to administrator command"
+          NOT "the database system is shutting down"
+          NOT "the database system is starting up"
+          | stats count() as n
+          | filter n:>0
+        keep_firing_for: 30m
+        labels: {severity: page}
+        annotations:
+          summary: Postgres logged FATAL or PANIC
+          description: "{{ $value }} lines in 5m. In Grafana Explore: {service=\"agentpit-db\"} \"] FATAL:\" OR \"] PANIC:\""
