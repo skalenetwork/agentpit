@@ -892,7 +892,8 @@ and its React twin in `app/src/system/` changed in the same commit) or else in i
 through `var()`. A sheet is global, so it never writes `:global()` and every selector names one of its own hooks (the
 gate checks both). The class names `token sizer layer text chips sentence line phrase cut` are hooks the hashed scripts read, not
 styles. Scripts are only `<script is:inline set:html={x} />` copies of files in astro.config.ts's hash list (copy.js,
-chips.js, reveal.js, field.js, countdown.js…), so the CSP never changes. A new system page or component needs an
+chips.js, reveal.js, field.js, countdown.js…), so the CSP never changes. The build minifies each copy and hashes that
+same text (`web/src/lib/scripts.ts`), so a script's comments stay in its file and never reach a page. A new system page or component needs an
 `@source` line in `web/src/styles/system.css`: the gate checks exactly those files, and a class anywhere else compiles
 to nothing.
 

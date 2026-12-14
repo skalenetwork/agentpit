@@ -28,7 +28,8 @@
  * filled at its foot. So a PageHead never repeats it (its actions stay secondary).
  *
  * Scripts are inline copies of files already hashed in astro.config.ts (field.js for the sky, reveal.js for Sentence
- * pages), so the CSP does not change. No processed <script>, no style="" and no define:vars.
+ * pages), minified at build (lib/scripts.ts), so the CSP does not change. No processed <script>, no style="" and no
+ * define:vars.
  */
 import { Font } from "astro:assets";
 import { Menu, X } from "@lucide/astro";
