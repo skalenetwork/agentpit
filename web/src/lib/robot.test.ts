@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { person, robot } from "./robot";
+import { person, robot, unmasked } from "./robot";
 
 const digest = (address: string) => createHash("sha256").update(robot(address) ?? "").digest("hex");
 
@@ -21,4 +21,16 @@ test("anything but an address draws no robot", () => {
 
 test("anything but an owner name draws no person", () => {
   for (const input of ["", "copper-cove", "SixteenCharsLong", "0x998B308bE3F0374bdeE3Ac0Be90198F4bB052958"]) expect(person(input)).toBeUndefined();
+});
+
+test("a share picture's robot drops the mask over its whole square, and nothing else", () => {
+  // 0x17b3…8A35 draws a camo texture under that mask (about half the robots do); any other mask is left alone.
+  const textured = robot("0x17b3BA57D870FD6f90a5a3594EBa44d3B1118A35") ?? "";
+  expect(textured).toContain('mask="url(#botttsNeutral-a)"');
+  const flat = unmasked(textured);
+  expect(flat).not.toContain("<mask");
+  expect(flat).not.toContain("mask=");
+  expect(flat.replace(/<g>/, "")).toBe(textured.replace(/<mask id="botttsNeutral-a"[^>]*>.*?<\/mask><g mask="url\(#botttsNeutral-a\)">/, ""));
+  const mouth = '<svg><mask id="m" style="mask-type:luminance"><path d="M14 6h40v18H14z"/></mask><g mask="url(#m)"><rect/></g></svg>';
+  expect(unmasked(mouth)).toBe(mouth);
 });
