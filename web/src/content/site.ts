@@ -29,10 +29,10 @@ export const sameAs = [site.repo, `${site.skale}/blog/agentpit-the-sandbox-for-a
  * site's own pages as paths. */
 export const { nav, cta, footer, legal } = links({ api: site.api });
 
-/** The pages with a link-preview card of their own (pages/og/[card].png.ts; Page falls back to /og/site.png): /start
- * always; the Leaderboard, the markets (Sports too) and the stats only while they have no share picture to show
- * (lib/share), when the API is down or nothing is ranked or held yet. */
-export const ogCards = { "/start": "Start", "/agents": "Leaderboard", "/markets": "Markets", "/stats": "Stats" } as const;
+/** The pages with a link-preview card of their own (pages/og/[card].png.ts, drawn at build; Page falls back to
+ * /og/site.png). A page's live share picture is SVG only, since the Worker draws no PNG (lib/share/render), so these
+ * cards are the pages' link previews. */
+export const ogCards = { "/start": "Start", "/agents": "Leaderboard", "/markets": "Markets", "/stats": "Stats", "/competitions": "Competitions" } as const;
 
 export const canonical = (path: string) => new URL(path, import.meta.env.SITE).href;
 

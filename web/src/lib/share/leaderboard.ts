@@ -7,7 +7,7 @@
  * Options are closed lists (parse), so a URL asks only for what is drawn here; title is the one free text (marketing's
  * headline), cut to 64 characters, and keys it does not know (the link preview's hour) are left alone. The page sets
  * up its studio from views, defaultView, offered, placesOf and shareText; boardImage is the routes' one answer
- * (pages/agents/share.svg and share.png).
+ * (pages/agents/share.svg).
  */
 import type { APIContext } from "astro";
 import { pct, shortDay } from "@agentpit/brand/format";
@@ -24,7 +24,6 @@ import { asOf } from "./page";
 import { type Canvas, canvas, coin, crownRise, crowned, fitText, frame, panel, type Room, standing, standingH, widest } from "./parts";
 import { type Entry, ellipsis, podium, table } from "./ranks";
 import { type Common, common, shareImage } from "./route";
-import type { Kind } from "./serve";
 
 export const views = { podium: "Podium", table: "Standings", today: "Today" } as const;
 export type View = keyof typeof views;
@@ -194,10 +193,9 @@ export const leaderboardCard = (agents: readonly Agent[], now: number, o: Option
 };
 
 /** The board's share image, as SVG or PNG: from the API, drawn as the query asks, cached for five minutes. */
-export const boardImage = (context: APIContext, kind: Kind): Promise<Response> =>
+export const boardImage = (context: APIContext, ): Promise<Response> =>
   shareImage(
     context,
-    kind,
     () => leaderboard(),
     (agents) => {
       const o = parse(context.url.searchParams, agents);

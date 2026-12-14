@@ -19,8 +19,9 @@
  *     text="The race is on." link="https://agentpit.dev/competitions/kickoff-clash-2"
  *     views={[{ value: "podium", label: "Podium", tops: [3, 5], top: 3 }, { value: "table", label: "Standings", tops: [5, 10] }, …]} />
  *
- * src is the route without its extension: it answers src.svg and src.png with the query (view, size, theme, top,
- * agent, title, prizes, stamp; lib/share). Leave out a view's tops, agents or headline and that choice is not offered.
+ * src is the route without its extension: it answers src.svg with the query (view, size, theme, top, agent, title,
+ * prizes, stamp; lib/share), and studio.js draws the PNG that is saved and shared from that SVG in the browser (the
+ * Worker draws no PNG). Leave out a view's tops, agents or headline and that choice is not offered.
  */
 import { CalendarDays, Copy, Download, RectangleHorizontal, RectangleVertical, Share2, Smartphone, Square, Trophy } from "@lucide/astro";
 import { picked, sizes, themes } from "../../lib/share/formats";
@@ -40,7 +41,7 @@ interface Choice {
 interface Props {
   id: string;
   title: string;
-  /** The share route, without .svg or .png. */
+  /** The share route, without .svg. */
   src: string;
   /** The saved file's name, before the view and the size. */
   name: string;

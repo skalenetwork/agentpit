@@ -24,7 +24,6 @@ import { palette } from "./palette";
 import { type Canvas, canvas, coin, frame, panel, type Room } from "./parts";
 import { ellipsis } from "./ranks";
 import { type Common, common, shareImage } from "./route";
-import type { Kind } from "./serve";
 import { ticket } from "./ticket";
 
 export const views = { tickets: "Biggest bets", list: "Top markets" } as const;
@@ -247,14 +246,13 @@ export const marketsCard = (data: Held, now: number, o: Options): Node => {
 };
 
 /**
- * The route (pages/markets/share.svg and share.png): every market the agents hold from the API, drawn and cached for
+ * The route (pages/markets/share.svg): every market the agents hold from the API, drawn and cached for
  * five minutes; a 503 while any page of the board does not answer and has no last good copy, or the copies disagree.
  */
-export const marketsImage = (context: APIContext, kind: Kind, query = context.url.searchParams): Promise<Response> => {
+export const marketsImage = (context: APIContext, query = context.url.searchParams): Promise<Response> => {
   const o = parse(query);
   return shareImage(
     context,
-    kind,
     async () => {
       const board = await everyHeld();
       return board ? held(board, o.view) : board;

@@ -1,7 +1,7 @@
 {
   // The share studio (components/system/ShareStudio): the picture follows the choices. Nothing is drawn until the
   // dialog first opens (a page view costs no picture); then, and on every change, it asks the page's share route for
-  // an SVG preview (the one on screen dims until it lands), and once the choices rest for a moment the PNG is fetched
+  // an SVG preview (the one on screen dims until it lands), and once the choices rest for a moment the PNG is drawn
   // too, so Save, Copy, Share and Post on X have it at once (a phone's share sheet needs the file in the same tap). A
   // followed agent is typed by name and sent as its address; an unticked box is sent as 0. Each studio once.
   for (const root of document.querySelectorAll("[data-studio]:not([data-studio-ready])")) {
@@ -75,8 +75,22 @@
       const q = new URLSearchParams(shown);
       return `${root.getAttribute("data-studio-name")}-${q.get("view") || "card"}-${q.get("size") || "wide"}.png`;
     };
-    const fetchPng = (q) => fetch(`${src}.png?${q}`).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))));
-    const picture = () => (png ??= fetchPng(shown));
+    // The PNG is drawn here, from the same SVG: the server draws none (a Worker on the Free plan has 10 ms of CPU a
+    // request, and resvg takes a second). The SVG is loaded by its URL (img-src allows 'self', not blob:), decoded, and
+    // drawn at its own pixels, the size's, onto a canvas.
+    const drawPng = (q) => {
+      const svg = new Image();
+      svg.src = `${src}.svg?${q}`;
+      return svg.decode().then(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = svg.naturalWidth;
+        canvas.height = svg.naturalHeight;
+        if (!canvas.width || !canvas.height) throw new Error("no size");
+        canvas.getContext("2d").drawImage(svg, 0, 0, canvas.width, canvas.height);
+        return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no png"))), "image/png"));
+      });
+    };
+    const picture = () => (png ??= drawPng(shown));
 
     const draw = () => {
       const q = query();

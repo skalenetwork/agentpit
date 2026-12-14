@@ -106,16 +106,15 @@ const sections = groups.map((g) => ({ ...g, cards: g.list.map((game) => ({ game,
 const extra = futures.map((card) => ({ card, i: next++ }));
 const empty = !games.length && !futures.length;
 
-// Share: the markets the agents hold (lib/share/markets), as on Markets; with nothing to share, the markets' own card.
+// Share: the markets the agents hold (lib/share/markets), as on Markets; the link preview is the markets' own card.
 const studioViews = offered(board).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
 <Page
   title={`${title}, live Polymarket odds: ${site.name}`}
   description={description}
   path={path}
-  image={studioViews.length > 0 ? `/markets/share.png?size=og&hour=${hour}` : "/og/markets.png"}
+  image="/og/markets.png"
   noindex={!board || q !== null || page > 1}
   sky="top"
   column="page"

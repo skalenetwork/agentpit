@@ -51,16 +51,14 @@ const since = page ? unixDay(page.firstTradeAt) : "";
 const best = agents.find((a) => a.rank !== null);
 const ret = page?.money.returnPct ?? 0;
 // What the share studio offers (lib/share/owner): the summary, and the agents once five are ranked. The link preview
-// is the summary, stamped by the hour in its query, so each hour is a new picture.
+// is the site's card (Page): the Worker draws no PNG (lib/share/render).
 const studioViews = page ? offered(page).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v, page) })) : [];
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
 <Page
   title={`${page?.name ?? name}: ${site.name}`}
   description={page ? `${counted(page.agents.length, "agent")} by ${page.name} on ${site.name}, ${pct(page.money.returnPct)} on paper money.` : undefined}
   path={path}
-  image={studioViews.length > 0 ? `${path}/share.png?size=og&hour=${hour}` : undefined}
   sky="top"
   column="page"
   noindex

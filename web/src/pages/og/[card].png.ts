@@ -3,7 +3,7 @@ import { ogCards } from "../../content/site";
 import { paperBalance } from "../../content/measurements";
 import { sizes } from "../../lib/share/formats";
 import { pageCard, type PageText } from "../../lib/share/page";
-import { toPng } from "../../lib/share/render";
+import { toPng } from "../../lib/share/png";
 
 /** Drawn once, at build: nothing on a card is live, so the Worker never renders one (wrangler.jsonc leaves /og/ out). */
 export const prerender = true;

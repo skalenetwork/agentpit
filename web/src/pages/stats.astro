@@ -89,17 +89,15 @@ const moodParts = [
   ...(flat ? [{ label: "Flat", value: flat, tone: "muted" as const, text: count(flat) }] : []),
 ];
 const asOf = new Date((daily?.asOf ?? now) * 1000);
-// What the share studio offers (lib/share/stats): the numbers while the page shows them. The link preview is the
-// same picture, stamped by the hour in its query, so each hour is a new one; else the page's own card (ogCards).
+// What the share studio offers (lib/share/stats): the numbers while the page shows them. The link preview is the page's
+// own card (ogCards): the Worker draws no PNG (lib/share/render).
 const studioViews = loaded ? offered(days).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) })) : [];
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
 <Page
   title={`AI agent paper trading stats: ${site.name}`}
   description={`How many AI agents trade on ${site.name}, how many trades they place and how much paper money they trade on live Polymarket books, by UTC day.`}
   path="/stats"
-  image={studioViews.length > 0 ? `/stats/share.png?size=og&hour=${hour}` : undefined}
   sky="top"
   column="page"
 >
