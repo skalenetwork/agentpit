@@ -51,6 +51,34 @@ IN_FLIGHT = Gauge(
     "Requests being handled right now (streams included).",
     registry=REGISTRY,
 )
+HTTP_ERROR_RESPONSES = Counter(
+    "agentpit_http_error_responses_total",
+    "Responses with a 4xx or 5xx status, by route template and the error "
+    "envelope's code (http_<status> when no handler named one).",
+    ["route", "code"],
+    registry=REGISTRY,
+)
+
+# Errors (agentpit/ops/errors.py). Every boundary's series exists from start,
+# at 0: Prometheus sees no increase in a series that is born at 1, so an
+# alert on the first bug after a restart would never fire.
+BOUNDARIES = ("http", "mcp", "loop", "task", "thread", "process")
+UNHANDLED_ERRORS = Counter(
+    "agentpit_unhandled_errors_total",
+    "Unexpected exceptions (bugs), each counted once by the boundary that "
+    "caught it and logged there once at ERROR with its traceback.",
+    ["boundary"],
+    registry=REGISTRY,
+)
+for _boundary in BOUNDARIES:
+    UNHANDLED_ERRORS.labels(_boundary)
+LOG_MESSAGES = Counter(
+    "agentpit_log_messages_total",
+    "Log lines at WARNING and above, by level and logger. A retelling the "
+    "log-once filter dropped is not counted.",
+    ["level", "logger"],
+    registry=REGISTRY,
+)
 RATE_LIMITED = Counter(
     "agentpit_rate_limited_total",
     "Requests over a rate limit. mode=observe ones were let through.",

@@ -20,7 +20,7 @@ from agentpit.api.deps import (
     get_settings,
     get_workos_client,
 )
-from agentpit.api.exception_handlers import register_exception_handlers
+from agentpit.api.exception_handlers import internal_error, register_exception_handlers
 from agentpit.api.mcp_server import McpEndpoint
 from agentpit.api.contract import APP_INFO, include_routers
 from agentpit.api.http_cache import HttpCacheMiddleware
@@ -71,6 +71,7 @@ from agentpit.services.market_service import ChainTask, sweep
 from agentpit.services.order_service import OrderService
 from agentpit.services import product_events
 from agentpit.ops import boot, lifecycle, logs, sentry, wiring
+from agentpit.ops.errors import UnhandledErrorMiddleware
 
 log = logging.getLogger(__name__)
 
@@ -668,6 +669,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Inside everything wiring.install adds, like the cache layer: a repeated
     # snapshot GET is answered here without a worker thread.
     app.add_middleware(SnapshotFastPathMiddleware)
+    # Outside both, inside everything wiring.install adds: a bug anywhere
+    # below becomes the 500 envelope here, which then still passes through
+    # CORS and the request context on its way out (agentpit/ops/errors.py).
+    app.add_middleware(UnhandledErrorMiddleware, respond=internal_error)
     register_exception_handlers(app)
     # Middleware (request ids, metrics, CORS, rate limits), the 429/503
     # handlers and /healthz, /readyz, /metrics: agentpit/ops/wiring.py.

@@ -11,12 +11,17 @@ Request id
 
 Metrics
     Latency to the response start, by route TEMPLATE (read from the scope
-    after routing), method and status class. 5xx counted separately.
+    after routing), method and status class. 5xx counted separately, and
+    every 4xx and 5xx by route and error code.
 
 Access log
-    One INFO line per request (`logger=agentpit.access`), replacing
-    uvicorn's access log, carrying the request id, route, status and
-    duration. Probes (/healthz, /readyz, /metrics) are not logged.
+    One line per request (`logger=agentpit.access`), replacing uvicorn's
+    access log, carrying the request id, route, status and duration; on an
+    error also the envelope's `code`, and `exception.type` when the error
+    boundary caught one. INFO, or WARNING for a 5xx -- never ERROR: a bug's
+    ERROR line comes from the boundary (agentpit/ops/errors.py), so each
+    failure is counted once. Probes (/healthz, /readyz, /metrics) are not
+    logged.
 
 Server-Timing
     Where the request's time went (agentpit/ops/timing.py): total, the wait
@@ -128,12 +133,12 @@ class RequestContextMiddleware:
             raise
         finally:
             metrics.IN_FLIGHT.dec()
-            self._record(scope, rid, started, status_holder)
+            self._record(scope, started, status_holder, timings)
             timing.current.reset(timings_token)
             logs.request_id.reset(token)
 
     @staticmethod
-    def _record(scope: Scope, rid: str, started: float, holder: dict) -> None:
+    def _record(scope: Scope, started: float, holder: dict, timings: timing.Timings) -> None:
         status = int(holder.get("status", 500))
         route = route_label(scope)
         method = scope.get("method", "GET")
@@ -144,22 +149,34 @@ class RequestContextMiddleware:
         metrics.REQUESTS.labels(route, method, f"{status // 100}xx").inc()
         if status >= 500:
             metrics.SERVER_ERRORS.labels(route).inc()
+        code = None
+        if status >= 400:
+            # Answers that skipped the envelope (a refused CORS preflight)
+            # still get a code, from a fixed set like ours.
+            code = timings.code or f"http_{status}"
+            metrics.HTTP_ERROR_RESPONSES.labels(route, code).inc()
         path = scope.get("path", "")
         if path in QUIET_PATHS:
             return
         client = scope.get("client")
-        access_log.info(
+        extra = {
+            "http_method": method,
+            "path": path,
+            "route": route,
+            "status": status,
+            "duration_ms": round(elapsed * 1000, 1),
+            "client_ip": client[0] if client else None,
+        }
+        if code:
+            extra["code"] = code
+        if timings.exception_type:
+            extra["exception.type"] = timings.exception_type
+        access_log.log(
+            logging.WARNING if status >= 500 else logging.INFO,
             "%s %s %d %.1fms",
             method,
             path,
             status,
             elapsed * 1000,
-            extra={
-                "http_method": method,
-                "path": path,
-                "route": route,
-                "status": status,
-                "duration_ms": round(elapsed * 1000, 1),
-                "client_ip": client[0] if client else None,
-            },
+            extra=extra,
         )

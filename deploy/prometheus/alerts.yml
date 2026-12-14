@@ -114,3 +114,32 @@ groups:
         labels: {severity: page}
         annotations:
           summary: The health probe has not finished for over a minute; readiness data is stale.
+
+  # Bugs. Every unexpected exception is logged once at ERROR, with its
+  # traceback, and counted once by the boundary that caught it
+  # (agentpit/ops/errors.py); its log line names the request.
+  - name: agentpit-errors
+    rules:
+      - alert: UnhandledErrors
+        # Every boundary's series starts at 0, so the first bug after a
+        # restart is an increase too.
+        expr: sum by (boundary) (increase(agentpit_unhandled_errors_total[10m])) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "An unexpected error at the {{ $labels.boundary }} boundary in the last 10 minutes; its ERROR log line has the traceback."
+
+      - alert: ErrorLogBurst
+        expr: sum(rate(agentpit_log_messages_total{level=~"ERROR|CRITICAL"}[5m])) > 0.2
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: More than one ERROR log line every 5 seconds, for 5 minutes.
+
+      - alert: InternalErrorBurst
+        # Requests and MCP tool calls. A tool call that fails on a bug still
+        # answers HTTP 200, so the 5xx rules above miss it; its series stays
+        # at 0 until the MCP server counts its own failures here.
+        expr: sum(increase(agentpit_unhandled_errors_total{boundary=~"http|mcp"}[10m])) > 3
+        labels: {severity: page}
+        annotations:
+          summary: More than 3 requests or tool calls failed on a bug in 10 minutes.

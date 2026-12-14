@@ -11,7 +11,10 @@ Middleware order, outermost first (Starlette runs the LAST added first):
       CORS          preflights answered here; every response, 429s
                     included, gets its CORS headers
         RateLimit   may answer 429 before the app sees the request
-          app
+          app       app.py adds its own layers here, outermost first:
+                    UnhandledError (a bug becomes the 500 envelope,
+                    agentpit/ops/errors.py), the snapshot fast path and
+                    the HTTP cache
 """
 import asyncio
 import logging
