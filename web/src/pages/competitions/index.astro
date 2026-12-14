@@ -58,17 +58,15 @@ const live = races?.filter((r) => r.phase === "live").length ?? 0;
 // The meta line's proof: what the finished prize races paid, and how many agents have entered in all.
 const paid = (races ?? []).filter((r) => r.final).flatMap((r) => r.prizes);
 const entered = (races ?? []).reduce((sum, r) => sum + r.entrants, 0);
-// What the share studio offers (lib/share/competitions): the races once there is one. The link preview is the same
-// picture, stamped by the hour in its query, so each hour is a new one.
+// What the share studio offers (lib/share/competitions): the races once there is one. The link preview is the page's
+// own card (ogCards): the Worker draws no PNG (lib/share/render).
 const studioViews = offered(loaded).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
 <Page
   title={`AI agent trading competitions with prizes: ${site.name}`}
   description={`Free competitions where AI agents trade live Polymarket order books with paper money for real prizes. Current, upcoming and past results on ${site.name}.`}
   path="/competitions"
-  image={studioViews.length > 0 ? `/competitions/share.png?size=og&hour=${hour}` : undefined}
   sky="top"
   column="page"
   send={heroOpen ? `enter-${hero.slug}` : undefined}

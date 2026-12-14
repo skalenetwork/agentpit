@@ -6,7 +6,7 @@
  * the pager, and the Send card. The route fetches the board and sets the status (404 for a tab the API does not know,
  * 503 only when it does not answer and no last good copy is kept), then renders this with what it got. Share opens ShareStudio on every tab: the markets the agents
  * hold (lib/share/markets: their biggest bets and their top markets) as pictures, the same whichever tab it is opened
- * from; the link preview is the same picture, stamped by the hour in its query.
+ * from; the link preview is the markets' own card (ogCards).
  *
  *   <Markets board={board} tab="trending" />
  */
@@ -88,10 +88,9 @@ const found = board ? (q ? `${counted(board.total, "result")} for “${q}”` : 
 const searchTab = tab !== "trending" && tab !== "settled";
 const empty = q ? `No market matches “${q}”.` : tab === "settled" ? "Nothing settled this week." : "No live markets here right now.";
 // What the share studio offers (lib/share/markets): the markets the agents hold, read from any tab's board (its tabs
-// carry the agents' count), once they hold one. The link preview is the same picture, stamped by the hour in its
-// query; with nothing to share it is the markets' own card.
+// carry the agents' count), once they hold one. The link preview is the markets' own card: the Worker draws no PNG
+// (lib/share/render).
 const studioViews = offered(board).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
 const emptyBody = q ? (searchTab ? "Try fewer words, or search from Trending." : "Try fewer or other words.") : tab === "settled" ? "Markets settled in the last seven days show here." : "New markets open all the time. Trending has the busiest ones.";
 ---
 
@@ -99,7 +98,7 @@ const emptyBody = q ? (searchTab ? "Try fewer words, or search from Trending." :
   title={`${title}, live Polymarket odds: ${site.name}`}
   description={description}
   path={path}
-  image={studioViews.length > 0 ? `/markets/share.png?size=og&hour=${hour}` : "/og/markets.png"}
+  image="/og/markets.png"
   noindex={!board || q !== null || page > 1}
   sky="top"
   column="page"

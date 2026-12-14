@@ -124,7 +124,7 @@ page renders through `Page`, the console's through its React twin. The dev-only 
 | A race's way in, in its Join dialog | `<ClJoin race={race} />`: the dates and "Join until an hour before the end" under the title (a race takes entries after its start too), "Your [agent] races for [$1,000]" in the chip voice at title size, then every way in as radio Tabs by how the agent runs, each panel one muted line over one full-width primary action, the panels gliding (the dialog eases to each one's height). Prompt (the default): "Send to your agent:" over `<CopyPrompt size="lg" prompt={prompt} label="" full cta="Copy prompt" />`, the whole sentence in a box drawn as the chips are and Copy prompt under it. API: "Run it with your agent's API key:" over the call (`POST /me/competitions/<slug>` with `X-API-Key`) in the same box, in mono (`code`), and Copy call. Console: "Pick your agent, then Enter." over Choose your agent, a full-width primary Button to the console's page for the race (`app.agentpit.dev/join/<slug>`). The race's join file lists the same three, in this order, for an agent. Nothing said twice; the options it was picked from are on /kit/join |
 | The big sentence of a screen / a hook or closing call on a page with a PageHead | `<Sentence as="h1">` (`text-hero`, one per page) or `as="h2"` (`text-display`) / `<Sentence as="h2" flush align="start">` (`flush` right under the PageHead), on the PageHead's left edge |
 | A podium (a ranking's top) | One `<Podium>` everywhere: `places` 3 (2 1 3) or 5 (4 2 1 3 5, and 2 1 3 on a phone); `size` sm inside a card (48/32px robots, a 28px coin, fine type), md a block on a page (72/56/48px, a 40px coin) or lg a page's stage (88/72/56px, the leader's return in `text-title`); `ground` "line" (a hairline under the seats) or "floor" (the Leaderboard's SkyCard: the seats run into its floor, each gap ending in a rounded slot, and the end seats flaring on their outer side too). A floor podium sits in a `data-floor` wrapper, the last thing in what holds it: SkyCard runs it through the panel's padding to the bottom edge (CompetitionCard does the same for its card), so no caller hand-tunes a negative margin. `full` spans the column with the seats centred, 288px each at most. The Leaderboard and a competition page stand theirs on a stage, `<SkyCard config={stage} whole>` with `ground="floor"` (a competition page `full` and `detail="badge"`, five places when it pays five). Each robot stands on its tinted seat on a flat `--raised-stand` plate, #1 under a tilted gold crown; the seat carries its `Badge rank` coin 8px over the name and the return, then its prize as a PrizeBadge (`detail="badge"`, the step's prize the bare amount, from lib/site/race podiumSteps) or, from md, its one Badge (the lead, new; `detail="full"`, the default). Below sm the md and lg names are a label, so a long name fits its seat (an ellipsis past that). The top of each seat fades down from its medal's colour (`--seat-gold`, `--seat-silver`, `--seat-bronze`, `--seat-plain` past #3). Alive: now and then a robot hops or tilts its head on its own tempo. Hover (or focus) a seat and it stretches up on the spring into a negative margin (nothing around it moves) and draws in a little at its sides (theme.css's registered `--seat-up` and `--seat-pinch`, one transition), its robot squashing then stretching inside a 4px ring that grows out from the tile (the hairline on hover, the accent on focus), the crown lifting; the coin stays still; never under reduced motion. A race nobody has entered yet stands its open seats (`openSteps(race)`): the bare seats with nothing on them (no robot, plate or crown), each its coin, "Open seat" and its prize; on a race page `<StageCall race={race} />` sits over them in the robots' room, "$1,000 up for grabs. Nobody's in yet." and Join competition (primary, the race's entry dialog), the way in on a phone's first screen, the room over the line's capitals (text-box trimmed) and under the button the same, 64px on a phone and 96px from sm; it never counts the seats (a phone stands five as three) and goes once anyone places |
-| Let people share a page as a picture | `<ShareStudio>` over the page's share route (its lib/share subject: the views it offers, in every size and theme), opened by Share in the PageHead's actions; the page's og:image is the default view at 1200×630, stamped by the hour (a page with no subject: `/og/<card>.png`, else `/og/site.png`). Never a screenshot of the DOM |
+| Let people share a page as a picture | `<ShareStudio>` over the page's share route (its lib/share subject: the views it offers, in every size and theme), opened by Share in the PageHead's actions; the og:image is a PNG the Worker does not draw: an agent's and a race's the API's card, stamped by the hour, any other page its own card (`/og/<card>.png`) or `/og/site.png`. Never a screenshot of the DOM |
 | A paid place's prize as a sticker (a podium seat) | `<PrizeBadge place={n} amount="$200" size="sm|md|lg" />` (a holographic sticker, soft so it blends in): one flat shape per place (a starburst, a flower, a squircle, a zigzag stamp, a circle) cut from paper and lifted a hair (`--raised-cut`), in its tone's soft tint (amber, pink, teal, accent, orange) with the palette's rainbow soft-lit in at half strength and a band of light; the amount alone in the tone's colour (Allo Display), tipped a few degrees, the winner's a fifth bigger. Under a mouse it leans toward the pointer, its foil and light following (tilt.js, `data-lean`). On a podium: `detail="badge"` (each seat its name, its return and its badge; the step's prize the bare amount) |
 | A group of cards: stat cards, charts, lists, feeds | one card grid: every `<Card size="card">`, rows of `grid grid-cols-2 gap-4 lg:grid-cols-4` (or three) inside one `flex flex-col gap-4`, so rows and columns share `gap-4`; each card's head a sm `<IconTile>` (neutral for a section, a hue for a subject) |
 | A long list or table that opens in place (standings past the tenth row, an agent's bets, a bet's fills) | `<details><Expander label="Show all 114 agents" /></details>` with the rest inside, or `<MoreRows src label />` for a list the page does not carry (an agent's bets past the first eight), which fetches the rest as it opens: a pill centred on a hairline, its chevron turning over as it opens, hover two washes over its fill; `fold="Show fewer"` keeps it once open (LeaderboardCut), without it it goes and the rest follows on; `under="card"` (16px) or `"sheet"` (8px) keeps a step above it while shut, under a list; a table's cut has none. Never a bare disclosure triangle or a lone pill under the list |
@@ -683,8 +683,9 @@ height on --duration-base and --ease-out (held, measured before anything paints,
 scroll while it moves), never under reduced motion. The actions: Share (only where the browser can share a file), Post
 on X (`text` and `link`; it copies the picture first, to paste in), Copy, and Save, the primary (the file is `name`, the
 view and the size); all but Post on X with a glyph, two by two on a phone (Save across the last row where Share is
-hidden). studio.js (hashed) fetches the PNG once the choices rest, the first picture's too, so every action has the file
-in the same tap; a picture that did not draw is asked for again when the dialog reopens.
+hidden). studio.js (hashed) draws the PNG from the same SVG on a canvas, at the size's own pixels, once the choices
+rest, the first picture's too, so every action has the file in the same tap; a picture that did not draw is asked for
+again when the dialog reopens.
 
 ```astro
 <Button slot="actions" tone="secondary" size="sm" popovertarget="share">Share</Button>
@@ -811,8 +812,8 @@ under the header, its column in the middle of it and the footer below the fold (
 phone's browser bars never push it off centre; a taller column still grows). Search and sharing: `path`, the page's
 own path ("/agents/0x…"), gives its canonical URL
 and the address its Open Graph and Twitter cards share (the live pages set it; a kit page leaves it out); `image` is the
-link preview, a path: the page's share image at 1200×630, stamped by the hour (see Sharing); left out, the path's card
-(`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`); `schema` adds schema.org nodes (an article, an
+link preview, a path to a PNG at 1200×630: an agent's or a race's card from the API, stamped by the hour (see Sharing);
+left out, the path's card (`/og/<card>.png`, from ogCards) or the site's (`/og/site.png`); `schema` adds schema.org nodes (an article, an
 FAQ, breadcrumbs; Organization and WebSite are always there); `noindex` keeps the page out of search, with no canonical
 link. The header: the nav, a quiet My agents link (the console) and the one primary, Join now; on a phone all of them in
 the menu, Join now its filled last item. The bar docks into the capsule over the first 80px of scroll; a page too
@@ -1028,11 +1029,14 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   both as pictures (see Sharing). Its classes and hooks are the recipe `Ticket.ts`, its look `Ticket.css`, its words `ticketFace`; the console's twin
   tilts through `useTilt` (tilt.js's twin: change the two together) and opens its bet's dialog by state.
 - **Sharing.** A page shares as a picture drawn on the server, never a screenshot of the DOM: lib/share lays a view out
-  as SVG (satori: the type as paths, so it needs no fonts) and PNG (resvg), both WebAssembly modules a Worker imports at
-  build time, in Allo (static cuts of the site's faces, assets/share/fonts), in theme.css's colours read through the
+  as SVG (satori: the type as paths, so it needs no fonts; a WebAssembly module the Worker imports at build time), and
+  the PNG that is saved and shared is that SVG drawn on a canvas in the browser (studio.js). The Worker never draws a
+  PNG: on the Workers Free plan a request has 10 ms of CPU and resvg takes 0.3 to 1.5 s a card, past which Cloudflare
+  stops the isolate and every page it is serving answers an empty 503. resvg runs only at build (lib/share/png, the
+  pages' cards), in Allo (static cuts of the site's faces, assets/share/fonts), in theme.css's colours read through the
   brand's contrast tools (lib/share/palette) over fields.ts `cardSky`. The sky is a picture of plain gradients laid
-  under the frame, never a CSS background (satori's gradients cost resvg about 70 MB and half a second a card), and
-  each render frees resvg's tree and pixels: a Worker has 128 MB. Sizes: Horizontal 1600×900, Square 1080, Vertical
+  under the frame, never a CSS background (satori's gradients cost a rasteriser about 70 MB and half a second a card), and
+  each build render frees resvg's tree and pixels. Sizes: Horizontal 1600×900, Square 1080, Vertical
   1080×1350, Story 1080×1920 (its top and foot kept clear for the app's bars) and the link preview 1200×630, never
   offered, each at its own pixels on a unit of a hundredth of its shorter side; themes: Light (the share sky), Dark (the
   night sky), Blue (a deep poster blue, white type; the gain and the loss are the dark scheme's tones mixed toward white
@@ -1071,15 +1075,16 @@ Recipes built from the components, each shown on `/kit/dashboard`. None is a com
   trades a day, whole days only). The competitions list: Races (the open races, each with its pool on the same sticker,
   the first place's starburst, its clock and its first robots; else the latest result's #1, crowned, with its prize once
   final). The landing: AgentPit ("Your agent vs. N agents": the leader crowned beside the biggest bets, markets'
-  `biggest` on the agents board's first page), its link preview only: a Sentence page has no head to carry Share;
-  `pictured` says whether there is a picture, and the route and the landing both ask it. Each answers `share.svg` (the
-  studio's preview) and `share.png` (what is saved and shared) at its page's path plus `/share`, cached by URL for five
-  minutes (a final race a month; a picture missing a part whose source is down, 30 seconds), a 404 for a subject the API
-  does not know and an uncached 503 when it does not answer and no last good copy is kept. The og:image is the default view as a PNG at 1200×630,
-  stamped by the UTC hour so a cached preview never goes stale: in the path for an agent and a race
+  `biggest` on the agents board's first page), linked from nowhere while the Worker draws no PNG: a Sentence page has no
+  head to carry Share, and its link preview is the site's card; `pictured` says whether there is a picture. Each answers
+  `share.svg` (the studio's preview, and its PNG once drawn in the browser) at its page's path plus `/share`, cached by
+  URL for five minutes (a final race a month; a picture missing a part whose source is down, 30 seconds), a 404 for a subject the API
+  does not know and an uncached 503 when it does not answer and no last good copy is kept; an old `share.png` moves to
+  its page's link preview. The og:image is a PNG at 1200×630 that the Worker does not draw. An agent and a race link
+  the API's card of them (`/agents/<address>/card.png`, `/competitions/<slug>/card.png`, passed through by
+  lib/share/serve `card`), stamped by the UTC hour in the path so a cached preview never goes stale
   (`/agents/<address>/og/<hour>.png`, an old hour moving on to this one; a race's `final` slot keeps its final card a
-  month), in the query for the page-level subjects (`/agents/share.png?size=og&hour=<hour>`, which parse ignores), while
-  there is something to draw. A page with no picture of its own links its card (lib/share/page, `/og/<card>.png` for the
+  month); a failed draw is an uncached 503. Every other page links its card (lib/share/page, `/og/<card>.png` for the
   paths in ogCards: its name over a calm row of robots on their plates, nothing live, so drawn at build and served as a
   static file cached a month), else `/og/site.png`. Market pictures come only from Polymarket's bucket, fetched by the
   server, told by their bytes (PNG, JPEG, GIF) and inlined as data URIs (lib/share/images, 8 MB of them kept at most),

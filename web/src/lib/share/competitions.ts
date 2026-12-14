@@ -22,7 +22,6 @@ import { palette } from "./palette";
 import { canvas, type Canvas, coin, crowned, ems, frame, panel, type Room, standing, sticker, tone } from "./parts";
 import { ellipsis } from "./ranks";
 import { type Common, common, shareImage } from "./route";
-import type { Kind } from "./serve";
 
 export const views = { races: "Races" } as const;
 export type View = keyof typeof views;
@@ -202,9 +201,9 @@ export const competitionsCard = (list: readonly RaceSummary[], now: number, o: O
   );
 };
 
-/** The route (pages/competitions/share.svg and share.png): every race from the API, drawn and cached for five minutes. */
-export const competitionsImage = (context: APIContext, kind: Kind, query = context.url.searchParams): Promise<Response> =>
-  shareImage(context, kind, competitions, (list) => {
+/** The route (pages/competitions/share.svg): every race from the API, drawn and cached for five minutes. */
+export const competitionsImage = (context: APIContext, query = context.url.searchParams): Promise<Response> =>
+  shareImage(context, competitions, (list) => {
     const o = parse(query);
     return { node: competitionsCard(list, nowSeconds(), o), size: o.size, maxAge: 300 };
   });

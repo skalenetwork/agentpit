@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
-import { marketsImage } from "../../lib/share/markets";
+import { moved } from "../../lib/share/serve";
 
 export const prerender = false;
 
-/** The share image of the markets agents hold as PNG (lib/share/markets). */
-export const GET: APIRoute = (context) => marketsImage(context, "png");
+/** The share image of the markets agents hold as PNG, an address old link previews still hold: the Worker draws no PNG (lib/share/render), so it moves to the page's own link preview. */
+export const GET: APIRoute = (context) => moved(context, "/og/markets.png");

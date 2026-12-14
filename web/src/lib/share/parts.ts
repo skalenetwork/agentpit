@@ -11,7 +11,7 @@
  */
 import logo from "@agentpit/brand/system/logo.svg?raw";
 import skale from "@agentpit/brand/system/skale.svg?raw";
-import { robot as drawRobot } from "../robot";
+import { robot as drawRobot, unmasked } from "../robot";
 import { prizeShape, shapes } from "../site/prizes";
 import { type Shape, type Size, shapeOf, sizes } from "./formats";
 import { box, type Child, type Node, pic, svgUri } from "./h";
@@ -165,7 +165,7 @@ export const frame = (c: Canvas, text: FrameText, view: (room: Room) => Child): 
 
 /** A robot in its 26% tile. */
 export const robot = (c: Canvas, address: string, s: number): Node => {
-  const art = drawRobot(address) ?? "";
+  const art = unmasked(drawRobot(address) ?? "");
   return pic(svgUri(art), s, s, {
     borderRadius: s * 0.26,
     boxShadow: c.p.night ? `0 0 0 ${Math.max(1, s * 0.012)}px rgba(255, 255, 255, 0.1), 0 ${s * 0.06}px ${s * 0.16}px rgba(0, 0, 0, 0.45)` : `0 ${s * 0.04}px ${s * 0.12}px rgba(11, 26, 74, 0.16)`,

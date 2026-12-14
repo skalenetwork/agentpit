@@ -16,5 +16,7 @@
   Cache-Control: public, max-age=2592000
 /og/stats.png
   Cache-Control: public, max-age=2592000
+/og/competitions.png
+  Cache-Control: public, max-age=2592000
 /og/site.png
   Cache-Control: public, max-age=2592000

@@ -18,7 +18,6 @@ import { asOf, crowd } from "./page";
 import { palette } from "./palette";
 import { type Canvas, canvas, frame, panel, type Room, trend } from "./parts";
 import { type Common, common, shareImage } from "./route";
-import type { Kind } from "./serve";
 
 export const views = { numbers: "Numbers" } as const;
 export type View = keyof typeof views;
@@ -180,14 +179,13 @@ export const statsCard = (data: Arena, now: number, o: Options): Node => {
 };
 
 /**
- * The route (pages/stats/share.svg and share.png): the days and the leaderboard from the API, drawn and cached for
+ * The route (pages/stats/share.svg): the days and the leaderboard from the API, drawn and cached for
  * five minutes. The days are the image (without them, a 503); without the leaderboard the agents' tile is drawn with
  * no robots and cached for 30 seconds only, so it is soon redrawn whole.
  */
-export const statsImage = (context: APIContext, kind: Kind, query = context.url.searchParams): Promise<Response> =>
+export const statsImage = (context: APIContext, query = context.url.searchParams): Promise<Response> =>
   shareImage(
     context,
-    kind,
     async () => {
       const [days, agents] = await Promise.all([stats(), leaderboard()]);
       return days ? { days, agents } : undefined;

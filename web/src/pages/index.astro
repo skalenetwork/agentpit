@@ -3,8 +3,8 @@
  * /: the landing (components/site/Landing), on the board of markets agents hold, the stats, the competitions and the
  * leaderboard: its first sentence at the size of the ones under it, with the agents' bets scattered round it as tickets
  * (TicketScatter, from the same board). The schema keeps the app's features and the FAQ. The link preview is the
- * landing's picture (lib/share/home), stamped by the hour in its query, so each hour is a new one; the landing has no
- * Share of its own (a Sentence page has no head to carry it). Not cached while any source is missing.
+ * site's card (Page): the Worker draws no PNG (lib/share/render), and the landing has no Share of its own (a Sentence
+ * page has no head to carry it). Not cached while any source is missing.
  */
 import Landing from "../components/site/Landing.astro";
 import TicketScatter from "../components/site/TicketScatter.astro";
@@ -12,7 +12,6 @@ import { questions } from "../content/home";
 import { paperBalance } from "../content/measurements";
 import { identity, site } from "../content/site";
 import { competitions, leaderboard, marketBoard, stats } from "../lib/api";
-import { pictured } from "../lib/share/home";
 import { tickets } from "../lib/site/tickets";
 import { application, faq } from "../lib/seo";
 
@@ -21,11 +20,8 @@ export const prerender = false;
 const now = Date.now() / 1000;
 const [held, days, list, agents] = await Promise.all([marketBoard({ tab: "agents", q: null, page: 1 }), stats(), competitions(), leaderboard()]);
 if (!held?.cards.length || !days || !list || !agents) Astro.cache.set(false);
-// The link preview: the landing's picture by the hour, while it has a leader or a ticket to draw; else the site's card.
 // The bets as tickets: the first screen's (TicketScatter), and below lg the ones it leaves out drift between the sentences.
 const set = tickets(held);
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
-const image = pictured(held, agents) ? `/share.png?size=og&hour=${hour}` : undefined;
 // The live home's schema: the app and its features, and the FAQ.
 const schema = [
   application(identity(), [
@@ -41,6 +37,6 @@ const schema = [
 ];
 ---
 
-<Landing data={{ held, days, list, agents, now }} title={`${site.name}: ${site.tagline}`} path="/" image={image} schema={schema} hero="display" drift={set.slice(5, 11)}>
+<Landing data={{ held, days, list, agents, now }} title={`${site.name}: ${site.tagline}`} path="/" schema={schema} hero="display" drift={set.slice(5, 11)}>
   <TicketScatter slot="decor" set={set} now={now} />
 </Landing>

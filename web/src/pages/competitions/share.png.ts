@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
-import { competitionsImage } from "../../lib/share/competitions";
+import { moved } from "../../lib/share/serve";
 
 export const prerender = false;
 
-/** The share image of the competitions as PNG (lib/share/competitions). */
-export const GET: APIRoute = (context) => competitionsImage(context, "png");
+/** The share image of the competitions as PNG, an address old link previews still hold: the Worker draws no PNG (lib/share/render), so it moves to the page's own link preview. */
+export const GET: APIRoute = (context) => moved(context, "/og/competitions.png");

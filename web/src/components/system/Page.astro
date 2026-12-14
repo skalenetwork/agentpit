@@ -74,9 +74,9 @@ interface Props {
    */
   path?: string;
   /**
-   * The link preview (Open Graph and Twitter), a path: the page's own share picture at 1200x630 (lib/share), stamped by
-   * the hour (an agent's and a race's in the path, every other page's in its query); else the path's card (ogCards,
-   * /og/<name>.png) or the site's (/og/site.png).
+   * The link preview (Open Graph and Twitter), a path to a PNG at 1200x630: an agent's or a race's card from the API,
+   * stamped by the hour in the path (lib/share/serve, card); else the path's card (ogCards, /og/<name>.png, drawn at
+   * build) or the site's (/og/site.png).
    */
   image?: string;
   /** Extra schema.org nodes for this page (an article, an FAQ, breadcrumbs); Organization and WebSite are always there. */

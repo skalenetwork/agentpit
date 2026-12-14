@@ -8,7 +8,7 @@
  *     band.
  * Options are closed lists (parse); title is the one free text (marketing's headline), cut to 64 characters, and keys
  * it does not know (the link preview's hour) are left alone. The page sets up its studio from views, defaultView,
- * offered, placesOf and shareText; ownerImage is the routes' one answer (pages/owners/[name]/share.svg and share.png).
+ * offered, placesOf and shareText; ownerImage is the routes' one answer (pages/owners/[name]/share.svg).
  */
 import type { APIContext } from "astro";
 import { pct, shortDay, signedDollars } from "@agentpit/brand/format";
@@ -23,7 +23,7 @@ import { asOf } from "./page";
 import { type Canvas, canvas, coin, crownRise, crowned, fitText, frame, panel, type Room, standing, standingH, tile, tileHeight, tone, widest } from "./parts";
 import { type Entry, ellipsis, table } from "./ranks";
 import { type Common, common, shareImage } from "./route";
-import { gone, type Kind } from "./serve";
+import { gone } from "./serve";
 
 export const views = { summary: "Summary", agents: "Agents" } as const;
 export type View = keyof typeof views;
@@ -191,12 +191,11 @@ export const ownerCard = (page: OwnerPage, now: number, o: Options): Node => {
 };
 
 /** An owner's share image, as SVG or PNG: from the API, drawn as the query asks, cached for five minutes. */
-export const ownerImage = (context: APIContext, kind: Kind): Promise<Response> => {
+export const ownerImage = (context: APIContext, ): Promise<Response> => {
   const name = context.params.name ?? "";
   if (!OWNER.test(name)) return Promise.resolve(gone(404));
   return shareImage(
     context,
-    kind,
     () => owner(name),
     (page) => {
       const o = parse(context.url.searchParams, page);

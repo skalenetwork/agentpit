@@ -1,13 +1,15 @@
 /**
- * The share images' renderer: a view's elements to SVG (satori: layout, and the type turned to paths, so the SVG
- * needs no fonts) and the SVG to PNG (resvg). Both run as WebAssembly modules imported at build time, the only way a
- * Cloudflare Worker runs WebAssembly, and start once per isolate. satori stays on 0.32, the last release before it
- * loads HarfBuzz from a URL at import (a Worker has none). The type is Allo, as static cuts of the site's variable faces
- * (assets/share/fonts, made with fontTools' instancer: UI at the reading, medium and semibold weights, Display at
- * 470, 500 and 600 with ROND at rest), since satori reads neither variable fonts nor WOFF2.
+ * The share images' renderer: a view's elements to SVG (satori: layout, and the type turned to paths, so the SVG needs
+ * no fonts). satori's layout engine runs as a WebAssembly module imported at build time, the only way a Cloudflare
+ * Worker runs WebAssembly, and starts once per isolate. satori stays on 0.32, the last release before it loads HarfBuzz
+ * from a URL at import (a Worker has none). The type is Allo, as static cuts of the site's variable faces
+ * (assets/share/fonts, made with fontTools' instancer: UI at the reading, medium and semibold weights, Display at 470,
+ * 500 and 600 with ROND at rest), since satori reads neither variable fonts nor WOFF2.
+ *
+ * The Worker draws SVG only. A PNG takes resvg 0.3 to 1.5 s of CPU, and the Workers Free plan allows 10 ms a request:
+ * past it Cloudflare stops the isolate, and every page it was serving answers an empty 503. So the share studio turns
+ * the SVG into a PNG in the browser (scripts/studio.js), and a PNG is drawn on the server only at build (png.ts).
  */
-import { initWasm, Resvg } from "@resvg/resvg-wasm";
-import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?module";
 import satori, { init } from "satori/standalone";
 import yoga from "satori/yoga.wasm?module";
 import display470 from "../../assets/share/fonts/display-470.woff?inline";
@@ -25,8 +27,7 @@ let fonts: { name: string; data: ArrayBuffer; weight: 400 | 500 | 600; style: "n
 
 const start = () =>
   (ready ??= (async () => {
-    // A dev server's reload keeps the isolate: resvg refuses a second start, and the first one still stands.
-    await Promise.all([init(yoga), initWasm(resvgWasm).catch((error: Error) => (/already/i.test(error.message) ? undefined : Promise.reject(error)))]);
+    await init(yoga);
     fonts = [
       { name: "UI", data: bytes(ui440), weight: 400, style: "normal" },
       { name: "UI", data: bytes(ui500), weight: 500, style: "normal" },
@@ -41,24 +42,4 @@ const start = () =>
 export const toSvg = async (node: Node, w: number, h: number): Promise<string> => {
   await start();
   return satori(node as never, { width: w, height: h, fonts });
-};
-
-/**
- * The view as PNG, w by h. resvg's tree and its pixels live in its WebAssembly memory until freed, and that memory never
- * shrinks: left to the garbage collector they pile up a render at a time (an og card's pixels are 3 MB) until the
- * isolate runs out. So both are freed here, the PNG being a copy in JavaScript's memory.
- */
-export const toPng = async (node: Node, w: number, h: number): Promise<Uint8Array> => {
-  const svg = await toSvg(node, w, h);
-  const tree = new Resvg(svg, { fitTo: { mode: "width", value: w } });
-  try {
-    const pixels = tree.render();
-    try {
-      return pixels.asPng();
-    } finally {
-      pixels.free();
-    }
-  } finally {
-    tree.free();
-  }
 };

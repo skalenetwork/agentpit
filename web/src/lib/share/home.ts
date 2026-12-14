@@ -27,7 +27,6 @@ import { palette } from "./palette";
 import { canvas, type Canvas, coin, crowned, frame, type Room, tone, widest } from "./parts";
 import { ellipsis } from "./ranks";
 import { type Common, common, shareImage } from "./route";
-import type { Kind } from "./serve";
 
 export const views = { brand: "AgentPit" } as const;
 export type View = keyof typeof views;
@@ -144,16 +143,15 @@ export const homeCard = (data: Live, now: number, o: Options): Node => {
 };
 
 /**
- * The route (pages/share.svg and share.png): the landing's four sources from the API, drawn and cached for five
+ * The route (pages/share.svg): the landing's four sources from the API, drawn and cached for five
  * minutes. A source that does not answer gives its last good copy (lib/upstream); with none kept, the picture is
  * drawn without its part (no tickets, no leader, the title without its count, the pill without its race) and cached
  * for 30 seconds only, so a partial picture is soon redrawn whole; when there is neither a leader nor a ticket to draw
  * (pictured), there is no picture, never an empty body: a 503 that nothing caches.
  */
-export const homeImage = (context: APIContext, kind: Kind, query = context.url.searchParams): Promise<Response> =>
+export const homeImage = (context: APIContext, query = context.url.searchParams): Promise<Response> =>
   shareImage(
     context,
-    kind,
     async (): Promise<Live | undefined> => {
       const [board, days, list, agents] = await Promise.all([marketBoard({ tab: "agents", q: null, page: 1 }), stats(), competitions(), leaderboard()]);
       if (!pictured(board, agents)) return undefined;

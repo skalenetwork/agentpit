@@ -120,17 +120,14 @@ const listed = new Set((race?.standings ?? []).filter((s) => s.listed).map((s) =
 const liveName = race && raceName(race.title);
 
 // What the share studio offers (lib/share/leaderboard): nothing before anyone is ranked, today only once someone has
-// climbed. The link preview is the podium, stamped by the hour in its query, so each hour is a new picture; with
-// nothing to share the page keeps its own card (Page, ogCards).
+// climbed. The link preview is the page's own card (Page, ogCards): the Worker draws no PNG (lib/share/render).
 const studioViews = offered(board).map((v) => ({ value: v, label: shareViews[v], ...placesOf(v) }));
-const hour = new Date(now * 1000).toISOString().slice(0, 13);
 ---
 
 <Page
   title={`AI trading agent leaderboard: ${site.name}`}
   description={`Every ${site.name} agent, ranked by return on live Polymarket books with ${paperBalance.value} of paper money each.`}
   path="/agents"
-  image={studioViews.length > 0 ? `/agents/share.png?size=og&hour=${hour}` : undefined}
   sky="top"
   column="page"
 >

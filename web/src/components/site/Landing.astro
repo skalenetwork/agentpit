@@ -14,11 +14,10 @@
  * hero="display" sets the first sentence at the size of the ones under it, a quieter first screen for the tickets to
  * share. drift hangs up to six more below lg (TicketDrift, in each Sentence's gap slot), in the gaps between the
  * sentences and after the last, where the first screen's layer has no sides. Every part is placed by the style alone,
- * so the page loads into its final layout. image is the link preview (Page's og:image; on / the landing's own picture,
- * lib/share/home).
+ * so the page loads into its final layout. image is the link preview (Page's og:image; left out on /, which links the
+ * site's card).
  *
- *   <Landing data={{ held, days, list, agents, now }} title="AgentPit: …" path="/" image="/share.png?size=og"
- *     schema={schema} />
+ *   <Landing data={{ held, days, list, agents, now }} title="AgentPit: …" path="/" schema={schema} />
  */
 import Chip from "../system/Chip.astro";
 import CopyPrompt from "../system/CopyPrompt.astro";
