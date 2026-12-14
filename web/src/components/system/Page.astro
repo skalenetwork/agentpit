@@ -28,13 +28,14 @@
  * filled at its foot. So a PageHead never repeats it (its actions stay secondary).
  *
  * Scripts are inline copies of files already hashed in astro.config.ts (field.js for the sky, reveal.js for Sentence
- * pages), so the CSP does not change. No processed <script>, no style="" and no define:vars.
+ * pages), minified at build (lib/scripts.ts), so the CSP does not change. No processed <script>, no style="" and no
+ * define:vars.
  */
 import { Font } from "astro:assets";
 import { Menu, X } from "@lucide/astro";
 import { page, pageBody } from "@agentpit/brand/system/components/Page.ts";
 // The mark and SKALE's wordmark, one file each for the site and the console (Page.tsx draws the same two).
-import Logo from "@agentpit/brand/system/logo.svg";
+import logo from "@agentpit/brand/system/logo.svg?raw";
 import Skale from "@agentpit/brand/system/skale.svg";
 import "../../styles/system.css";
 import { canonical, cta, footer, identity, legal, nav, ogCards, site } from "../../content/site";
@@ -105,6 +106,9 @@ const lit = sky === "top" && LIT_TOP;
 // field.js draws every lit field on a page from one copy: the lit top carries it, so a Send card under it need not.
 const scripts = Astro.locals as { skyScript?: boolean };
 if (lit) scripts.skyScript = true;
+// The mark is drawn once, in the header (its file's paths, as #logo-mark); the footer's watermark reuses it with <use>.
+const opened = logo.indexOf(">") + 1;
+const mark = { viewBox: logo.slice(0, opened).split('viewBox="')[1]?.split('"')[0], drawing: logo.slice(opened, logo.lastIndexOf("</svg>")) };
 ---
 
 <!doctype html>
@@ -193,7 +197,7 @@ if (lit) scripts.skyScript = true;
       <div class={p.capsule.className} {...p.capsule.hooks}>
         {/* The name as the link's own text (not an aria-label), so search engines read the brand on every page. */}
         <a class={p.logo.className} href="/" {...p.logo.hooks}>
-          <Logo class={p.mark.className} aria-hidden="true" />
+          <svg class={p.mark.className} viewBox={mark.viewBox} fill="currentColor" aria-hidden="true"><g id="logo-mark" set:html={mark.drawing} /></svg>
           <span class="sr-only">{site.name}</span>
         </a>
         <div class={p.end.className}>
@@ -293,7 +297,7 @@ if (lit) scripts.skyScript = true;
           <a class={p.noteLink.className} href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
         </p>
         <div class={p.watermark.className} aria-hidden="true" {...p.watermark.hooks}>
-          <Logo class={p.watermarkMark.className} />
+          <svg class={p.watermarkMark.className} viewBox={mark.viewBox} fill="currentColor"><use href="#logo-mark" /></svg>
         </div>
       </div>
     </footer>

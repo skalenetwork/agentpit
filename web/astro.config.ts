@@ -2,15 +2,11 @@ import cloudflare from "@astrojs/cloudflare";
 import { cacheCloudflare } from "@astrojs/cloudflare/cache";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, envField, fontProviders } from "astro/config";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { routeRules } from "./src/lib/cache";
+import { browsers, hash, minified } from "./src/lib/scripts";
 
 const API = "https://api.agentpit.dev";
-const hash = (script: string) =>
-  `sha256-${createHash("sha256")
-    .update(readFileSync(new URL(`./src/scripts/${script}`, import.meta.url)))
-    .digest("base64")}` as const;
 
 export default defineConfig({
   site: "https://agentpit.dev",
@@ -25,6 +21,15 @@ export default defineConfig({
   vite: {
     plugins: [
       tailwindcss(),
+      // A page inlines its scripts as `scripts/<file>.js?raw`: served minified, the same text the CSP hashes below.
+      {
+        name: "agentpit:minified-scripts",
+        enforce: "pre",
+        load: {
+          filter: { id: /\/src\/scripts\/[\w.-]+\.js\?raw$/ },
+          handler: (id) => `export default ${JSON.stringify(minified(basename(id.replace(/\?raw$/, ""))))};`,
+        },
+      },
       // The share renderer (lib/share/render) imports its WebAssembly as `?module`, the only way a Worker takes it, and
       // only the Worker's build knows that import. The pages' link previews (pages/og) are drawn at build, where pages
       // prerender in Node: there the same import compiles the file itself.
@@ -38,7 +43,7 @@ export default defineConfig({
         },
       },
     ],
-    build: { cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"] },
+    build: { cssTarget: browsers },
   },
   markdown: { syntaxHighlight: false },
   security: {
