@@ -19,11 +19,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
 from agentpit.api.exception_handlers import (
     INTERNAL_ERROR,
     ErrorEnvelope,
     envelope,
+    internal_error,
     register_exception_handlers,
 )
 from agentpit.api.main import app
@@ -244,6 +246,32 @@ def test_a_bug_outside_the_boundary_is_logged_once_by_the_last_resort():
     assert err.request_id == "outer-request-1"  # type: ignore[attr-defined]
     assert errors.is_logged(caught.value)
     assert _count(metrics.UNHANDLED_ERRORS, "http") == bugs + 1
+    # Its access line reads like one the boundary answered.
+    (access,) = seen.access()
+    assert access.levelno == logging.WARNING
+    assert access.code == "internal_error"  # type: ignore[attr-defined]
+    assert getattr(access, "exception.type") == f"{__name__}.Boom"
+
+
+async def test_a_client_that_disconnects_is_not_a_bug():
+    async def gone(scope, receive, send):
+        raise ClientDisconnect()
+
+    boundary = errors.UnhandledErrorMiddleware(gone, respond=internal_error)
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    bugs = _count(metrics.UNHANDLED_ERRORS, "http")
+    with capture() as seen:
+        await boundary({"type": "http", "method": "POST", "path": "/order"}, receive, send)
+    assert sent == []  # nobody to answer
+    assert seen.at_error() == []
+    assert _count(metrics.UNHANDLED_ERRORS, "http") == bugs
 
 
 # --- the log-once filter ------------------------------------------------------

@@ -40,7 +40,7 @@ import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from agentpit.ops import logs, metrics, timing
+from agentpit.ops import errors, logs, metrics, timing
 
 access_log = logging.getLogger("agentpit.access")
 
@@ -128,8 +128,14 @@ class RequestContextMiddleware:
 
         try:
             await self.app(scope, receive, send_wrapper)
-        except Exception:
+        except Exception as exc:
             status_holder.setdefault("status", 500)
+            if timings.exception_type is None:
+                # Raised outside the error boundary, by a middleware around
+                # it: Starlette's last-resort handler answers it with the
+                # same 500 envelope, after this line is written.
+                timings.exception_type = errors.type_name(exc)
+                timings.code = timings.code or "internal_error"
             raise
         finally:
             metrics.IN_FLIGHT.dec()
