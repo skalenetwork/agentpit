@@ -1,0 +1,39 @@
+# Weekly, grouped. Prod takes no major versions this way: a Postgres major
+# needs a data migration, not a tag bump.
+#
+# No pip: requirements*.txt are locks made with
+# `uv pip compile --universal --python-version 3.13 --generate-hashes`, which
+# CI checks; Dependabot would rewrite them another way and fail that check.
+version: 2
+
+updates:
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: {interval: weekly, day: monday}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      prod-compose:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: {interval: weekly, day: monday}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # A Python minor moves by hand, with the locks' --python-version and
+      # ci.yml: some locked wheels do not exist for the next one yet.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
+    groups:
+      prod-images:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    groups:
+      actions:
+        patterns: ["*"]
