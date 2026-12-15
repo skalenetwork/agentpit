@@ -28,6 +28,7 @@ from agentpit.domain.exceptions import (
     SettlementPendingError,
     TradingPausedError,
 )
+from agentpit.ops import logs, metrics
 from agentpit.services.agent_accounts import AgentAccounts
 from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.leaderboard_service import RANK_FLOOR
@@ -64,7 +65,14 @@ def _error(result: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
-def _call(client: TestClient, key: str, method: str, params: dict[str, Any], name: str | None = None) -> Any:
+def _call(
+    client: TestClient,
+    key: str,
+    method: str,
+    params: dict[str, Any],
+    name: str | None = None,
+    request_id: str | None = None,
+) -> Any:
     meta = {"io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientCapabilities": {}}
     headers = {
         "Authorization": f"Bearer {key}",
@@ -72,6 +80,7 @@ def _call(client: TestClient, key: str, method: str, params: dict[str, Any], nam
         "MCP-Protocol-Version": MODERN,
         "Mcp-Method": method,
         **({"Mcp-Name": name} if name else {}),
+        **({"X-Request-ID": request_id} if request_id else {}),
     }
     body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {**params, "_meta": meta}}
     resp = client.post("/mcp", json=body, headers=headers)
@@ -446,19 +455,49 @@ def test_an_unknown_tool_is_not_found():
     assert _error(result)["code"] == "not_found"
 
 
-def test_a_crash_is_an_internal_error_that_keeps_its_traceback_in_the_log(monkeypatch, caplog):
+class _Seen(logging.Handler):
+    """Every record reaching the root logger, with the request id the
+    production handler would stamp on it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+        self.addFilter(logs.RequestIdFilter())
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+def test_a_crash_is_one_error_line_naming_its_cause_and_is_counted(monkeypatch):
     def broken(self, limit=10):
-        raise ZeroDivisionError("internal detail")
+        raise KeyError("internal detail")
 
     monkeypatch.setattr(AgentDesk, "leaderboard", broken)
     key = _agent().api_key
-    with caplog.at_level(logging.INFO, logger="agentpit.api.mcp_server"), TestClient(app) as client:
-        result = _call(client, key, "tools/call", {"name": "leaderboard", "arguments": {}}, "leaderboard")
+    crashes = metrics.UNHANDLED_ERRORS.labels("mcp")._value.get()
+    seen = _Seen()
+    with TestClient(app) as client:
+        logging.getLogger().addHandler(seen)
+        try:
+            result = _call(
+                client, key, "tools/call", {"name": "leaderboard", "arguments": {}}, "leaderboard",
+                request_id="mcp-crash-1",
+            )
+        finally:
+            logging.getLogger().removeHandler(seen)
 
+    # The client's answer is unchanged, and says nothing of the bug.
     assert _error(result) == {"code": "internal_error", "message": "Internal Server Error", "retry_after": None}
     assert "internal detail" not in result["content"][0]["text"]
-    [record] = [r for r in caplog.records if r.name == "agentpit.api.mcp_server" and r.levelno == logging.ERROR]
-    assert record.exc_info is not None
+    # One ERROR line, naming the tool's own exception rather than the SDK's
+    # wrapper, with its traceback and the request it belongs to.
+    [record] = [r for r in seen.records if r.levelno >= logging.ERROR]
+    line = json.loads(logs.JsonFormatter().format(record))
+    assert (line["msg"], line["boundary"], line["tool"]) == ("unhandled error", "mcp", "leaderboard")
+    assert line["exception.type"] == "KeyError"
+    assert "KeyError: 'internal detail'" in line["exc"]
+    assert line["request_id"] == "mcp-crash-1"
+    assert metrics.UNHANDLED_ERRORS.labels("mcp")._value.get() == crashes + 1
 
 
 def test_a_trade_retried_with_its_client_order_id_trades_once(house_book):
