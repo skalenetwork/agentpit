@@ -49,7 +49,7 @@ services:
   postgres:
     # An exact minor: a bare `postgres:16` would move to whatever 16.x is
     # newest the next time the image is pulled.
-    image: postgres:16.14
+    image: postgres:16.16
     container_name: agentpit-db
     restart: unless-stopped
     logging: *default-logging
@@ -187,7 +187,7 @@ services:
   # operator-specific and lives outside the repo.
   prometheus:
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.17.0
     container_name: agentpit-prometheus
     restart: unless-stopped
     logging: *default-logging
