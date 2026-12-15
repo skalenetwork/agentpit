@@ -21,6 +21,12 @@ SQL, so the header is safe on a public API.
 One `Timings` is created per request by `RequestContextMiddleware` and found
 through a context variable. Worker threads get a copy of the context, not of
 the object, so what they record lands on the request's own `Timings`.
+
+The same object carries what the access line needs from deeper down: the
+error code the response's envelope named, and the type of the exception the
+error boundary caught. A context variable set down there would never reach
+the middleware, because a task started in a copy of the context sets it in
+the copy; a field on this shared object does reach it.
 """
 import time
 from contextvars import ContextVar
@@ -37,6 +43,10 @@ class Timings:
     db_s: float = 0.0
     snap: str | None = None
     snap_s: float = 0.0
+    #: The error envelope's `code`, when the response is one.
+    code: str | None = None
+    #: `exception.type` of an exception the error boundary caught.
+    exception_type: str | None = None
 
     def header(self, now: float | None = None) -> str:
         now = time.perf_counter() if now is None else now

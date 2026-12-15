@@ -32,6 +32,7 @@ from agentpit.domain.exceptions import (
     TransactionInProgressError,
     TransactionPendingError,
 )
+from agentpit.ops import errors, logs, timing
 
 log = logging.getLogger(__name__)
 
@@ -108,11 +109,20 @@ def envelope(status: int, detail: Any, *, code: str | None = None, retry_after: 
 def error_response(
     status: int, detail: Any, *, code: str | None = None, headers: dict[str, str] | None = None
 ) -> JSONResponse:
+    """The envelope as a response. Every error answer goes through here, so
+    this is also where the request's access line learns the code."""
     retry = (headers or {}).get("Retry-After", "")
     retry_after = int(retry) if retry.isdigit() else None
-    return JSONResponse(
-        status_code=status, content=envelope(status, detail, code=code, retry_after=retry_after), headers=headers
-    )
+    body = envelope(status, detail, code=code, retry_after=retry_after)
+    holder = timing.current.get()
+    if holder is not None:
+        holder.code = body["code"]
+    return JSONResponse(status_code=status, content=body, headers=headers)
+
+
+def internal_error() -> JSONResponse:
+    """The 500 for a bug: the envelope, and nothing about the error itself."""
+    return error_response(500, INTERNAL_ERROR)
 
 # A 422 names what was wrong, not what was sent: FastAPI's default handler
 # copies each offending value back (`input`), so a large invalid body came
@@ -141,10 +151,23 @@ def register_exception_handlers(app: FastAPI) -> None:
         return error_response(exc.status_code, exc.detail, headers=headers)
 
     @app.exception_handler(Exception)
-    async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
-        """A bug: the envelope instead of a bare text 500. Starlette still
-        re-raises after this answers, so the traceback is logged as before."""
-        return error_response(500, INTERNAL_ERROR)
+    async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+        """The last resort, in Starlette's outermost layer.
+
+        A bug in a route is answered and logged by `UnhandledErrorMiddleware`
+        (agentpit/ops/errors.py), further in. What gets out here either failed
+        after its response started, which that middleware has already logged,
+        or was raised by a middleware outside it, which is logged here, once,
+        with the request id. This answer goes out without the CORS and
+        request-id headers: those layers are inside this one. Starlette
+        re-raises afterwards, and the server's own retelling is filtered."""
+        if not errors.is_logged(exc):
+            token = logs.request_id.set(getattr(request.state, "request_id", None))
+            try:
+                errors.report("http", exc, http_method=request.method, path=request.url.path)
+            finally:
+                logs.request_id.reset(token)
+        return internal_error()
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
