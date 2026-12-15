@@ -48,6 +48,7 @@ from agentpit.datastructures.agent_desk import (
 from agentpit.datastructures.place_order_request import ClientOrderId
 from agentpit.datastructures.user import User
 from agentpit.domain.exceptions import AgentLimitError, DomainError, OnboardingError
+from agentpit.ops.errors import mark_logged, report
 from agentpit.services.agent_accounts import AgentAccounts
 from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.leaderboard_service import RANK_FLOOR
@@ -100,7 +101,8 @@ def _failure(failure: ToolFailure) -> CallToolResult:
 
 def _classify(name: str, exc: Exception) -> ToolFailure:
     """The answer to a failed call, logged here because the SDK logs only
-    when call_tool raises. Only ToolError wrappers are peeled: a cause under
+    when call_tool raises. A crash is logged and counted once, as a bug at
+    the mcp boundary. Only ToolError wrappers are peeled: a cause under
     UnexpectedToolError is a crash whatever its type, so an output-model or
     internal ValidationError never reads as the caller's mistake."""
     cause: BaseException = exc
@@ -129,7 +131,11 @@ def _classify(name: str, exc: Exception) -> ToolFailure:
     if deliberate and cause is exc and str(exc).startswith("Unknown tool"):
         log.info("Tool %r failed: not_found", name)
         return ToolFailure(code="not_found", message=str(exc))
-    log.error("Tool %r raised an unexpected exception", name, exc_info=exc)
+    # A crash: the MCP boundary (agentpit/ops/errors.py). The cause, not the
+    # SDK's wrapper, so the line names the real exception type; the wrapper
+    # is marked too, so nothing tells it again.
+    report("mcp", cause, tool=name)
+    mark_logged(exc)
     return ToolFailure(code="internal_error", message=INTERNAL_ERROR)
 
 

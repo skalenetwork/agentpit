@@ -137,8 +137,8 @@ groups:
 
       - alert: InternalErrorBurst
         # Requests and MCP tool calls. A tool call that fails on a bug still
-        # answers HTTP 200, so the 5xx rules above miss it; its series stays
-        # at 0 until the MCP server counts its own failures here.
+        # answers HTTP 200, so the 5xx rules above miss it; it is counted
+        # here instead.
         expr: sum(increase(agentpit_unhandled_errors_total{boundary=~"http|mcp"}[10m])) > 3
         labels: {severity: page}
         annotations:

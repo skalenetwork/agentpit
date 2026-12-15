@@ -12,6 +12,7 @@ import psycopg.errors
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from pydantic import BaseModel, Field
 
@@ -189,7 +190,8 @@ def _server() -> _Server:
 
 
 def _ours(caplog) -> list[logging.LogRecord]:
-    return [r for r in caplog.records if r.name == "agentpit.api.mcp_server"]
+    """The classifier's lines, and the bug boundary's that it reports crashes to."""
+    return [r for r in caplog.records if r.name in ("agentpit.api.mcp_server", "agentpit.ops.errors")]
 
 
 async def _call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -238,7 +240,9 @@ async def test_a_crash_is_an_internal_error_logged_with_its_traceback(caplog, ki
         body = await _call("crash", {"kind": kind})
     assert body == {"code": "internal_error", "message": "Internal Server Error", "retry_after": None}
     [record] = [r for r in _ours(caplog) if r.levelno == logging.ERROR]
-    assert record.exc_info is not None
+    assert record.boundary == "mcp"  # type: ignore[attr-defined]
+    # The tool's own exception, never the SDK's "Error executing tool" wrapper.
+    assert record.exc_info is not None and not isinstance(record.exc_info[1], ToolError)
 
 
 async def test_a_reply_that_fails_its_output_model_is_our_bug_not_the_callers(caplog):

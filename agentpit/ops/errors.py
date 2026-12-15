@@ -4,12 +4,14 @@ An unexpected exception -- a bug -- is logged with its traceback in exactly
 one place: the boundary of whatever was running when it escaped.
 
     http      `UnhandledErrorMiddleware`, below, for a request
+    mcp       `_classify` (agentpit/api/mcp_server.py), for a tool call;
+              it answers internal_error and logs the cause under the
+              SDK's wrapper, so the line names the real exception type
     thread    `thread_excepthook`, for a thread whose target raised
     process   `process_excepthook`, for the main thread dying of one
 
-The counter's label set also holds mcp, loop and task, for the MCP tool
-calls and the background loops, so their series exist before anything
-counts them.
+The counter's label set also holds loop and task, for the background
+loops, so their series exist before anything counts them.
 
 Each boundary calls `report`: one ERROR line (`msg="unhandled error"`, the
 traceback, `exception.type`, the request id when there is one), one
