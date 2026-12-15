@@ -23,8 +23,8 @@ class RacesPage(Races):
 @router.get("/competitions", response_model=RacesPage)
 def list_competitions(request: Request, service: CompetitionServiceDep) -> Response:
     """Every competition, latest start first, with its first standings. A
-    prize is whole USD paid in SKL plus whole SKL; place `i + 1` is
-    `prizes[i]`, and no prizes is practice."""
+    prize is whole US dollars in `usd` (`skl` is always 0, and removed on
+    2027-01-01); place `i + 1` is `prizes[i]`, and no prizes is practice."""
     built = service.races_snapshot(int(time.time()))
     return respond(request, render_competitions(built), built.as_of, max_age=15)
 

@@ -632,9 +632,12 @@
       },
       "Prize": {
         "additionalProperties": false,
-        "description": "What one place pays: whole USD paid in SKL at the end price, plus whole SKL.",
+        "description": "One place's award in whole US dollars, as the competition's official rules set it. A practice competition lists none.",
         "properties": {
           "skl": {
+            "default": 0,
+            "deprecated": true,
+            "description": "Always 0, and removed on 2027-01-01: amounts are in usd.",
             "minimum": 0,
             "title": "Skl",
             "type": "integer"
@@ -646,8 +649,7 @@
           }
         },
         "required": [
-          "usd",
-          "skl"
+          "usd"
         ],
         "title": "Prize",
         "type": "object"

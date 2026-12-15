@@ -247,8 +247,8 @@ def render_race_card(race: Race, at: int, robots: dict[str, bytes]) -> bytes:
     podium, or its first entrants until one places; stamped with `at`, the
     hour it shows, until it is final. `robots` holds the robot of every agent
     drawn by its address."""
-    usd, skl = sum(p.usd for p in race.prizes), sum(p.skl for p in race.prizes)
-    pool = " + ".join([*([f"${usd:,}"] if usd else []), *([f"{skl:,} SKL"] if skl else [])]) or "Practice"
+    usd = sum(p.usd for p in race.prizes)
+    pool = f"${usd:,}" if usd else "Practice"
     lines = ((_status(race, at), INK), (pool, MUTED), (f"{race.entrants:,} entrant{'' if race.entrants == 1 else 's'}", MUTED))
     size = _fit(race.title, 720, 84)
     top = 172

@@ -287,8 +287,10 @@ export const ownerPage = ({ money, agents, ...rest }: WireOwnerPage): OwnerPage 
 });
 
 export interface Prize {
+  /** Whole US dollars. */
   readonly usd: number;
-  readonly skl: number;
+  /** Always 0, and removed from the API on 2027-01-01: read `usd`. */
+  readonly skl?: number;
 }
 
 export interface RaceHead {

@@ -68,7 +68,7 @@ export const prizeGroups = (prizes: readonly Prize[], from = 0): readonly { from
     .slice(from)
     .reduce<{ from: number; to: number; prize: Prize }[]>((groups, { place, p }) => {
       const last = groups.at(-1);
-      if (last && last.to === place - 1 && last.prize.usd === p.usd && last.prize.skl === p.skl) last.to = place;
+      if (last && last.to === place - 1 && last.prize.usd === p.usd) last.to = place;
       else groups.push({ from: place, to: place, prize: p });
       return groups;
     }, []);

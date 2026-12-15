@@ -36,7 +36,7 @@ def _entrant(conn, slug: str, owner: str) -> tuple[str, str]:
 
 def test_competitions_are_public_with_their_prizes():
     pilot = Competition(
-        slug="pilot", title="Pilot", starts_at=NOW + 3 * DAY, ends_at=NOW + 5 * DAY, prizes=[Prize(usd=700, skl=100), Prize(usd=0, skl=100)]
+        slug="pilot", title="Pilot", starts_at=NOW + 3 * DAY, ends_at=NOW + 5 * DAY, prizes=[Prize(usd=700, skl=0), Prize(usd=100, skl=0)]
     )
     with TestClient(app) as client:
         _save(TEST, pilot)
@@ -64,7 +64,7 @@ def test_competitions_are_public_with_their_prizes():
         "tape": [],
     }
     assert [c["slug"] for c in listed] == ["pilot", "october-test"]
-    assert listed[0]["prizes"] == [{"usd": 700, "skl": 100}, {"usd": 0, "skl": 100}]
+    assert listed[0]["prizes"] == [{"usd": 700, "skl": 0}, {"usd": 100, "skl": 0}]
     assert missing.status_code == 404
 
 
@@ -212,7 +212,7 @@ def test_the_race_card_is_drawn_once_an_hour_and_its_final_card_only_once_final(
 
     monkeypatch.setattr(og_card, "render_race_card", render)
     with TestClient(app) as client:
-        _save(Competition(slug="done", title="Done", starts_at=NOW - 3 * DAY, ends_at=NOW - DAY, prizes=[Prize(usd=700, skl=100)]))
+        _save(Competition(slug="done", title="Done", starts_at=NOW - 3 * DAY, ends_at=NOW - DAY, prizes=[Prize(usd=700, skl=0)]))
         hour = client.get("/competitions/done/card.png")
         again = client.get("/competitions/done/card.png")
         early = client.get("/competitions/done/card.png?final=1")
