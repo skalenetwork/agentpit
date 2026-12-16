@@ -15,6 +15,17 @@
 # http://app.agentpit.dev to https:// before it sends a single packet. Without
 # a certificate the site does not merely lose the padlock -- it does not load.
 
+# Caddy's own lines, such as the error behind a 502 while the api restarts,
+# carry the request too: the same filter as `access_log` below.
+{
+	log default {
+		format filter {
+			request>headers delete
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
 # HSTS for the two TLS hosts, two years with subdomains: the API's own value
 # (agentpit/ops/http.py). It adds no new way to break anything, since .dev is
 # preloaded with its subdomains anyway. Immediate rather than `?`-deferred, so
@@ -25,9 +36,23 @@
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
 }
 
+# One JSON line per request on stderr, for the journal and the monitor
+# (docker-compose.prod.yml, `alloy`). Without request headers, which carry
+# X-API-Key and X-Admin-Token, and without the query string: the API's own
+# access line logs the path alone too.
+(access_log) {
+	log {
+		format filter {
+			request>headers delete
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
 # --- UI: static SPA ------------------------------------------------------------
 app.agentpit.dev {
 	import hsts
+	import access_log
 
 	# zstd where the browser takes it (Chrome, Firefox, Edge), gzip otherwise:
 	# the same pair the api block answers with.
@@ -98,6 +123,7 @@ app.agentpit.dev {
 # --- API: same-machine reverse proxy; uvicorn itself is never published -------
 api.agentpit.dev {
 	import hsts
+	import access_log
 
 	# Every body the API accepts is small JSON; the largest are the capped
 	# POST /books and DELETE /orders lists, far under this. Larger bodies get
@@ -110,8 +136,8 @@ api.agentpit.dev {
 			header Content-Type application/json*
 		}
 	}
-	# Prometheus scrapes the api directly on the compose network; the public
-	# host never serves metrics, whatever the api would decide on its own.
+	# Alloy scrapes the api directly on the compose network; the public host
+	# never serves metrics, whatever the api would decide on its own.
 	@internal path /metrics /metrics/*
 	respond @internal 404
 
@@ -133,13 +159,13 @@ api.agentpit.dev {
 # into a GET, so 308 is the code -- it is the one that preserves the method and
 # the body.
 #
-# Remove both blocks once the logs have been quiet for a while. Note that a
-# container recreate resets those logs, so "quiet" means quiet since the last
-# deploy, not quiet forever.
+# Remove both blocks once their access lines have been quiet for a while.
 http://23.88.62.130 {
+	import access_log
 	redir https://agentpit.dev{uri} 308
 }
 
 :8000 {
+	import access_log
 	redir https://api.agentpit.dev{uri} 308
 }

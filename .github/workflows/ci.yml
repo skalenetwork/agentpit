@@ -189,22 +189,26 @@ jobs:
       - name: Run tests
         run: python -m pytest -o log_cli=false -p no:cacheprovider -rfE
 
-  alert-rules:
-    name: Alert rules
+  monitoring:
+    name: Monitoring config
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
 
-      # deploy/prometheus/alerts.yml is loaded by two engines: prod's optional
-      # Prometheus (its tag read from the prod compose file, so a bump is
-      # checked too) and the monitor box's vmalert, which has its own repo and
-      # copies these rules from main. Keep the vmalert tag in step with it.
-      - name: Rules parse in Prometheus and vmalert
+      # deploy/prometheus/alerts.yml runs on the monitor box's vmalert, which
+      # has its own repo and copies these rules from main. Keep the vmalert
+      # tag in step with it.
+      - name: Rules parse in vmalert
+        run: >-
+          docker run --rm -v "$PWD/deploy/prometheus:/r:ro" victoriametrics/vmalert:v1.158.0
+          -dryRun -rule=/r/alerts.yml
+
+      # The version prod runs, read from the compose file, so a bump is
+      # checked too.
+      - name: Alloy config
         run: |
-          prom=$(grep -oE 'image: prom/prometheus:[^@ ]+' deploy/docker-compose.prod.yml | cut -d: -f3)
-          docker run --rm -v "$PWD/deploy/prometheus:/r:ro" --entrypoint promtool \
-            "prom/prometheus:$prom" check rules /r/alerts.yml
-          docker run --rm -v "$PWD/deploy/prometheus:/r:ro" victoriametrics/vmalert:v1.158.0 \
-            -dryRun -rule=/r/alerts.yml
+          alloy=$(grep -oE 'image: grafana/alloy:[^ ]+' deploy/docker-compose.prod.yml | cut -d' ' -f2)
+          docker run --rm -v "$PWD/deploy/alloy:/c:ro" "$alloy" validate /c/config.alloy
+          docker run --rm -v "$PWD/deploy/alloy:/c:ro" "$alloy" fmt --test /c/config.alloy
