@@ -8,7 +8,8 @@ adapts it for the operational layer (rate limits, the kill switch, /metrics),
 which knows a code and a sentence and may know a float wait.
 
 `describe()` gives MCP tool errors the code, message and `retry_after` REST
-answers for the same exception.
+answers for the same exception, and `status_of()` the status, which sets
+the level the tool error is logged at.
 """
 import math
 from typing import Any
@@ -90,13 +91,25 @@ _REST: dict[type[DomainError], tuple[int, str | None]] = {
 }
 
 
+def _handler(exc: DomainError) -> tuple[int, str | None] | None:
+    """The REST handler's status and code for `exc`: like Starlette, the
+    nearest class in the exception's MRO that has one."""
+    return next((_REST[cls] for cls in type(exc).__mro__ if cls in _REST), None)
+
+
+def status_of(exc: DomainError) -> int:
+    """The HTTP status REST answers `exc` with: 500 when no handler takes it."""
+    found = _handler(exc)
+    return 500 if found is None else found[0]
+
+
 def describe(exc: DomainError) -> dict[str, Any]:
     """`{code, message, retry_after}` exactly as REST answers `exc`.
 
     Starlette picks the handler of the nearest class in the exception's MRO,
     and so does this. One with no handler is a 500 that hides its text.
     """
-    found = next((_REST[cls] for cls in type(exc).__mro__ if cls in _REST), None)
+    found = _handler(exc)
     if found is None:
         body = envelope(500, INTERNAL_ERROR)
     else:
