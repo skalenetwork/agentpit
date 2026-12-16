@@ -20,7 +20,8 @@
 # reads the repo-root dev file instead.
 #
 # Only caddy publishes ports (80, 443, 8000); postgres stays on the internal
-# network. The containers are agentpit-db, agentpit-api and agentpit-caddy.
+# network. The containers are agentpit-db, agentpit-api and agentpit-caddy,
+# plus agentpit-alloy with the `monitoring` profile.
 #
 # The database volume is named `agentpit_pg` outright, NOT the project default
 # `agentpit_agentpit_pg`: that one holds the retired SKALE testnet database
@@ -35,15 +36,13 @@
 # the certificates.
 name: agentpit
 
-# Log rotation is NOT optional. While the house re-quoted ~1000 books
-# (~170 lines/s) two json logs reached 32 GB and 24 GB in 12 days and filled
-# the disk to 97%, which would have taken Postgres down with it. 50m x 3 per
-# service.
+# Logs go to the host's journal, where Alloy reads them (`monitoring`
+# profile) and journald caps their size (SystemMaxUse, deploy/README.md);
+# `docker logs` reads them back from there. A cap is NOT optional: while the house re-quoted ~1000 books (~170 lines/s) two
+# uncapped json logs reached 32 GB and 24 GB in 12 days and filled the disk
+# to 97%, which would have taken Postgres down with it.
 x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: "50m"
-    max-file: "3"
+  driver: journald
 
 services:
   postgres:
@@ -178,27 +177,41 @@ services:
     depends_on:
       - api
 
-  # Optional metrics + alerting: `--profile monitoring up -d prometheus`.
-  # Scrapes api:8000/metrics over the internal network (the api serves it only
-  # to direct private callers or with AGENTPIT_METRICS_TOKEN), evaluates
-  # deploy/prometheus/alerts.yml and keeps 15 days. Publishes nothing: reach
-  # its UI with `ssh -L 9090:localhost:9090` after adding a loopback port, or
-  # `docker exec`. Wiring alerts to a pager (Alertmanager receivers) is
-  # operator-specific and lives outside the repo.
-  prometheus:
+  # Ships container logs, the API's metrics and the host's disk space to the
+  # monitor box over Tailscale (deploy/README.md, "Monitoring"); the alert
+  # rules run there. Only with COMPOSE_PROFILES=monitoring in .env.
+  #
+  # Reads the journal, never Docker's socket or data directory: both hold
+  # every container's environment, secrets included. On `default` only, never
+  # `edge`: the api trusts forwarded headers from that subnet.
+  alloy:
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.5.0
-    container_name: agentpit-prometheus
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    container_name: agentpit-alloy
+    # The host's name in its metrics (instance, nodename), rather than the
+    # container's id, which changes on every recreate.
+    hostname: prod
     restart: unless-stopped
     logging: *default-logging
-    command:
-      - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.retention.time=15d
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    # Root, which reads the journal as its owner, but with no capabilities, so
+    # not the image's /var/lib/alloy (its own user's, mode 770). No usage
+    # reports to Grafana: the monitor is the only place this box sends to.
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/data", "--disable-reporting"]
+    # Tailscale's resolver, for the monitor's tailnet name; `api` still
+    # resolves through Docker's own.
+    dns: [100.100.100.100]
+    environment:
+      AGENTPIT_MONITOR_URL: ${AGENTPIT_MONITOR_URL:-}
+      AGENTPIT_MONITOR_TOKEN: ${AGENTPIT_MONITOR_TOKEN:-}
     volumes:
-      - ./prometheus:/etc/prometheus:ro
-      - prometheus_data:/prometheus
-    depends_on:
-      - api
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Queued metrics and the journal read position survive a restart.
+      - alloy_data:/data
+      - /var/log/journal:/var/log/journal:ro
 
 networks:
   # Caddy <-> api. A fixed subnet so the api can trust forwarded headers from
@@ -212,8 +225,8 @@ networks:
         - subnet: ${AGENTPIT_EDGE_SUBNET:-172.29.250.0/28}
 
 volumes:
-  prometheus_data:
-    name: agentpit_prometheus_data
+  alloy_data:
+    name: agentpit_alloy_data
   agentpit_pg:
     external: true
     name: agentpit_pg  # see the header: never the testnet `agentpit_agentpit_pg`

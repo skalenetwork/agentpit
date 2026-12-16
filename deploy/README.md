@@ -11,7 +11,8 @@ Every command runs as root from the clone's root directory.
 | `Dockerfile.api`, `Dockerfile.ui`, `Caddyfile` | the API image, the console + Caddy image, Caddy's config |
 | `env.prod.example` | every `.env` setting, with production defaults |
 | `backup.sh`, `restore-test.sh`, `cron/agentpit-backup`, `backup.env.example` | encrypted off-box backups and their restore test |
-| `prometheus/` | optional metrics and alert rules (`--profile monitoring`) |
+| `alloy/config.alloy` | what Alloy ships to the monitor box (`monitoring` profile) |
+| `prometheus/alerts.yml` | the API's alert rules, run by the monitor box |
 
 Below, `C` is shorthand for the compose command:
 
@@ -36,6 +37,21 @@ flock /run/agentpit-backup.lock $C up -d --no-deps --wait api caddy
 old container drains it first: `/readyz` turns 503, `/live` streams end,
 in-flight requests get up to 60 s (an order waiting on its settlement among
 them), and the process exits within 80 s.
+
+Every container logs to the host's journal (`docker-compose.prod.yml`).
+Once per box, before the first deploy that does, make journald keep the logs
+on disk and cap them at 2 GB. Ubuntu also copies every line to rsyslog's
+`/var/log/syslog`, which that cap does not cover; this turns the copy off, so
+the host's own logs (`auth.log` included) are then read with `journalctl`.
+Check first that nothing reads those files, such as fail2ban with a file
+backend.
+
+```bash
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=persistent\nSystemMaxUse=2G\nForwardToSyslog=no\n' \
+  > /etc/systemd/journald.conf.d/zz-agentpit.conf  # zz: after Ubuntu's syslog.conf
+systemctl restart systemd-journald
+```
 
 The first deploy of this version creates the `agentpit_edge` network (Caddy
 and the API only). If its default subnet `172.29.250.0/28` collides with a
@@ -169,12 +185,31 @@ container up for inspection (remove it afterwards: it holds the keys).
 
 ## Monitoring
 
-- **Uptime:** point an external monitor at `/healthz` (and at `/readyz`
-  with a keyword check on `"ready":true`).
-- **Metrics:** `$C --profile monitoring up -d prometheus` scrapes the API's
-  `/metrics` over the internal network and evaluates
-  `prometheus/alerts.yml`. Add an Alertmanager receiver to be paged.
+The monitor box runs separately: it stores metrics and logs, probes the
+public endpoints from outside and sends the alerts, including the rules in
+`prometheus/alerts.yml`. This box only ships to it, with Alloy (`alloy`
+service): every container's log lines from the journal, the API's
+`/metrics`, and the host's CPU, memory, load and disk space. The monitor
+keeps no IP addresses from the logs. Nothing on this box listens for it.
+
+Once, on this box (as root), after the journald step in "Deploying the API":
+
+1. **Tailscale**, tagged so the tailnet policy lets it reach only the
+   monitor, and accepting no connections itself:
+   `tailscale up --advertise-tags=tag:prod --shields-up`.
+2. **`.env`**: `COMPOSE_PROFILES=monitoring`, the monitor's URL and its
+   write-only token (see `env.prod.example`).
+3. Postgres logs to the journal once it is recreated: once, under the lock,
+   at a quiet moment (a few seconds without a database):
+   `flock /run/agentpit-backup.lock $C up -d --no-deps postgres`.
+4. Once the monitor is up (it drops IP addresses as lines arrive) and the
+   privacy page says it keeps a copy of the logs: `$C up -d alloy`. A
+   minute later, `docker logs agentpit-alloy 2>&1 | grep -E
+   'level=(warn|error)'` prints nothing when it is shipping.
+
+Without the profile, `alloy` never starts and the logs stay on this box.
+
 - **Errors:** set `SENTRY_DSN` to report errors to Sentry. Credentials,
   request bodies and stack-frame locals are never sent.
 - **Logs:** one JSON object per line with a `request_id`, which every
-  response also returns in `X-Request-ID`.
+  response also returns in `X-Request-ID`. `docker logs` still works.

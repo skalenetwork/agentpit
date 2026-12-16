@@ -43,7 +43,7 @@ async def readyz(request: Request) -> JSONResponse:
 
 def _private_direct(request: Request) -> bool:
     """A caller on a private or loopback address that came straight here,
-    not through a proxy: Prometheus on the compose network. A request Caddy
+    not through a proxy: Alloy on the compose network. A request Caddy
     forwarded carries X-Forwarded-For whatever its client address became."""
     if request.headers.get("x-forwarded-for") or request.headers.get("forwarded"):
         return False

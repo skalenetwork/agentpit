@@ -456,10 +456,10 @@ class Settings(BaseSettings):
         default=0.0, ge=0, le=1, validation_alias="SENTRY_TRACES_SAMPLE_RATE"
     )
 
-    # GET /metrics (Prometheus). With a token set, a scrape must send
+    # GET /metrics. With a token set, a scrape must send
     # `Authorization: Bearer <token>`. Without one, only callers on a
     # private or loopback address that did NOT come through a proxy are
-    # served (Prometheus on the compose network); everyone else gets 404.
+    # served (Alloy on the compose network); everyone else gets 404.
     # Caddy also refuses /metrics on the public host.
     metrics_token: str = Field(default="", validation_alias="AGENTPIT_METRICS_TOKEN")
 
