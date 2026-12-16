@@ -18,7 +18,9 @@ Access log
     One line per request (`logger=agentpit.access`), replacing uvicorn's
     access log, carrying the request id, route, status and duration; on an
     error also the envelope's `code`, and `exception.type` when the error
-    boundary caught one. INFO, or WARNING for a 5xx -- never ERROR: a bug's
+    boundary caught one. An MCP tool call answers 200 even when it fails, so
+    its line names the tool (`mcp_tool`) and carries the call's own `code`,
+    `ok` included. INFO, or WARNING for a 5xx -- never ERROR: a bug's
     ERROR line comes from the boundary (agentpit/ops/errors.py), so each
     failure is counted once. Probes (/healthz, /readyz, /metrics) are not
     logged.
@@ -173,6 +175,10 @@ class RequestContextMiddleware:
             "duration_ms": round(elapsed * 1000, 1),
             "client_ip": client[0] if client else None,
         }
+        if timings.mcp_tool is not None:
+            extra["mcp_tool"] = timings.mcp_tool
+            # Under a 2xx the call's own outcome; a 4xx/5xx keeps its code.
+            code = code or timings.mcp_code
         if code:
             extra["code"] = code
         if timings.exception_type:

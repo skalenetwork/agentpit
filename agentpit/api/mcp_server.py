@@ -1,4 +1,5 @@
 import logging
+import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
@@ -21,7 +22,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from agentpit.api.errors import describe
+from agentpit.api.errors import describe, status_of
 from agentpit.api.exception_handlers import DB_TIMEOUT, INTERNAL_ERROR, validation_message
 from agentpit.auth.mcp_tokens import AgentToken, AgentVerifier
 from agentpit.config import Settings
@@ -48,7 +49,8 @@ from agentpit.datastructures.agent_desk import (
 from agentpit.datastructures.place_order_request import ClientOrderId
 from agentpit.datastructures.user import User
 from agentpit.domain.exceptions import AgentLimitError, DomainError, OnboardingError
-from agentpit.ops.errors import mark_logged, report
+from agentpit.ops import metrics, timing
+from agentpit.ops.errors import mark_logged, report, type_name
 from agentpit.services.agent_accounts import AgentAccounts
 from agentpit.services.agent_desk import AgentDesk
 from agentpit.services.leaderboard_service import RANK_FLOOR
@@ -101,10 +103,13 @@ def _failure(failure: ToolFailure) -> CallToolResult:
 
 def _classify(name: str, exc: Exception) -> ToolFailure:
     """The answer to a failed call, logged here because the SDK logs only
-    when call_tool raises. A crash is logged and counted once, as a bug at
-    the mcp boundary. Only ToolError wrappers are peeled: a cause under
-    UnexpectedToolError is a crash whatever its type, so an output-model or
-    internal ValidationError never reads as the caller's mistake."""
+    when call_tool raises, and at the level REST logs the same failure at:
+    INFO for the caller's mistake (4xx), WARNING naming what failed
+    underneath for our own outage (503), and a crash -- a 500 -- logged and
+    counted once, as a bug at the mcp boundary. Only ToolError wrappers are
+    peeled: a cause under UnexpectedToolError is a crash whatever its type,
+    so an output-model or internal ValidationError never reads as the
+    caller's mistake."""
     cause: BaseException = exc
     while isinstance(cause, ToolError) and cause.__cause__ is not None:
         cause = cause.__cause__
@@ -115,7 +120,10 @@ def _classify(name: str, exc: Exception) -> ToolFailure:
     if deliberate and isinstance(cause, DomainError):
         failure = ToolFailure(**describe(cause))
         if failure.code == "internal_error":
-            log.error("Tool %r raised a domain error REST has no handler for", name, exc_info=cause)
+            # No REST handler takes it: REST answers 500, so it is a bug.
+            return _crash(name, exc, cause)
+        if status_of(cause) >= 500:
+            _warn_outage(name, failure, cause)
         else:
             log.info("Tool %r failed: %s %r", name, failure.code, failure.message)
         return failure
@@ -131,9 +139,26 @@ def _classify(name: str, exc: Exception) -> ToolFailure:
     if deliberate and cause is exc and str(exc).startswith("Unknown tool"):
         log.info("Tool %r failed: not_found", name)
         return ToolFailure(code="not_found", message=str(exc))
-    # A crash: the MCP boundary (agentpit/ops/errors.py). The cause, not the
-    # SDK's wrapper, so the line names the real exception type; the wrapper
-    # is marked too, so nothing tells it again.
+    return _crash(name, exc, cause)
+
+
+def _warn_outage(name: str, failure: ToolFailure, cause: BaseException) -> None:
+    """One WARNING, without a traceback, naming the dependency failure the
+    domain error was raised from, when there is one."""
+    under = cause.__cause__
+    if under is None:
+        log.warning("Tool %r failed: %s %r", name, failure.code, failure.message)
+    else:
+        log.warning(
+            "Tool %r failed: %s %r, caused by %s: %s",
+            name, failure.code, failure.message, type_name(under), under,
+        )
+
+
+def _crash(name: str, exc: Exception, cause: BaseException) -> ToolFailure:
+    """A bug, at the MCP boundary (agentpit/ops/errors.py). The cause, not
+    the SDK's wrapper, so the line names the real exception type; the
+    wrapper is marked too, so nothing tells it again."""
     report("mcp", cause, tool=name)
     mark_logged(exc)
     return ToolFailure(code="internal_error", message=INTERNAL_ERROR)
@@ -142,17 +167,42 @@ def _classify(name: str, exc: Exception) -> ToolFailure:
 class _Server(MCPServer[Any]):
     """Tool errors as JSON a client can branch on, instead of the SDK's
     "Error executing tool" sentence. Every tool, the Apps ones included, is
-    called through call_tool."""
+    called through call_tool.
+
+    A failed call answers HTTP 200 either way, so call_tool also counts and
+    times each call by tool and outcome (agentpit/ops/metrics.py) and hands
+    both to the /mcp access line (agentpit/ops/timing.py)."""
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
     ) -> CallToolResult | InputRequiredResult:
+        # A registered tool's name, never the caller's own text: it names a
+        # metric series.
+        tool = name if self._tool_manager.get_tool(name) is not None else "unknown"
+        code = "internal_error"
+        started = time.perf_counter()
         try:
-            return await super().call_tool(name, arguments, context)
+            result = await super().call_tool(name, arguments, context)
+            code = "ok"
+            return result
         except MCPError:
+            code = "protocol_error"
             raise
         except Exception as exc:
-            return _failure(_classify(name, exc))
+            failure = _classify(name, exc)
+            code = failure.code
+            return _failure(failure)
+        except BaseException:
+            # Cancelled: the client went away, or the server is stopping.
+            # Neither the caller's failure nor ours.
+            code = "cancelled"
+            raise
+        finally:
+            metrics.MCP_TOOL_DURATION.labels(tool).observe(time.perf_counter() - started)
+            metrics.MCP_TOOL_CALLS.labels(tool, code).inc()
+            request = timing.current.get()
+            if request is not None:
+                request.mcp_tool, request.mcp_code = tool, code
 
 
 def _reply(result: BaseModel) -> CallToolResult:

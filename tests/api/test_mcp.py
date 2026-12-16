@@ -124,6 +124,8 @@ def test_modern_tools_list_carries_nine_annotated_tools():
     assert set(tools) == {
         "search_markets", "get_market", "trade", "cancel", "portfolio", "top_up", "rename", "enroll", "leaderboard"
     }
+    # The tools whose metric series start at 0, so their alerts see a first failure.
+    assert set(metrics.MCP_TOOLS) == set(tools)
     assert all(t["title"] and t["annotations"]["openWorldHint"] is False for t in tools.values())
     assert tools["portfolio"]["annotations"]["readOnlyHint"] is True
     assert tools["trade"]["annotations"] == {
@@ -520,3 +522,58 @@ def test_a_trade_retried_with_its_client_order_id_trades_once(house_book):
     with fresh_test_db().read() as conn:
         orders = conn.execute("SELECT COUNT(*) AS n FROM orders WHERE API_KEY = %s", (key,)).fetchone()["n"]
     assert orders == 1
+
+
+def test_the_access_line_names_the_tool_and_its_outcome(monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise TradingPausedError()
+
+    monkeypatch.setattr(AgentDesk, "trade", refuse)
+    key = _ready().api_key
+    ok = metrics.MCP_TOOL_CALLS.labels("leaderboard", "ok")._value.get()
+    seen = _Seen()
+    with TestClient(app) as client:
+        logging.getLogger().addHandler(seen)
+        try:
+            _call(client, key, "tools/call", {"name": "leaderboard", "arguments": {}}, "leaderboard")
+            _call(client, key, "tools/call", {"name": "trade", "arguments": TRADE_ARGS}, "trade")
+            _call(client, key, "tools/call", {"name": "buy_everything", "arguments": {}}, "buy_everything")
+        finally:
+            logging.getLogger().removeHandler(seen)
+
+    access = [r for r in seen.records if r.name == "agentpit.access"]
+    # Each answered HTTP 200, so only the line tells them apart: never the
+    # caller's own name for a tool there is none of.
+    assert [(r.status, r.mcp_tool, r.code, r.levelno) for r in access] == [  # type: ignore[attr-defined]
+        (200, "leaderboard", "ok", logging.INFO),
+        (200, "trade", "trading_paused", logging.INFO),
+        (200, "unknown", "not_found", logging.INFO),
+    ]
+    assert metrics.MCP_TOOL_CALLS.labels("leaderboard", "ok")._value.get() == ok + 1
+
+
+def test_a_log_line_inside_a_tool_carries_the_request_id(monkeypatch):
+    """The tool body runs on a worker thread, in a copy of the request's
+    context: its own lines must still name the request."""
+    board = AgentDesk.leaderboard
+
+    def logged(self, limit=10):
+        logging.getLogger("agentpit.services.agent_desk").info("reading the board")
+        return board(self, limit)
+
+    monkeypatch.setattr(AgentDesk, "leaderboard", logged)
+    key = _agent().api_key
+    seen = _Seen()
+    with TestClient(app) as client:
+        logging.getLogger().addHandler(seen)
+        try:
+            result = _call(
+                client, key, "tools/call", {"name": "leaderboard", "arguments": {}}, "leaderboard",
+                request_id="mcp-tool-log-1",
+            )
+        finally:
+            logging.getLogger().removeHandler(seen)
+
+    assert result["isError"] is False
+    [record] = [r for r in seen.records if r.getMessage() == "reading the board"]
+    assert record.request_id == "mcp-tool-log-1"  # type: ignore[attr-defined]

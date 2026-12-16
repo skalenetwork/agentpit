@@ -79,6 +79,37 @@ LOG_MESSAGES = Counter(
     ["level", "logger"],
     registry=REGISTRY,
 )
+
+# MCP tool calls (agentpit/api/mcp_server.py). A failed call still answers
+# HTTP 200, with isError, so the request metrics above count it as a
+# success; these count it by its code. `tool` is a registered tool's name,
+# or `unknown` for any other name a caller sends. Every tool's series starts
+# at 0 for `ok` and for each code an alert reads (deploy/prometheus/alerts.yml).
+MCP_TOOLS = (
+    "search_markets", "get_market", "portfolio", "trade", "cancel",
+    "top_up", "rename", "enroll", "leaderboard",
+)
+MCP_FAILURE_CODES = ("internal_error", "db_timeout", "unavailable")
+MCP_TOOL_CALLS = Counter(
+    "agentpit_mcp_tool_calls_total",
+    "MCP tool calls by tool and outcome: ok, the error's code (as REST "
+    "would answer it), protocol_error (a JSON-RPC error instead of a "
+    "result) or cancelled (the call was cancelled, e.g. the client left).",
+    ["tool", "code"],
+    registry=REGISTRY,
+)
+MCP_TOOL_DURATION = Histogram(
+    "agentpit_mcp_tool_duration_seconds",
+    "Time an MCP tool call took, whatever its outcome, by tool.",
+    ["tool"],
+    buckets=_LATENCY_BUCKETS,
+    registry=REGISTRY,
+)
+for _tool in MCP_TOOLS:
+    MCP_TOOL_DURATION.labels(_tool)
+    for _code in ("ok", *MCP_FAILURE_CODES):
+        MCP_TOOL_CALLS.labels(_tool, _code)
+
 RATE_LIMITED = Counter(
     "agentpit_rate_limited_total",
     "Requests over a rate limit. mode=observe ones were let through.",

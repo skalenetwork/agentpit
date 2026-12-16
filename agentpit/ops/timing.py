@@ -23,10 +23,11 @@ through a context variable. Worker threads get a copy of the context, not of
 the object, so what they record lands on the request's own `Timings`.
 
 The same object carries what the access line needs from deeper down: the
-error code the response's envelope named, and the type of the exception the
-error boundary caught. A context variable set down there would never reach
-the middleware, because a task started in a copy of the context sets it in
-the copy; a field on this shared object does reach it.
+error code the response's envelope named, the type of the exception the
+error boundary caught, and the tool and outcome of an MCP tool call. A
+context variable set down there would never reach the middleware, because
+a task started in a copy of the context sets it in the copy; a field on
+this shared object does reach it.
 """
 import time
 from contextvars import ContextVar
@@ -47,6 +48,10 @@ class Timings:
     code: str | None = None
     #: `exception.type` of an exception the error boundary caught.
     exception_type: str | None = None
+    #: An MCP tool call's tool (its metric label) and outcome code, `ok`
+    #: included: the call answers HTTP 200 whether or not it failed.
+    mcp_tool: str | None = None
+    mcp_code: str | None = None
 
     def header(self, now: float | None = None) -> str:
         now = time.perf_counter() if now is None else now

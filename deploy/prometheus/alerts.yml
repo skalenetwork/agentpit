@@ -143,3 +143,24 @@ groups:
         labels: {severity: page}
         annotations:
           summary: More than 3 requests or tool calls failed on a bug in 10 minutes.
+
+  # MCP tool calls (agentpit/api/mcp_server.py). A failed call still answers
+  # HTTP 200, with isError, so the 5xx rules above never see it; its /mcp
+  # access line names the tool and carries the code.
+  - name: agentpit-mcp
+    rules:
+      - alert: McpToolFailureRate
+        # Failures on our side: bugs, database timeouts, and gas or chain
+        # outages (unavailable). The caller's own mistakes are not counted,
+        # nor trading_paused, which PolymarketFeedStalled pages for. At least
+        # 5 such failures, so one failed call among the few of a quiet hour
+        # (the monitor's probe alone calls every minute) does not page.
+        expr: |
+          sum by (tool) (rate(agentpit_mcp_tool_calls_total{code=~"internal_error|db_timeout|unavailable"}[10m]))
+            / clamp_min(sum by (tool) (rate(agentpit_mcp_tool_calls_total[10m])), 1e-9) > 0.05
+          and sum by (tool) (increase(agentpit_mcp_tool_calls_total{code=~"internal_error|db_timeout|unavailable"}[10m])) > 4.5
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "More than 5% of {{ $labels.tool }} calls failed on our side for 5 minutes; the /mcp access lines carry the codes."
+
