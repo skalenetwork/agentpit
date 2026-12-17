@@ -38,19 +38,15 @@ old container drains it first: `/readyz` turns 503, `/live` streams end,
 in-flight requests get up to 60 s (an order waiting on its settlement among
 them), and the process exits within 80 s.
 
-Every container logs to the host's journal (`docker-compose.prod.yml`).
-Once per box, before the first deploy that does, make journald keep the logs
-on disk and cap them at 2 GB. Ubuntu also copies every line to rsyslog's
-`/var/log/syslog`, which that cap does not cover; this turns the copy off, so
-the host's own logs (`auth.log` included) are then read with `journalctl`.
-Check first that nothing reads those files, such as fail2ban with a file
-backend.
+Every container logs to the host's journal (`docker-compose.prod.yml`),
+which caps its own size. Ubuntu also copies every journal line to rsyslog's
+`/var/log/syslog`, which nothing caps. Once per box, before the first deploy
+that does, keep this project's lines out of it; everything else on the host
+logs there as before:
 
 ```bash
-mkdir -p /etc/systemd/journald.conf.d
-printf '[Journal]\nStorage=persistent\nSystemMaxUse=2G\nForwardToSyslog=no\n' \
-  > /etc/systemd/journald.conf.d/zz-agentpit.conf  # zz: after Ubuntu's syslog.conf
-systemctl restart systemd-journald
+printf 'if $programname startswith "agentpit-" then stop\n' > /etc/rsyslog.d/10-agentpit.conf
+systemctl restart rsyslog
 ```
 
 The first deploy of this version creates the `agentpit_edge` network (Caddy
@@ -192,17 +188,16 @@ service): every container's log lines from the journal, the API's
 `/metrics`, and the host's CPU, memory, load and disk space. The monitor
 keeps no IP addresses from the logs. Nothing on this box listens for it.
 
-Once, on this box (as root), after the journald step in "Deploying the API":
+It reaches the monitor over the Hetzner private network the two boxes
+share; nothing new opens on this box. Once, on this box (as root), after the
+rsyslog step in "Deploying the API":
 
-1. **Tailscale**, tagged so the tailnet policy lets it reach only the
-   monitor, and accepting no connections itself:
-   `tailscale up --advertise-tags=tag:prod --shields-up`.
-2. **`.env`**: `COMPOSE_PROFILES=monitoring`, the monitor's URL and its
-   write-only token (see `env.prod.example`).
-3. Postgres logs to the journal once it is recreated: once, under the lock,
+1. **`.env`**: `COMPOSE_PROFILES=monitoring`, the monitor's private URL and
+   its write-only token (see `env.prod.example`).
+2. Postgres logs to the journal once it is recreated: once, under the lock,
    at a quiet moment (a few seconds without a database):
    `flock /run/agentpit-backup.lock $C up -d --no-deps postgres`.
-4. Once the monitor is up (it drops IP addresses as lines arrive) and the
+3. Once the monitor is up (it drops IP addresses as lines arrive) and the
    privacy page says it keeps a copy of the logs: `$C up -d alloy`. A
    minute later, `docker logs agentpit-alloy 2>&1 | grep -E
    'level=(warn|error)'` prints nothing when it is shipping.

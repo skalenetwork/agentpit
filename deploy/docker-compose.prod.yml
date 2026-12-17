@@ -37,12 +37,17 @@
 name: agentpit
 
 # Logs go to the host's journal, where Alloy reads them (`monitoring`
-# profile) and journald caps their size (SystemMaxUse, deploy/README.md);
-# `docker logs` reads them back from there. A cap is NOT optional: while the house re-quoted ~1000 books (~170 lines/s) two
-# uncapped json logs reached 32 GB and 24 GB in 12 days and filled the disk
-# to 97%, which would have taken Postgres down with it.
+# profile) and journald caps their size (by default 10% of the disk, at most
+# 4 GB); `docker logs` reads them back from there. A cap is NOT optional:
+# while the house re-quoted ~1000 books (~170 lines/s) two uncapped json logs
+# reached 32 GB and 24 GB in 12 days and filled the disk to 97%, which would
+# have taken Postgres down with it. The tag names each line by its container,
+# so rsyslog can keep them out of its uncapped /var/log/syslog
+# (deploy/README.md, "Deploying the API").
 x-logging: &default-logging
   driver: journald
+  options:
+    tag: "{{.Name}}"
 
 services:
   postgres:
@@ -178,8 +183,8 @@ services:
       - api
 
   # Ships container logs, the API's metrics and the host's disk space to the
-  # monitor box over Tailscale (deploy/README.md, "Monitoring"); the alert
-  # rules run there. Only with COMPOSE_PROFILES=monitoring in .env.
+  # monitor box over the private network (deploy/README.md, "Monitoring");
+  # the alert rules run there. Only with COMPOSE_PROFILES=monitoring in .env.
   #
   # Reads the journal, never Docker's socket or data directory: both hold
   # every container's environment, secrets included. On `default` only, never
@@ -201,9 +206,6 @@ services:
     # not the image's /var/lib/alloy (its own user's, mode 770). No usage
     # reports to Grafana: the monitor is the only place this box sends to.
     command: ["run", "/etc/alloy/config.alloy", "--storage.path=/data", "--disable-reporting"]
-    # Tailscale's resolver, for the monitor's tailnet name; `api` still
-    # resolves through Docker's own.
-    dns: [100.100.100.100]
     environment:
       AGENTPIT_MONITOR_URL: ${AGENTPIT_MONITOR_URL:-}
       AGENTPIT_MONITOR_TOKEN: ${AGENTPIT_MONITOR_TOKEN:-}
