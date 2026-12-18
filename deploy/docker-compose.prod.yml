@@ -53,7 +53,7 @@ services:
   postgres:
     # An exact minor: a bare `postgres:16` would move to whatever 16.x is
     # newest the next time the image is pulled.
-    image: postgres:16.14
+    image: postgres:16.15
     container_name: agentpit-db
     restart: unless-stopped
     logging: *default-logging
