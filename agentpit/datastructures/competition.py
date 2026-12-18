@@ -47,17 +47,23 @@ Seconds = Annotated[int, PlainValidator(_seconds)]
 
 
 class Prize(BaseModel):
-    """What one place pays: whole USD paid in SKL at the end price, plus whole SKL."""
+    """One place's award in whole US dollars, as the competition's official rules set it. A practice competition lists none."""
 
     model_config = ConfigDict(extra="forbid")
 
     usd: NonNegativeInt
-    skl: NonNegativeInt
+    # Always 0 now that every prize is set in US dollars (CompetitionFile refuses anything else). No longer
+    # required, but replies still send it as 0 until it is removed on 2027-01-01: MCP clients check replies against
+    # output schemas they cached, and those fetched before 2026-12-18 list it as required.
+    skl: Annotated[
+        NonNegativeInt,
+        Field(description="Always 0, and removed on 2027-01-01: amounts are in usd.", json_schema_extra={"deprecated": True}),
+    ] = 0
 
     @model_validator(mode="after")
     def _pays(self) -> "Prize":
         if not (self.usd or self.skl):
-            raise ValueError("a place pays usd, skl or both")
+            raise ValueError("a place pays whole US dollars, usd above 0")
         return self
 
 
@@ -94,7 +100,7 @@ def _ladder(prizes: dict[str, Prize]) -> list[Prize]:
         first, _, last = places.partition("-")
         if int(first) != len(ladder) + 1 or (last and int(last) <= int(first)):
             raise ValueError(f"prizes {places}: places run from 1 with no gap or overlap, and a range ends above its start")
-        if ladder and (prize.usd > ladder[-1].usd or prize.skl > ladder[-1].skl or prize == ladder[-1]):
+        if ladder and prize.usd >= ladder[-1].usd:
             raise ValueError(f"prizes {places}: a place pays less than the place above")
         ladder += [prize] * (int(last or first) - int(first) + 1)
     if sum(prize.usd for prize in ladder) > MAX_POOL_USD:
@@ -116,6 +122,9 @@ class CompetitionFile(BaseModel):
     def _checked(self) -> "CompetitionFile":
         if self.ends_at <= self.starts_at:
             raise ValueError("ends_at must be after starts_at")
+        for places, prize in (self.prizes or {}).items():
+            if prize.skl or not prize.usd:
+                raise ValueError(f"prizes {places}: set every place in whole US dollars, usd above 0 and skl = 0")
         return self
 
     def competition(self, slug: str) -> Competition:

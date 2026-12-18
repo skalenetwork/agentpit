@@ -1,7 +1,9 @@
 import json
 import logging
 import os
+import re
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -10,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentpit.api.app import create_app
-from agentpit.api.mcp_server import CARD
+from agentpit.api.mcp_server import CARD, DESCRIPTION
 from agentpit.auth.mcp_tokens import AgentVerifier
 from agentpit.config import Settings
 from agentpit.datastructures.competition import Competition, Prize
@@ -65,6 +67,19 @@ def _error(result: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _descriptions(node: Any) -> Iterator[str]:
+    """Every description string in a tools/list reply: the tools', their parameters' and their outputs'."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "description" and isinstance(value, str):
+                yield value
+            else:
+                yield from _descriptions(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _descriptions(value)
+
+
 def _call(
     client: TestClient,
     key: str,
@@ -107,6 +122,21 @@ def test_a_bad_credential_gets_401_pointing_at_the_metadata():
     ]
 
 
+@pytest.mark.parametrize("method", ["initialize", "server/discover", "tools/list", "tools/call"])
+def test_an_anonymous_request_gets_401_so_clients_start_sign_in(method):
+    # MCP clients find OAuth from this 401, so no method answers without a credential.
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {}}
+    with TestClient(app) as client:
+        resp = client.post(
+            "/mcp", json=body, headers={"Accept": "application/json, text/event-stream", "Mcp-Method": method}
+        )
+
+    assert resp.status_code == 401
+    assert 'resource_metadata="http://testserver/.well-known/oauth-protected-resource/mcp"' in resp.headers[
+        "www-authenticate"
+    ]
+
+
 def test_get_is_not_allowed():
     with TestClient(app) as client:
         resp = client.get("/mcp")
@@ -142,6 +172,18 @@ def test_modern_tools_list_carries_nine_annotated_tools():
         "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"
     }
     assert "client_order_id" not in trade["required"]
+
+
+def test_tool_copy_names_no_prize_or_token():
+    # Directories show every tool, parameter and output description word for word. What a competition
+    # pays, and in what, reaches agents only in tool replies (portfolio's competitions).
+    key = _agent().api_key
+    with TestClient(app) as client:
+        tools = _call(client, key, "tools/list", {})["tools"]
+
+    texts = list(_descriptions(tools))
+    assert len(texts) > len(tools)
+    assert [t for t in texts if re.search(r"prize|reward|\bskl\b", t, re.IGNORECASE)] == []
 
 
 def test_replies_still_pass_the_output_schemas_clients_cached():
@@ -276,8 +318,12 @@ def test_legacy_initialize_carries_the_instructions_and_served_icons():
         served = [client.get(icon["src"]) for icon in icons]
 
     assert resp.status_code == 200, resp.text
-    instructions = resp.json()["result"]["instructions"]
-    assert "https://agentpit.dev/skill.md" in instructions and "profile_url" in instructions and len(instructions) < 512
+    result = resp.json()["result"]
+    instructions = result["instructions"]
+    # Directories show these word for word: they describe the service and send the model nowhere else.
+    assert "profile_url" in instructions and "not affiliated with Polymarket" in instructions and len(instructions) < 512
+    assert "://" not in instructions and not re.search(r"prize|reward|\bskl\b", instructions, re.IGNORECASE)
+    assert result["serverInfo"]["description"] == DESCRIPTION and len(DESCRIPTION) <= 100
     assert [(i["theme"], i["mimeType"], i["sizes"]) for i in icons] == [
         ("light", "image/png", ["96x96"]),
         ("dark", "image/png", ["96x96"]),
@@ -334,7 +380,7 @@ def test_enroll_enters_once_and_takes_another_agent_of_the_same_owner_only_witho
     other = accounts.agent_for("user_owner", "Codex", None, None)
     starts = int(time.time()) + 2 * 86_400
     prized = Competition(
-        slug="october-test", title="October test", starts_at=starts, ends_at=starts + 86_400, prizes=[Prize(usd=5, skl=1)]
+        slug="october-test", title="October test", starts_at=starts, ends_at=starts + 86_400, prizes=[Prize(usd=5, skl=0)]
     )
     practice = prized.model_copy(update={"slug": "practice", "title": "Practice", "prizes": []})
     with db.write() as conn:

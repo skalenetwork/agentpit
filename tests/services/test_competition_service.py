@@ -54,7 +54,7 @@ STARTS = 1_800_000_000
 ENDS = STARTS + 7 * 86_400
 LOCKS = STARTS - LOCK
 SLUG = "october-test"
-PRIZES = [Prize(usd=5, skl=1)]
+PRIZES = [Prize(usd=5, skl=0)]
 
 
 class _Chain:
@@ -1093,7 +1093,7 @@ def test_the_sync_keeps_what_is_fixed_and_deletes_only_unstarted_competitions_wi
         TableWrite.save_competition(conn, competition.model_copy(update={"slug": slug}), 0)
     conn.execute("UPDATE competitions SET FINAL_AT = 1 WHERE SLUG = 'renamed'")
     TableWrite.enter_competition(conn, "entered", "user_owner", "user_id", 0, False)
-    prizes = "[prizes]\n1-2 = { usd = 5, skl = 1 }\n"
+    prizes = "[prizes]\n1-2 = { usd = 5, skl = 0 }\n"
     _file(tmp_path, "new", "New", prizes=prizes)
     _file(tmp_path, "moved", "New", ends=ENDS + 1)
     _file(tmp_path, "later", "New", ends=ENDS + 1)
@@ -1106,7 +1106,7 @@ def test_the_sync_keeps_what_is_fixed_and_deletes_only_unstarted_competitions_wi
     with caplog.at_level(logging.ERROR):
         CompetitionService.sync(conn, tmp_path, STARTS)
 
-    paid = [Prize(usd=5, skl=1)] * 2
+    paid = [Prize(usd=5, skl=0)] * 2
     assert {c.slug: c for c, _ in TableRead.competitions(conn)} == {
         "new": Competition(slug="new", title="New", starts_at=STARTS, ends_at=ENDS, prizes=paid),
         "renamed": old.model_copy(update={"slug": "renamed", "title": "New"}),

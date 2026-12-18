@@ -28,9 +28,9 @@ test("a competition window reads to the minute in UTC", () => {
   expect(span(1792886400, 1793145600)).toBe("Oct 25, 00:00 to Oct 28, 00:00 UTC");
 });
 
-test("a prize shows only its non-zero parts, a pool sums its places", () => {
-  expect([prize({ usd: 700, skl: 100 }), prize({ usd: 0, skl: 100 }), prize({ usd: 1000, skl: 0 })]).toEqual(["$700 + 100 SKL", "100 SKL", "$1,000"]);
-  expect(pool([{ usd: 700, skl: 100 }, { usd: 200, skl: 100 }, { usd: 100, skl: 100 }, ...Array(7).fill({ usd: 0, skl: 100 })])).toBe("$1,000 + 1,000 SKL");
+test("a prize shows its dollars, a pool sums its places", () => {
+  expect([prize({ usd: 700 }), prize({ usd: 1000, skl: 0 }), prize({ usd: 0 })]).toEqual(["$700", "$1,000", ""]);
+  expect(pool([{ usd: 700 }, { usd: 200 }, { usd: 100 }, ...Array(7).fill({ usd: 20 })])).toBe("$1,140");
   expect(pool([])).toBe("Practice");
 });
 
