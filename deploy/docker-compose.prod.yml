@@ -57,6 +57,10 @@ services:
     container_name: agentpit-db
     restart: unless-stopped
     logging: *default-logging
+    # Error lines without DETAIL: a duplicate-key DETAIL echoes the key's
+    # values (an API key, an email), and these lines leave the box when
+    # monitoring is on. Clients still get the full error.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_USER: agentpit
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -182,9 +186,10 @@ services:
     depends_on:
       - api
 
-  # Ships container logs, the API's metrics and the host's disk space to the
-  # monitor box over the private network (deploy/README.md, "Monitoring");
-  # the alert rules run there. Only with COMPOSE_PROFILES=monitoring in .env.
+  # Ships this project's container logs, the API's metrics and the host's
+  # disk space to the monitor box over the private network (deploy/README.md,
+  # "Monitoring"); the alert rules run there. Only with
+  # COMPOSE_PROFILES=monitoring in .env.
   #
   # Reads the journal, never Docker's socket or data directory: both hold
   # every container's environment, secrets included. On `default` only, never

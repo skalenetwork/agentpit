@@ -2,12 +2,12 @@
 // space to the monitor box (deploy/README.md, "Monitoring"). The monitor
 // takes writes only, with this box's token.
 
-// Logs: the entries Docker's journald driver writes. The host's own entries
-// (sshd, sudo, ...) carry no container name and stay on this box.
+// Logs: this project's containers only (agentpit-*). The host's own entries
+// (sshd, sudo, ...) and any other container on the box stay on this box.
 loki.source.journal "containers" {
 	path          = "/var/log/journal"
 	relabel_rules = loki.relabel.containers.rules
-	forward_to    = [loki.write.monitor.receiver]
+	forward_to    = [loki.process.redact.receiver]
 }
 
 loki.relabel "containers" {
@@ -15,8 +15,8 @@ loki.relabel "containers" {
 
 	rule {
 		source_labels = ["__journal_container_name"]
-		regex         = ""
-		action        = "drop"
+		regex         = "agentpit-.+"
+		action        = "keep"
 	}
 
 	rule {
@@ -25,11 +25,30 @@ loki.relabel "containers" {
 	}
 }
 
+// Postgres error details echo row values: a duplicate key (an API key, an
+// email), or the whole row on a failed NOT NULL or CHECK. Postgres's own
+// lines leave them out (log_error_verbosity=terse), but the API can still log
+// one inside an exception. Cut each from "Key"/"Failing row contains" to the
+// end of its line, in plain lines and inside JSON strings alike.
+loki.process "redact" {
+	forward_to = [loki.write.monitor.receiver]
+
+	stage.replace {
+		expression = `DETAIL: +(?:Key |Failing row contains )(\((?:[^"\\]|\\[^n])*)`
+		replace    = "(redacted)"
+	}
+}
+
 loki.write "monitor" {
 	endpoint {
 		// msg: the message field of the API's and Caddy's JSON lines.
 		url          = sys.env("AGENTPIT_MONITOR_URL") + "/insert/loki/api/v1/push?_msg_field=msg"
 		bearer_token = sys.env("AGENTPIT_MONITOR_TOKEN")
+
+		// Retry until the monitor is back instead of dropping a batch after a
+		// few minutes. Unread lines wait in the journal; the ~12 MiB Alloy has
+		// already queued is lost if it restarts while the monitor is down.
+		max_backoff_retries = 0
 	}
 }
 
