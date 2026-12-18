@@ -27,16 +27,26 @@ default (see `env.prod.example`).
 
 ```bash
 git fetch && git checkout <commit>
+# The running images, kept for a rollback without a rebuild. Skip this when
+# re-running after a failed `up`: :previous already holds the good ones.
+for s in api caddy; do docker tag "$(docker inspect -f '{{.Image}}' agentpit-$s)" agentpit-$s:previous; done
 $C build api caddy
-# Under the backup lock, so a deploy never starts while pg_dump holds its
-# table locks (the boot's schema changes would wait for it):
-flock /run/agentpit-backup.lock $C up -d --no-deps --wait api caddy
+# Only with a valid Caddyfile, and under the backup lock, so a deploy never
+# starts while pg_dump holds its table locks (the boot's schema changes would
+# wait for it). postgres is recreated only if its service changed, with the
+# API stopped rather than under traffic.
+docker run --rm agentpit-caddy caddy validate --config /etc/caddy/Caddyfile &&
+  flock /run/agentpit-backup.lock -c "$C stop api && $C up -d --no-deps --wait --timeout 60 postgres && $C up -d --no-deps --wait api caddy"
 ```
 
 `--wait` returns once the API's healthcheck (`/healthz`) passes. Stopping the
 old container drains it first: `/readyz` turns 503, `/live` streams end,
 in-flight requests get up to 60 s (an order waiting on its settlement among
 them), and the process exits within 80 s.
+
+The first deploy with journald logging recreates postgres (about 10 s more
+downtime); `docker inspect -f '{{.HostConfig.LogConfig.Type}}' agentpit-db`
+then prints `journald`.
 
 Every container logs to the host's journal (`docker-compose.prod.yml`),
 which caps its own size. Ubuntu also copies every journal line to rsyslog's
@@ -74,15 +84,17 @@ API: set `AGENTPIT_RATE_LIMIT_MODE=observe` until that is fixed.
 
 ```bash
 git checkout <previous commit>
-$C build api caddy
+# The images tagged before the deploy; without them, `$C build api caddy`:
+for s in api caddy; do docker tag agentpit-$s:previous agentpit-$s; done
 flock /run/agentpit-backup.lock $C up -d --no-deps --wait api caddy
 ```
 
-There are no schema migrations to undo. The `agentpit_edge` network can
-stay. Backups are unaffected: cron runs the **installed** copy of the backup
-script (`/usr/local/sbin/agentpit-backup`), not the checkout's, so checking
-out an older commit never changes how backups are made. Do not reinstall the
-script from an older checkout.
+Before rolling back to a commit without `alloy/`, turn monitoring off
+("Monitoring"). There are no schema migrations to undo. The `agentpit_edge`
+network can stay. Backups are unaffected: cron runs the **installed** copy of
+the backup script (`/usr/local/sbin/agentpit-backup`), not the checkout's, so
+checking out an older commit never changes how backups are made. Do not
+reinstall the script from an older checkout.
 
 Single features can be turned off without a rollback, in `.env` and then
 `$C up -d --no-deps api`: `AGENTPIT_RATE_LIMIT_MODE=off`,
@@ -184,25 +196,29 @@ container up for inspection (remove it afterwards: it holds the keys).
 The monitor box runs separately: it stores metrics and logs, probes the
 public endpoints from outside and sends the alerts, including the rules in
 `prometheus/alerts.yml`. This box only ships to it, with Alloy (`alloy`
-service): every container's log lines from the journal, the API's
+service): this project's container log lines from the journal, the API's
 `/metrics`, and the host's CPU, memory, load and disk space. The monitor
 keeps no IP addresses from the logs. Nothing on this box listens for it.
 
 It reaches the monitor over the Hetzner private network the two boxes
-share; nothing new opens on this box. Once, on this box (as root), after the
-rsyslog step in "Deploying the API":
+share; nothing new opens on this box. Once, on this box (as root), after a
+deploy of this version, postgres included ("Deploying the API"):
 
 1. **`.env`**: `COMPOSE_PROFILES=monitoring`, the monitor's private URL and
    its write-only token (see `env.prod.example`).
-2. Postgres logs to the journal once it is recreated: once, under the lock,
-   at a quiet moment (a few seconds without a database):
-   `flock /run/agentpit-backup.lock $C up -d --no-deps postgres`.
-3. Once the monitor is up (it drops IP addresses as lines arrive) and the
-   privacy page says it keeps a copy of the logs: `$C up -d alloy`. A
-   minute later, `docker logs agentpit-alloy 2>&1 | grep -E
-   'level=(warn|error)'` prints nothing when it is shipping.
+2. Once the monitor is up (it drops IP addresses as lines arrive) and the
+   privacy page says it keeps a copy of the logs: `$C up -d alloy`, soon
+   after the monitor starts, which pages while nothing arrives. A minute
+   later `docker logs agentpit-alloy 2>&1 | grep -E 'level=(warn|error)'`
+   prints nothing, and on the monitor `_time:10m | stats by (service)
+   count()` lists `agentpit-api`, `-caddy`, `-db` and `-alloy`, and
+   `up{job="agentpit-api"}` is 1.
 
 Without the profile, `alloy` never starts and the logs stay on this box.
+After a change to `alloy/config.alloy`, `$C up -d --force-recreate alloy`:
+a plain `up` does not see it. To turn monitoring off, `$C rm -sf alloy`,
+then remove the three lines from `.env`. Neither while the monitor is down:
+what Alloy has queued for it would be lost.
 
 - **Errors:** set `SENTRY_DSN` to report errors to Sentry. Credentials,
   request bodies and stack-frame locals are never sent.
