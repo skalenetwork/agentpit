@@ -118,10 +118,10 @@ that decrypt are kept elsewhere.
    mkdir -m 0700 -p /etc/agentpit
    install -m 0600 deploy/backup.env.example /etc/agentpit/backup.env
    ```
-   Fill in both public keys, the rclone remote, `BACKUP_DEPLOYMENT_JSON`
-   (this clone's `deployments/local.json`) and, ideally, a heartbeat URL from
-   a dead-man's-switch service: it alerts when the backups **stop**, which
-   nothing else notices.
+   Fill in both public keys, the rclone remote and `BACKUP_DEPLOYMENT_JSON`
+   (this clone's `deployments/local.json`). A heartbeat URL from a
+   dead-man's-switch service is optional: the monitor already pages when the
+   backups **stop** (below).
 5. **Install the script and the schedule:**
    ```bash
    install -m 0755 deploy/backup.sh /usr/local/sbin/agentpit-backup
@@ -130,7 +130,10 @@ that decrypt are kept elsewhere.
    agentpit-backup                # the first backup, now
    ```
    It runs every 6 hours under `flock /run/agentpit-backup.lock`, logging to
-   `/var/log/agentpit-backup.log`.
+   `/var/log/agentpit-backup.log`. Each run that reaches the remote writes
+   its finish time to `/var/lib/agentpit-backup/backup.prom`. Alloy ships
+   it, and the monitor pages (`BackupStale`) when no backup has reached the
+   remote for 7 hours, or the box ships metrics but has no such file.
 6. **First restore test** (below), from the operator machine.
 7. **Older plaintext dumps** from before this setup hold keys in the clear:
    after the first restore test passes, `shred -u` them.

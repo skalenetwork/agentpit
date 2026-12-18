@@ -44,12 +44,19 @@ prometheus.scrape "api" {
 
 // The host: CPU, memory and load are host-wide even in a container. Disk
 // free comes from the journal mount, which sits on the host's root
-// filesystem; every other mount here is the container's own.
+// filesystem; the backup mount is excluded so the disk is not counted twice,
+// and every other mount here is the container's own.
 prometheus.exporter.unix "host" {
-	set_collectors = ["cpu", "filesystem", "loadavg", "meminfo", "uname"]
+	set_collectors = ["cpu", "filesystem", "loadavg", "meminfo", "textfile", "uname"]
 
 	filesystem {
-		mount_points_exclude = "^/(data|dev|etc|proc|sys)($|/)"
+		mount_points_exclude = "^/(data|dev|etc|proc|sys|var/lib/agentpit-backup)($|/)"
+	}
+
+	// When the last backup reached off-box storage, written by
+	// deploy/backup.sh (BackupStale in prometheus/alerts.yml).
+	textfile {
+		directory = "/var/lib/agentpit-backup"
 	}
 }
 

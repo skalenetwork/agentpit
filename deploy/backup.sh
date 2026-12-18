@@ -23,8 +23,9 @@
 #      restored dump is behind it by whatever settled after the backup.
 #   4. rclone copies the set to BACKUP_RCLONE_REMOTE, then local and remote
 #      copies older than their retention are deleted.
-#   5. On success, BACKUP_HEARTBEAT_URL (if set) is pinged, so a monitor
-#      notices when backups STOP -- the failure nobody sees otherwise.
+#   5. On success, the finish time is written for the monitor (below) and
+#      BACKUP_HEARTBEAT_URL (if set) is pinged, so someone notices when
+#      backups STOP -- the failure nobody sees otherwise.
 #
 # Only the age RECIPIENT (public key) lives on the box. The identity that
 # decrypts is kept off it; deploy/restore-test.sh takes it as an argument.
@@ -48,6 +49,11 @@
 #                           deployments/local.json (run from a checkout it
 #                           defaults to <repo>/deployments/local.json)
 #   BACKUP_HEARTBEAT_URL    optional, fetched with GET after success
+#   BACKUP_METRICS_DIR      default /var/lib/agentpit-backup, the directory
+#                           Alloy reads (deploy/alloy/config.alloy). After
+#                           each run that reached the remote, backup.prom
+#                           there holds its finish time; the monitor pages
+#                           when it grows old (BackupStale).
 #   BACKUP_LOCAL_ONLY=1     skip the upload (tests, first setup)
 #
 # Exit status is non-zero on any failure, and nothing half-written is left
@@ -71,6 +77,7 @@ PG_USER="${BACKUP_PG_USER:-agentpit}"
 PG_DB="${BACKUP_PG_DB:-agentpit}"
 DEPLOYMENT_JSON="${BACKUP_DEPLOYMENT_JSON:-$REPO/deployments/local.json}"
 REMOTE="${BACKUP_RCLONE_REMOTE:-}"
+METRICS_DIR="${BACKUP_METRICS_DIR:-/var/lib/agentpit-backup}"
 LOCAL_ONLY="${BACKUP_LOCAL_ONLY:-0}"
 
 log() { printf '%s backup: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
@@ -174,6 +181,18 @@ fi
 # the backup. Keep a few days, never the newest.
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'agentpit-*' -mtime +"$KEEP_LOCAL" \
   ! -name "$NAME.*" -print -delete | sed 's/^/pruned local: /' >&2 || true
+
+# Only a copy that reached the remote counts. Renamed into place, so a
+# scrape never reads half a file (Alloy reads *.prom only).
+if [ "$LOCAL_ONLY" != 1 ]; then
+  { mkdir -p "$METRICS_DIR" \
+    && printf '%s\n' \
+      '# HELP agentpit_backup_last_success_timestamp_seconds When the last backup reached off-box storage.' \
+      '# TYPE agentpit_backup_last_success_timestamp_seconds gauge' \
+      "agentpit_backup_last_success_timestamp_seconds $(date +%s)" > "$METRICS_DIR/.backup.prom.partial" \
+    && mv -f "$METRICS_DIR/.backup.prom.partial" "$METRICS_DIR/backup.prom"; } \
+    || log "WARNING: could not write $METRICS_DIR/backup.prom; BackupStale will page"
+fi
 
 if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
   if command -v curl >/dev/null 2>&1; then

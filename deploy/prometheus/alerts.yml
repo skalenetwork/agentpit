@@ -1,5 +1,6 @@
 # Alert rules over the metrics in agentpit/ops/metrics.py. Every expression
-# names a metric defined there; rename one and change it here too.
+# names a metric defined there, except agentpit-backups below; rename one and
+# change it here too.
 #
 # Severity: `page` wakes someone, `ticket` waits for working hours.
 groups:
@@ -164,3 +165,19 @@ groups:
         annotations:
           summary: "More than 5% of {{ $labels.tool }} calls failed on our side for 5 minutes; the /mcp access lines carry the codes."
 
+  # Backups (deploy/backup.sh, every 6 hours). The script writes this metric
+  # itself after each copy that reached off-box storage, and Alloy reads it
+  # from the host.
+  - name: agentpit-backups
+    rules:
+      - alert: BackupStale
+        # The absent() arm: the box ships its metrics but has never written
+        # one (script not installed, or the file is gone). A box that ships
+        # nothing does not page here.
+        expr: |
+          time() - agentpit_backup_last_success_timestamp_seconds > 7 * 3600
+            or (absent(agentpit_backup_last_success_timestamp_seconds) and on() up{job="prod-host"} == 1)
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: No database backup has reached off-box storage for 7 hours; /var/log/agentpit-backup.log on the box says why.
