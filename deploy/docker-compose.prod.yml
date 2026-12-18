@@ -214,6 +214,9 @@ services:
       # Queued metrics and the journal read position survive a restart.
       - alloy_data:/data
       - /var/log/journal:/var/log/journal:ro
+      # backup.sh's last success time (deploy/README.md, "Backups"). The
+      # directory, not the file: each run renames a new file into place.
+      - /var/lib/agentpit-backup:/var/lib/agentpit-backup:ro
 
 networks:
   # Caddy <-> api. A fixed subnet so the api can trust forwarded headers from
