@@ -213,8 +213,10 @@ def provided(request: Request, provider: Callable[[], T]) -> T:
 
 
 def competition_service_of(request: Request) -> CompetitionService:
-    """`get_competition_service` without a worker thread: its providers
-    resolved by `provided` and the services built in place (no I/O)."""
+    """`get_competition_service` without a worker thread: the db, settings
+    and onchain providers resolved by `provided` (an override of the service
+    providers themselves is not consulted) and the services built in place,
+    which does no I/O."""
     db, settings = provided(request, get_db_session), provided(request, get_settings)
     accounts = get_account_service(db, provided(request, get_onchain_admin), settings)
     return get_competition_service(db, accounts, settings)

@@ -153,8 +153,9 @@ class Snapshot(Generic[T]):
         """What `get` returns when it needs no build in the caller's thread:
         the current build while fresh, or, served stale, however old (starting
         the background rebuild `get` would). None when `get` would build or
-        wait here: cold, or due while inline. Never blocks, so an async route
-        can call it on the event loop and take a worker thread only on None."""
+        wait here: cold, or due while inline. It never waits for a build or
+        the lock, so an async route can call it on the event loop and take a
+        worker thread only on None."""
         now, max_age = self._read_args(now, max_age)
         built = self._ready(build, now, max_age)
         if built is not None:

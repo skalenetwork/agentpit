@@ -68,9 +68,12 @@ def test_a_warm_race_read_takes_no_worker_thread(hops):
         assert hops == ["races_snapshot"], "the first read builds, on a worker thread"
         hops.clear()
 
-        warm = {path: _fresh(client, path) for path in paths}
         missing = _fresh(client, "/competitions/no-such-race")
+        warm = {path: _fresh(client, path) for path in paths}
+        # The last read went through the route; its answer is kept for the next one.
+        remembered = FAST.lookup(f"/competitions/{RACE.slug}", f"agent=0x{'ab' * 20}".encode())
     assert hops == []
+    assert remembered is not None, "the route's answer is kept for the fast path"
     assert {r.status_code for r in warm.values()} == {200}
     assert missing.status_code == 404
     assert all("snap;desc=hit" in r.headers["server-timing"] for r in warm.values())
