@@ -146,9 +146,11 @@ async def _catalog_loop(
     for step in ("walk", "sweep"):
         metrics.CATALOG_LAST_SUCCESS.labels(step).set(started)
     with httpx.Client(base_url=POLYMARKET_GAMMA_URL, timeout=20) as gamma:
+        matching: set[str] | None = None
         for tick in itertools.count():
+            full = tick % _FULL_WALK_EVERY == 0
+            carried: set[str] | None = None
             try:
-                full = tick % _FULL_WALK_EVERY == 0
                 carried = set() if full else await asyncio.to_thread(_carried, db)
                 begun = time.monotonic()
                 admitted = await asyncio.to_thread(walk_admissions, gamma, policy, carried)
@@ -157,11 +159,11 @@ async def _catalog_loop(
                 metrics.CATALOG_LAST_SUCCESS.labels("walk").set(time.time())
                 if full:
                     matching = {m.condition for m in admitted}
-                    ours = await asyncio.to_thread(_carried, db)
-                    metrics.POLYMARKET_MATCHING.set(len(matching))
-                    metrics.POLYMARKET_MATCHING_SYNCED.set(len(matching & ours))
             except Exception:
                 log.exception("Admission walk failed")
+            if matching is not None and carried is not None and not full:
+                metrics.POLYMARKET_MATCHING.set(len(matching))
+                metrics.POLYMARKET_MATCHING_SYNCED.set(len(matching & carried))
             try:
                 await asyncio.to_thread(attach_teams, db, gamma)
             except Exception:

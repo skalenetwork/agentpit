@@ -14,6 +14,7 @@ from agentpit.config import Settings
 from agentpit.datastructures.market import Market
 from agentpit.datastructures.market_state import MarketState
 from agentpit.db.table_read import TableRead
+from agentpit.ops import metrics
 from agentpit.polymarket.gamma import _iso
 from agentpit.polymarket.polymarket_sync import CoveragePolicy, UpstreamMarket, parse
 from agentpit.services.market_service import (
@@ -246,12 +247,20 @@ def test_transition_is_compare_and_set():
 async def test_the_catalog_loop_admits_then_sweeps_into_the_chain_task(monkeypatch):
     calls = []
     policy = CoveragePolicy(10_000.0, True, frozenset(), frozenset(), (), 10_000.0)
-    chain = SimpleNamespace(admit=lambda ms: calls.append(ms), resolve=object())
-    monkeypatch.setattr(app_mod, "_carried", lambda db: {db})
-    monkeypatch.setattr(app_mod, "walk_admissions", lambda gamma, p, c: [p, c])
+    found = [SimpleNamespace(condition="0xa"), SimpleNamespace(condition="0xb")]
+    chain = SimpleNamespace(admit=lambda ms: calls.append(("admit", ms)), resolve=object())
+    monkeypatch.setattr(app_mod, "_carried", lambda db: {"0xa", "0xc"})
+
+    def walk(gamma, p, carried):
+        calls.append(("walk", p, carried))
+        return found
+
+    monkeypatch.setattr(app_mod, "walk_admissions", walk)
+    monkeypatch.setattr(app_mod, "attach_teams", lambda db, gamma: None)
     monkeypatch.setattr(
-        app_mod, "sweep", lambda db, gamma, resolve: calls.append((db, resolve))
+        app_mod, "sweep", lambda db, gamma, resolve: calls.append(("sweep", db, resolve))
     )
+    sample = metrics.REGISTRY.get_sample_value
 
     ticks = iter((None,))
 
@@ -263,8 +272,13 @@ async def test_the_catalog_loop_admits_then_sweeps_into_the_chain_task(monkeypat
     with pytest.raises(asyncio.CancelledError):
         await app_mod._catalog_loop("db", policy, chain)  # type: ignore[arg-type]
     assert calls == [
-        [policy, set()],
-        ("db", chain.resolve),
-        [policy, {"db"}],
-        ("db", chain.resolve),
+        ("walk", policy, set()),  # the full walk
+        ("admit", found),
+        ("sweep", "db", chain.resolve),
+        ("walk", policy, {"0xa", "0xc"}),
+        ("admit", found),
+        ("sweep", "db", chain.resolve),
     ]
+    # Counted on the full walk, compared with what we carry one loop later.
+    assert sample("agentpit_polymarket_matching_markets") == 2
+    assert sample("agentpit_polymarket_matching_synced") == 1
