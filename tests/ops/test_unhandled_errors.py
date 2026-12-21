@@ -403,6 +403,9 @@ def test_every_metric_an_alert_reads_is_defined():
     known = set()
     for family in metrics.REGISTRY.collect():
         known.update(family.name + s for s in suffixes.get(family.type, ("",)))
+    # Deploy scripts write gauges for the host's textfile collector (backup.prom).
+    for script in (ROOT / "deploy").glob("*.sh"):
+        known.update(re.findall(r"# TYPE (agentpit_[a-z0-9_]+) gauge", script.read_text()))
     assert read and read <= known, sorted(read - known)
     # Each boundary's series exists before the first bug, so increase() sees it.
     for boundary in metrics.BOUNDARIES:
