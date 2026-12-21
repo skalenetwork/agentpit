@@ -77,6 +77,33 @@ groups:
         annotations:
           summary: Many orders refused by the in-flight cap; settlement is slow or a bot is flooding.
 
+  # Markets carried from Polymarket (the mirror's targets) and the catalog
+  # loop that admits and refreshes them. Quiet without the mirror (-1) and
+  # without SYNC (no catalog series).
+  - name: agentpit-markets
+    rules:
+      - alert: NoSyncedMarkets
+        expr: agentpit_markets_synced == 0
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: The house mirrors no Polymarket markets, so nothing is tradable.
+
+      - alert: SyncedMarketsDropped
+        expr: |
+          agentpit_markets_synced > 0
+            and agentpit_markets_synced < 0.7 * max_over_time(agentpit_markets_synced[6h])
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Synced markets fell over 30% below their 6-hour high, to {{ $value }}."
+
+      - alert: CatalogSyncStale
+        expr: time() - agentpit_catalog_last_success_timestamp_seconds > 1800
+        labels: {severity: ticket}
+        annotations:
+          summary: "The catalog {{ $labels.step }} has not succeeded for 30 minutes: new markets stop arriving (walk), or carried ones stop closing and resolving (sweep). The API's ERROR lines say why."
+
   - name: agentpit-chain
     rules:
       - alert: AdminGasPaused

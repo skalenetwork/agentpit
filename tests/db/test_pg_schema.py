@@ -232,12 +232,14 @@ def _maker_key_options(conn) -> list[str] | None:
 
 
 def test_the_maker_key_distinct_count_is_pinned_and_re_pinned(conn):
+    # Some Postgres builds keep other entries in attoptions; only ours matters.
     TableCreate.create_all_tables(conn)
-    assert _maker_key_options(conn) == ["n_distinct=1000"]
+    assert "n_distinct=1000" in (_maker_key_options(conn) or [])
 
     conn.execute("ALTER TABLE trades ALTER COLUMN MAKER_API_KEY RESET (n_distinct)")
+    assert "n_distinct=1000" not in (_maker_key_options(conn) or [])
     TableCreate.create_all_tables(conn)
-    assert _maker_key_options(conn) == ["n_distinct=1000"]
+    assert "n_distinct=1000" in (_maker_key_options(conn) or [])
 
 
 def test_a_boot_on_a_pinned_table_takes_no_lock_for_it(conn):

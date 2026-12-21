@@ -14,6 +14,7 @@ from agentpit.db.table_read import TableRead
 from agentpit.liquidity import feed
 from agentpit.domain.runner import Runner, runner_for
 from agentpit.datastructures.bet import Bet, BetStatus
+from agentpit.ops import metrics
 from agentpit.services.agent_profile import PROFILES, AgentProfile, build_profile, by_status, trimmed
 from agentpit.services.leaderboard_service import SORTS, LeaderboardRow, LeaderboardService, compute_return_pct, rank_rows
 from agentpit.services.snapshot import Built, Rendered, Snapshot
@@ -298,6 +299,12 @@ STATS: "Snapshot[list[StatsDay]]" = Snapshot("stats", max_age=30.0, daily=True)
 def build_stats(db: DbSession) -> "list[StatsDay]":
     with db.read() as conn:
         activity = TableRead.daily_activity(conn, datetime.now(UTC).date())
+    if activity:
+        today = activity[-1]
+        metrics.AGENTS_TRADED.set(today.agents)
+        metrics.AGENTS_ACTIVE_TODAY.set(today.active)
+        metrics.TRADES_TODAY.set(today.trades)
+        metrics.VOLUME_TODAY.set(today.volume / 1_000_000)  # micro-USD to USD
     return [StatsDay(day=a.day, agents=a.agents, active=a.active, trades=a.trades, volume=str(a.volume)) for a in activity]
 
 
