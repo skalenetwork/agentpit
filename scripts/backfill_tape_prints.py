@@ -326,6 +326,9 @@ def main() -> None:
     # CONCURRENTLY cannot run inside one. No DbSession: it would run the
     # whole schema DDL against a live database (see its create_tables).
     with psycopg.connect(Settings().database_url, autocommit=True) as conn:
+        # Whatever the server or role sets, a step is never cut short
+        # halfway: each statement is bounded by an hour of tape anyway.
+        conn.execute("SET statement_timeout = 0")
         if args.step == "copy":
             copy(conn, now, pause=args.pause or 0.0)
         elif args.step == "check":
