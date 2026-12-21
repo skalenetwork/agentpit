@@ -148,15 +148,18 @@ async def _catalog_loop(
     with httpx.Client(base_url=POLYMARKET_GAMMA_URL, timeout=20) as gamma:
         for tick in itertools.count():
             try:
-                carried = (
-                    set()
-                    if tick % _FULL_WALK_EVERY == 0
-                    else await asyncio.to_thread(_carried, db)
-                )
-                chain.admit(
-                    await asyncio.to_thread(walk_admissions, gamma, policy, carried)
-                )
+                full = tick % _FULL_WALK_EVERY == 0
+                carried = set() if full else await asyncio.to_thread(_carried, db)
+                begun = time.monotonic()
+                admitted = await asyncio.to_thread(walk_admissions, gamma, policy, carried)
+                metrics.CATALOG_PASS.labels("walk").set(time.monotonic() - begun)
+                chain.admit(admitted)
                 metrics.CATALOG_LAST_SUCCESS.labels("walk").set(time.time())
+                if full:
+                    matching = {m.condition for m in admitted}
+                    ours = await asyncio.to_thread(_carried, db)
+                    metrics.POLYMARKET_MATCHING.set(len(matching))
+                    metrics.POLYMARKET_MATCHING_SYNCED.set(len(matching & ours))
             except Exception:
                 log.exception("Admission walk failed")
             try:
@@ -164,7 +167,10 @@ async def _catalog_loop(
             except Exception:
                 log.exception("Team fetch failed")
             try:
-                if await asyncio.to_thread(sweep, db, gamma, chain.resolve):
+                begun = time.monotonic()
+                swept = await asyncio.to_thread(sweep, db, gamma, chain.resolve)
+                metrics.CATALOG_PASS.labels("sweep").set(time.monotonic() - begun)
+                if swept:
                     metrics.CATALOG_LAST_SUCCESS.labels("sweep").set(time.time())
             except Exception:
                 log.exception("Sweep failed")

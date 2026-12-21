@@ -12,6 +12,7 @@ import pytest
 
 from agentpit.liquidity import feed
 from agentpit.liquidity.feed import FeedConnection, MirrorState
+from agentpit.ops import metrics
 
 
 class _FakeWs:
@@ -85,3 +86,25 @@ def test_stalled_rules(monkeypatch):
     assert not feed.stalled(0)                      # switched off
     monkeypatch.setattr(feed, "_last_event", time.monotonic())
     assert not feed.stalled(60)
+
+
+def test_the_lag_behind_polymarket_counts_the_newest_price_change_and_skips_books():
+    def seen():
+        sample = metrics.REGISTRY.get_sample_value
+        return sample("agentpit_feed_lag_seconds_count"), sample("agentpit_feed_lag_seconds_sum")
+
+    now = 1_800_000_000.0
+    ms = lambda ago: str(int((now - ago) * 1000))  # noqa: E731
+    count, total = seen()
+    feed.observe_lag([
+        {"event_type": "book", "timestamp": ms(3600)},  # a quiet book's last change
+        {"event_type": "price_change", "timestamp": ms(2.0)},
+        {"event_type": "price_change", "timestamp": ms(0.5)},
+        {"event_type": "price_change", "timestamp": "junk"},
+    ], now)
+    after = seen()
+    assert after[0] - count == 1
+    assert after[1] - total == pytest.approx(0.5, abs=0.01)
+    feed.observe_lag([{"event_type": "book", "timestamp": ms(5)}], now)
+    feed.observe_lag([{"event_type": "price_change"}], now)
+    assert seen() == after
