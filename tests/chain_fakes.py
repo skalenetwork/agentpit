@@ -1,5 +1,6 @@
 """Gamma rows and fakes of on-chain market preparation for sync tests."""
 
+import json
 import secrets
 
 from hexbytes import HexBytes
@@ -9,7 +10,10 @@ from tests.fake_skaled import FakeFn
 
 
 def gamma_row(**over) -> dict:
+    """A v1 Gamma market row. `version="v2"` makes it a Protocol V2 row, which
+    also carries its ids in `positionIds`, a list, as Gamma sends them."""
     tag = secrets.token_hex(4)
+    ids = [str(int(secrets.token_hex(8), 16)) for _ in range(2)]
     row = {
         "id": str(int(tag, 16)),
         "conditionId": "0x" + secrets.token_hex(32),
@@ -19,7 +23,7 @@ def gamma_row(**over) -> dict:
         "startDate": "2026-01-01T00:00:00Z",
         "endDate": "2099-01-01T00:00:00Z",
         "outcomes": '["Yes", "No"]',
-        "clobTokenIds": f'["{int(secrets.token_hex(8), 16)}", "{int(secrets.token_hex(8), 16)}"]',
+        "clobTokenIds": json.dumps(ids),
         "version": "v1",
         "closed": False,
         "acceptingOrders": True,
@@ -27,6 +31,8 @@ def gamma_row(**over) -> dict:
         "tags": [],
         "events": [{"id": f"ev-{tag}", "slug": f"event-{tag}", "title": f"Event {tag}"}],
     }
+    if over.get("version") == "v2":
+        row["positionIds"] = ids
     row.update(over)
     return row
 

@@ -300,6 +300,22 @@ def test_exact_payout_vectors_go_to_the_chain_task_and_anything_else_stays_close
     assert set(_states(db).values()) == {MarketState.CLOSED}
 
 
+def test_a_carried_v2_market_resolves_on_its_own_status_field():
+    """Protocol V2 rows carry `resolutionStatus` and no `umaResolutionStatus`."""
+    db = fresh_test_db()
+    ids = {name: _market(db, name, MarketState.CLOSED) for name in ("v2", "v2-uma")}
+    ended = {"version": "v2", "closed": True, "outcomePrices": '["0", "1"]'}
+    upstream = Upstream([
+        _row("v2", positionIds=["21", "22"], resolutionStatus="resolved", **ended),
+        _row("v2-uma", positionIds=["31", "32"], umaResolutionStatus="resolved", **ended),
+    ])
+    queued = []
+
+    sweep(db, upstream.client(), lambda *args: queued.append(args))
+
+    assert queued == [(ids["v2"], (0, 1))]
+
+
 def test_the_clob_answer_counts_only_when_it_names_the_market():
     cid = _cid("named")
     answers = {

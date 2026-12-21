@@ -87,6 +87,21 @@ def _to_bool(value: object) -> bool | None:
     return None
 
 
+def _decimal_id(value: object) -> str:
+    """An outcome id as a decimal string; ValueError when it is not one.
+
+    Polymarket's docs say to reject ids that are not decimal. `int()` alone
+    would also take True, " 5", "+5", "1_0" and floats, and a 76-digit id
+    sent as a float comes back as a different number.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"outcome id {value!r} is not decimal")
+    text = str(value)
+    if not (text.isascii() and text.isdecimal()):
+        raise ValueError(f"outcome id {value!r} is not decimal")
+    return str(int(text))
+
+
 def _unix(value: object) -> int | None:
     try:
         return _iso_to_unix(value) if isinstance(value, str) and value else None
@@ -114,13 +129,28 @@ _MICRO_PAYOUTS: dict[tuple[int, ...], Payouts] = {
     (0, 1_000_000): (0, 1),
     (500_000, 500_000): (1, 1),
 }
+#: Where each Polymarket protocol version keeps a market's outcome ids and its
+#: resolution status. Gamma marks markets "v1" or "v2"; new markets are
+#: created on Protocol V2 from 2026-12-01. Polymarket's docs say to choose the
+#: ids by version even when a row carries both fields: v1 rows hold them in
+#: `clobTokenIds` (a JSON string), v2 rows in `positionIds` (a list, absent
+#: until the ids exist). v2 rows have no `umaResolutionStatus`.
+_VERSION_FIELDS: dict[str, tuple[str, str]] = {
+    "v1": ("clobTokenIds", "umaResolutionStatus"),
+    "v2": ("positionIds", "resolutionStatus"),
+}
+#: Sent as `version` on every Gamma read. Polymarket's docs say Gamma's
+#: listings, /markets/keyset included, return only v1 when `version` is
+#: absent; today they return both, and naming both keeps every read here from
+#: depending on that.
+GAMMA_VERSIONS = tuple(_VERSION_FIELDS)
 
 
 class Verdict(StrEnum):
     CARRY = "carry"
     MALFORMED = "malformed"
     NOT_BINARY = "not_binary"
-    NOT_V1 = "not_v1"
+    UNSUPPORTED_VERSION = "unsupported_version"
     NOT_TRADING = "not_trading"
     LOW_VOLUME = "low_volume"
     THIN_BOOK = "thin_book"
@@ -150,6 +180,7 @@ class UpstreamEvent:
 class UpstreamMarket:
     pm_id: int
     condition: str
+    version: str
     tokens: tuple[str, str]
     labels: tuple[str, str]
     question: str
@@ -186,6 +217,9 @@ class CoveragePolicy:
     min_game_liquidity: float
     series_ids: tuple[int, ...] = ()
     event_outcomes: int = 12
+    # Admission only: `parse` reads every version it knows, so markets already
+    # carried keep being refreshed, closed and resolved whatever this says.
+    versions: frozenset[str] = frozenset(_VERSION_FIELDS)
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
@@ -199,6 +233,7 @@ class CoveragePolicy:
             tuple(settings.sync_game_tag_ids),
             settings.sync_min_game_liquidity,
             tuple(settings.sync_series_ids),
+            versions=frozenset(settings.sync_versions),
         )
 
     def admits(self, m: UpstreamMarket) -> Verdict:
@@ -215,6 +250,8 @@ class CoveragePolicy:
         return self._screen(m)
 
     def _screen(self, m: UpstreamMarket) -> Verdict:
+        if m.version not in self.versions:
+            return Verdict.UNSUPPORTED_VERSION
         if m.closed is not False or m.accepting is not True or m.active is False:
             return Verdict.NOT_TRADING
         slugs = {slug for slug, _ in m.tags}
@@ -321,22 +358,25 @@ def _extract_event_metadata(pm_market: dict) -> UpstreamEvent | None:
 def parse(row: object) -> UpstreamMarket | Verdict:
     if not isinstance(row, dict):
         return Verdict.MALFORMED
-    if row.get("version") != "v1":
-        return Verdict.NOT_V1
-    tokens = _parse_list_field(row.get("clobTokenIds"))
+    version = row.get("version")
+    if not isinstance(version, str) or version not in _VERSION_FIELDS:
+        return Verdict.UNSUPPORTED_VERSION
+    ids_field, status_field = _VERSION_FIELDS[version]
+    tokens = _parse_list_field(row.get(ids_field))
     labels = _parse_list_field(row.get("outcomes"))
     if len(tokens) != 2 or len(labels) != 2:
         return Verdict.NOT_BINARY
     tags = extract_tags(row)
     label, icon = _extract_outcome_metadata(row)
     closed = _to_bool(row.get("closed"))
-    resolved = closed is True and row.get("umaResolutionStatus") == "resolved"
+    resolved = closed is True and row.get(status_field) == "resolved"
     prices = tuple(str(p) for p in _parse_list_field(row.get("outcomePrices")))
     try:
         m = UpstreamMarket(
             pm_id=int(row["id"]),
             condition=row["conditionId"].lower(),
-            tokens=(str(int(tokens[0])), str(int(tokens[1]))),
+            version=version,
+            tokens=(_decimal_id(tokens[0]), _decimal_id(tokens[1])),
             labels=(str(labels[0]), str(labels[1])),
             question=row["question"].strip(),
             description=row["description"].strip(),
@@ -361,6 +401,7 @@ def parse(row: object) -> UpstreamMarket | Verdict:
         return Verdict.MALFORMED
     if (
         tags is None
+        or m.tokens[0] == m.tokens[1]
         or not _CONDITION.fullmatch(m.condition)
         or not (m.question and m.description and m.slug)
         or (m.end_date is not None and m.end_date <= m.start_date)
@@ -376,9 +417,15 @@ def parse(row: object) -> UpstreamMarket | Verdict:
 
 
 def _pages(
-    gamma: httpx.Client, params: dict[str, str | int | float]
+    gamma: httpx.Client, params: dict[str, str | int | float | tuple[str, ...]]
 ) -> Iterator[list[dict]]:
-    params = {"limit": 100, "closed": "false", "include_tag": "true", **params}
+    params = {
+        "limit": 100,
+        "closed": "false",
+        "include_tag": "true",
+        "version": GAMMA_VERSIONS,
+        **params,
+    }
     while True:
         page = gamma.get("/markets/keyset", params={**params, "_cb": time.time_ns()})
         body = page.raise_for_status().json()
@@ -434,6 +481,7 @@ def walk_admissions(
                 "end_date_min": _iso(now),
                 "end_date_max": _iso(now + SERIES_LEAD_SECONDS),
                 "limit": 100,
+                "version": GAMMA_VERSIONS,
                 "_cb": time.time_ns(),
             },
         )
@@ -478,6 +526,7 @@ def _siblings(
                     params={
                         "id": ids[start : start + EVENT_BATCH],
                         "limit": EVENT_BATCH,
+                        "version": GAMMA_VERSIONS,
                         "_cb": time.time_ns(),
                     },
                 )
@@ -556,6 +605,7 @@ def attach_teams(db: DbSession, gamma: httpx.Client) -> None:
                     params={
                         "id": ids[start : start + EVENT_BATCH],
                         "limit": EVENT_BATCH,
+                        "version": GAMMA_VERSIONS,
                         "_cb": time.time_ns(),
                     },
                 )
@@ -612,6 +662,7 @@ def fetch_markets(
                 "limit": GAMMA_BATCH,
                 "closed": closed,
                 "include_tag": "true",
+                "version": GAMMA_VERSIONS,
                 "_cb": time.time_ns(),
             }
             try:
