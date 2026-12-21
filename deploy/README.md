@@ -145,7 +145,7 @@ that decrypt are kept elsewhere.
    `/var/log/agentpit-backup.log`. Each run that reaches the remote writes
    its finish time to `/var/lib/agentpit-backup/backup.prom`. Alloy ships
    it, and the monitor pages (`BackupStale`) when no backup has reached the
-   remote for 7 hours, or the box ships metrics but has no such file.
+   remote for 7 hours. It stays quiet until the first backup writes the file.
 6. **First restore test** (below), from the operator machine.
 7. **Older plaintext dumps** from before this setup hold keys in the clear:
    after the first restore test passes, `shred -u` them.
