@@ -579,6 +579,7 @@ def create_markets(
                 log.exception("Insert of %r failed", m.question)
                 continue
             created.append(market)
+            metrics.MARKETS_CREATED.inc()
         if prepared.stop is not None:
             log.warning(
                 "Chain step stopped (%s: %s); %d new markets left for the next pass",
@@ -589,7 +590,6 @@ def create_markets(
             break
     if created:
         log.info("Created %d markets", len(created))
-        metrics.MARKETS_CREATED.inc(len(created))
     return created
 
 
@@ -762,7 +762,9 @@ def redeem_resolved_markets(
 
 def sweep(
     db: DbSession, http: httpx.Client, resolve: Callable[[int, Payouts], None]
-) -> None:
+) -> bool:
+    """Refresh the carried markets from Gamma. False when there were carried
+    markets and Gamma returned none of them: every read failed."""
     with db.read() as conn:
         carried = TableRead.list_carried(conn)
     upstream = fetch_markets(http, [c.pm_condition for c in carried])
@@ -855,3 +857,7 @@ def sweep(
         reopened,
         resolving,
     )
+    if carried and not upstream:
+        log.error("Sweep read none of the %d carried markets from Gamma", len(carried))
+        return False
+    return True

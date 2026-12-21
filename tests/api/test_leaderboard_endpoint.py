@@ -166,6 +166,7 @@ def test_stats_count_each_match_once_and_skip_tape_failures_and_bots():
     _trade(conn, "a-failed", a, house, X + DAY + DAY // 2, "FAILED", price=400_000, size=10_000_000)
     _trade(conn, "tape", "mirror-tape", "mirror-tape", X + DAY + DAY // 2, "MIRRORED", price=400_000, size=10_000_000)
     _trade(conn, "house-only", house, house, X + DAY + DAY // 2, price=400_000, size=10_000_000)
+    _trade(conn, "today", a, b, int(time.time()), price=500_000, size=4_000_000)
     conn.close()
     with TestClient(app) as client:
         days = client.get("/stats").json()["days"]
@@ -175,15 +176,15 @@ def test_stats_count_each_match_once_and_skip_tape_failures_and_bots():
         (2, 2, 2, "4500000"),
         (2, 0, 0, "0"),
     ]
-    # Today's numbers are exported from the same build.
-    today = days[-1]
+    # Today's numbers are exported from the same build, volume in dollars.
+    assert (days[-1]["active"], days[-1]["trades"], days[-1]["volume"]) == (2, 1, "2000000")
     sample = metrics.REGISTRY.get_sample_value
     assert (
         sample("agentpit_agents_traded"),
         sample("agentpit_agents_active_today"),
         sample("agentpit_trades_today"),
         sample("agentpit_volume_today"),
-    ) == (today["agents"], today["active"], today["trades"], float(today["volume"]))
+    ) == (2, 2, 1, 2.0)
 
 
 def test_the_platform_counts_a_trade_once_where_the_board_counts_it_per_agent():

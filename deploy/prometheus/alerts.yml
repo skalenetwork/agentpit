@@ -91,7 +91,7 @@ groups:
 
       - alert: SyncedMarketsDropped
         expr: |
-          agentpit_markets_synced >= 0
+          agentpit_markets_synced > 0
             and agentpit_markets_synced < 0.7 * max_over_time(agentpit_markets_synced[6h])
         for: 15m
         labels: {severity: ticket}

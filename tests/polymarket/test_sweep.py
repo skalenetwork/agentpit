@@ -120,6 +120,16 @@ def _never(*_):
     raise AssertionError("nothing here resolves")
 
 
+def test_a_sweep_that_reads_nothing_upstream_says_so(caplog):
+    db = fresh_test_db()
+    assert sweep(db, Upstream([]).client(), _never)  # nothing carried: fine
+    _market(db, "kept")
+    assert sweep(db, Upstream([_row("kept")]).client(), _never)
+    down = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503)))
+    assert not sweep(db, down, _never)
+    assert "Sweep read none of the 1 carried markets" in caplog.text
+
+
 def test_only_changed_rows_are_written_and_a_missing_field_keeps_what_is_stored():
     db = fresh_test_db()
     _market(db, "moved", event="ev-moved")

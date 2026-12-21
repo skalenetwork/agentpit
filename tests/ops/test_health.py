@@ -182,9 +182,9 @@ def test_a_probe_that_stopped_finishing_makes_the_process_unready(ready_process)
 
 
 def test_feed_check_reports_a_stall(ready_process, monkeypatch):
-    monkeypatch.setattr(
-        feed, "HOUSE", SimpleNamespace(state=SimpleNamespace(by_asset={"pm-1": object()}))
-    )
+    monkeypatch.setattr(feed, "HOUSE", SimpleNamespace(state=SimpleNamespace(
+        by_asset={"pm-1": object()}, by_market={}, replicas={},
+    )))
     monkeypatch.setattr(feed, "_last_event", 0.0)  # monotonic 0: long ago
     probe = _probe(settings={"liquidity_engine_enabled": True, "feed_stale_seconds": 60})
     probe.refresh()
@@ -194,17 +194,23 @@ def test_feed_check_reports_a_stall(ready_process, monkeypatch):
 
 
 def test_markets_gauges_count_the_mirror_targets_and_two_sided_books(ready_process, monkeypatch):
-    book = lambda bids, asks: SimpleNamespace(bids=bids, asks=asks)  # noqa: E731
+    def book(snap):  # snapshot() is None for an unseeded or crossed book
+        return SimpleNamespace(snapshot=lambda: snap)
     state = SimpleNamespace(
-        by_asset={"a": 0, "b": 0, "c": 0},
-        by_market={1: 0, 2: 0, 3: 0},
-        replicas={"a": book({1: 1}, {2: 1}), "b": book({1: 1}, {}), "c": book({}, {})},
+        by_asset={"a": 0, "b": 0, "c": 0, "d": 0},
+        by_market={1: 0, 2: 0, 3: 0, 4: 0},
+        replicas={
+            "a": book(SimpleNamespace(bids=((1, 1),), asks=((2, 1),))),
+            "b": book(SimpleNamespace(bids=((1, 1),), asks=())),
+            "c": book(None),
+            "d": book(SimpleNamespace(bids=(), asks=())),
+        },
     )
     monkeypatch.setattr(feed, "HOUSE", SimpleNamespace(state=state))
     monkeypatch.setattr(feed, "_last_event", time.monotonic())
     sample = metrics.REGISTRY.get_sample_value
     _probe(settings={"liquidity_engine_enabled": True}).refresh()
-    assert (sample("agentpit_markets_synced"), sample("agentpit_markets_tradable")) == (3, 1)
+    assert (sample("agentpit_markets_synced"), sample("agentpit_markets_tradable")) == (4, 1)
     _probe().refresh()  # the mirror is off
     assert (sample("agentpit_markets_synced"), sample("agentpit_markets_tradable")) == (-1, -1)
 

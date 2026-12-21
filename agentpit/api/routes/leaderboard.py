@@ -304,7 +304,7 @@ def build_stats(db: DbSession) -> "list[StatsDay]":
         metrics.AGENTS_TRADED.set(today.agents)
         metrics.AGENTS_ACTIVE_TODAY.set(today.active)
         metrics.TRADES_TODAY.set(today.trades)
-        metrics.VOLUME_TODAY.set(float(today.volume))
+        metrics.VOLUME_TODAY.set(today.volume / 1_000_000)  # micro-USD to USD
     return [StatsDay(day=a.day, agents=a.agents, active=a.active, trades=a.trades, volume=str(a.volume)) for a in activity]
 
 

@@ -360,16 +360,17 @@ class HealthProbe:
         if settlement is not None and "pending" in settlement.detail:
             metrics.SETTLEMENT_BACKLOG.set(settlement.detail["pending"])
             metrics.SETTLEMENT_OLDEST_AGE.set(settlement.detail["oldest_age_seconds"] or 0)
-        self._export_markets()
         snaps = checks.get("snapshots")
         for name, item in (snaps.detail.get("items", {}) if snaps else {}).items():
             age = item.get("age_seconds")
             metrics.SNAPSHOT_AGE.labels(name).set(-1 if age is None else age)
         ready, _ = self.report()
         metrics.READY.set(1 if ready else 0)
+        self._export_markets()
 
     def _export_markets(self) -> None:
         # The loop mutates these dicts while this thread reads: iterate copies.
+        # Tradable is what the board counts: a seeded, uncrossed two-sided book.
         house = feed.HOUSE if self._settings.liquidity_engine_enabled else None
         if house is None:
             metrics.MARKETS_SYNCED.set(-1)
@@ -377,9 +378,10 @@ class HealthProbe:
             return
         state = house.state
         metrics.MARKETS_SYNCED.set(len(state.by_market))
-        metrics.MARKETS_TRADABLE.set(
-            sum(1 for rep in tuple(state.replicas.values()) if rep.bids and rep.asks)
-        )
+        metrics.MARKETS_TRADABLE.set(sum(
+            1 for rep in tuple(state.replicas.values())
+            if (snap := rep.snapshot()) is not None and snap.bids and snap.asks
+        ))
 
     def export_probe_age(self) -> None:
         """Called at scrape time: the one gauge that must be fresh then."""

@@ -164,8 +164,8 @@ async def _catalog_loop(
             except Exception:
                 log.exception("Team fetch failed")
             try:
-                await asyncio.to_thread(sweep, db, gamma, chain.resolve)
-                metrics.CATALOG_LAST_SUCCESS.labels("sweep").set(time.time())
+                if await asyncio.to_thread(sweep, db, gamma, chain.resolve):
+                    metrics.CATALOG_LAST_SUCCESS.labels("sweep").set(time.time())
             except Exception:
                 log.exception("Sweep failed")
             await asyncio.sleep(_CATALOG_SECONDS)
