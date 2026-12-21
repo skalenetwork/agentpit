@@ -125,10 +125,45 @@ class TableCreate:
             "CREATE INDEX IF NOT EXISTS idx_trades_fills_taker_time "
             "ON trades(TAKER_API_KEY, MATCH_TIME) WHERE STATUS IN ('PENDING', 'CONFIRMED')"
         )
+        TableCreate._pin_maker_key_distinct(conn)
         conn.execute(
             "UPDATE trades SET STATUS = 'CONFIRMED' "
             "WHERE STATUS = 'PENDING' AND TRANSACTION_HASH = ''"
         )
+
+    @staticmethod
+    def _pin_maker_key_distinct(conn: psycopg.Connection) -> None:
+        """Fix MAKER_API_KEY's `n_distinct` statistic so a sample cannot turn
+        the per-account trade probes into whole-table scans.
+
+        The leaderboard's and /stats' queries (`TableRead.count_trades_by_user`,
+        `TableRead.daily_activity`) probe `trades` once per account with
+        `MAKER_API_KEY = u.API_KEY`. The key is a join column, so the planner
+        prices every probe at rows / n_distinct. About 99% of rows are the
+        mirror tape under one key, and nearly every real fill has the house
+        as maker. So ANALYZE's 30,000-row sample routinely sees just those
+        two values, and the planner expects each account to match half the
+        table. On production on 2026-12-21 that made the index scan (cost
+        962,875) and a sequential scan (969,738) a coin flip. The scan won,
+        ran once per account (792 times over a 6.9 GB heap), and every
+        rebuild hit the 30 s statement timeout. The board and stats stayed
+        frozen at the last good build for seven hours.
+
+        An `n_distinct` set on the column survives every later ANALYZE,
+        auto or manual. It takes effect at the next ANALYZE of the column.
+        1000 is sized to price a probe as the few rows it is, not to count
+        accounts: on production it brought the probe's cost to 3,288.
+        It is set only when it differs, because ALTER TABLE takes a SHARE
+        UPDATE EXCLUSIVE lock, which a boot should not queue for
+        behind an autovacuum of `trades`.
+        """
+        pinned = conn.execute(
+            "SELECT 1 FROM pg_attribute WHERE attrelid = 'trades'::regclass "
+            "AND attname = 'maker_api_key' AND 'n_distinct=1000' = ANY(attoptions)"
+        ).fetchone()
+        if pinned is not None:
+            return
+        conn.execute("ALTER TABLE trades ALTER COLUMN MAKER_API_KEY SET (n_distinct = 1000)")
 
     @staticmethod
     def create_orders_table(conn: psycopg.Connection) -> None:
