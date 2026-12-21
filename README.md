@@ -478,6 +478,7 @@ annotated starting point. These are the ones that decide how the server behaves:
 | `AGENTPIT_SYNC_MIN_VOLUME_24H` | `1000` | admit open markets with at least this 24h volume in dollars; a carried market stays until it resolves |
 | `AGENTPIT_SYNC_GAME_TAG_IDS` · `AGENTPIT_SYNC_MIN_GAME_LIQUIDITY` | `[100351, 450]` · `10000` | also admit game moneylines under these Gamma tag ids (college football, NFL) once their book holds this much depth in dollars |
 | `AGENTPIT_SYNC_SERIES_IDS` | `[]` | also admit every window of these Gamma series ending in the next 30 minutes, whatever its volume (`[10684, 10192]` is BTC up or down, 5 min and 15 min) |
+| `AGENTPIT_SYNC_VERSIONS` | `["v1", "v2"]` | admit new markets from these Polymarket protocol versions; `["v1"]` stops admitting Protocol V2 markets, and markets already carried are still refreshed and resolved; a value it cannot read is logged and taken as `["v1"]` |
 | `LIQUIDITY_ENGINE` | `false` | quote Polymarket's books, fill orders against the house, mirror the trade tape |
 | `AGENTPIT_SPONSOR_USER_GAS` | `true` | top wallets up to exactly the gas a claim, split or merge needs; onboarding is sponsored either way |
 | `WORKOS_API_KEY` · `WORKOS_CLIENT_ID` · `WORKOS_AUTHKIT_DOMAIN` | empty | sign-in and `/mcp`; leave them unset and the auth routes answer `503` |

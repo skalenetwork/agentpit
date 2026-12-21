@@ -70,7 +70,7 @@ from agentpit.services.leaderboard_service import BOARD, LeaderboardService, dra
 from agentpit.services.market_service import ChainTask, sweep
 from agentpit.services.order_service import OrderService
 from agentpit.services import product_events
-from agentpit.ops import boot, lifecycle, logs, sentry, wiring
+from agentpit.ops import boot, lifecycle, logs, metrics, sentry, wiring
 from agentpit.ops.errors import UnhandledErrorMiddleware
 
 log = logging.getLogger(__name__)
@@ -142,6 +142,9 @@ def _carried(db: DbSession) -> set[str]:
 async def _catalog_loop(
     db: DbSession, policy: CoveragePolicy, chain: ChainTask
 ) -> None:
+    started = time.time()
+    for step in ("walk", "sweep"):
+        metrics.CATALOG_LAST_SUCCESS.labels(step).set(started)
     with httpx.Client(base_url=POLYMARKET_GAMMA_URL, timeout=20) as gamma:
         for tick in itertools.count():
             try:
@@ -153,6 +156,7 @@ async def _catalog_loop(
                 chain.admit(
                     await asyncio.to_thread(walk_admissions, gamma, policy, carried)
                 )
+                metrics.CATALOG_LAST_SUCCESS.labels("walk").set(time.time())
             except Exception:
                 log.exception("Admission walk failed")
             try:
@@ -160,7 +164,8 @@ async def _catalog_loop(
             except Exception:
                 log.exception("Team fetch failed")
             try:
-                await asyncio.to_thread(sweep, db, gamma, chain.resolve)
+                if await asyncio.to_thread(sweep, db, gamma, chain.resolve):
+                    metrics.CATALOG_LAST_SUCCESS.labels("sweep").set(time.time())
             except Exception:
                 log.exception("Sweep failed")
             await asyncio.sleep(_CATALOG_SECONDS)

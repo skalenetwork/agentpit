@@ -120,6 +120,16 @@ def _never(*_):
     raise AssertionError("nothing here resolves")
 
 
+def test_a_sweep_that_reads_nothing_upstream_says_so(caplog):
+    db = fresh_test_db()
+    assert sweep(db, Upstream([]).client(), _never)  # nothing carried: fine
+    _market(db, "kept")
+    assert sweep(db, Upstream([_row("kept")]).client(), _never)
+    down = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503)))
+    assert not sweep(db, down, _never)
+    assert "Sweep read none of the 1 carried markets" in caplog.text
+
+
 def test_only_changed_rows_are_written_and_a_missing_field_keeps_what_is_stored():
     db = fresh_test_db()
     _market(db, "moved", event="ev-moved")
@@ -288,6 +298,22 @@ def test_exact_payout_vectors_go_to_the_chain_task_and_anything_else_stays_close
         (ids["live"], (0, 1)),
     ])
     assert set(_states(db).values()) == {MarketState.CLOSED}
+
+
+def test_a_carried_v2_market_resolves_on_its_own_status_field():
+    """Protocol V2 rows carry `resolutionStatus` and no `umaResolutionStatus`."""
+    db = fresh_test_db()
+    ids = {name: _market(db, name, MarketState.CLOSED) for name in ("v2", "v2-uma")}
+    ended = {"version": "v2", "closed": True, "outcomePrices": '["0", "1"]'}
+    upstream = Upstream([
+        _row("v2", positionIds=["21", "22"], resolutionStatus="resolved", **ended),
+        _row("v2-uma", positionIds=["31", "32"], umaResolutionStatus="resolved", **ended),
+    ])
+    queued = []
+
+    sweep(db, upstream.client(), lambda *args: queued.append(args))
+
+    assert queued == [(ids["v2"], (0, 1))]
 
 
 def test_the_clob_answer_counts_only_when_it_names_the_market():
