@@ -144,15 +144,34 @@ class Snapshot(Generic[T]):
     def get(self, build: Callable[[], T], *, now: float | None = None, max_age: float | None = None) -> Built[T]:
         """The build to serve now. `now` defaults to the wall clock; `max_age`
         overrides the snapshot's own (the board's comes from settings)."""
+        now, max_age = self._read_args(now, max_age)
+        built = self._ready(build, now, max_age) or self._get(build, now, max_age)
+        self._track(built, max_age)
+        return built
+
+    def peek(self, build: Callable[[], T], *, now: float | None = None, max_age: float | None = None) -> Built[T] | None:
+        """What `get` returns when it needs no build in the caller's thread:
+        the current build while fresh, or, served stale, however old (starting
+        the background rebuild `get` would). None when `get` would build or
+        wait here: cold, or due while inline. Never blocks, so an async route
+        can call it on the event loop and take a worker thread only on None."""
+        now, max_age = self._read_args(now, max_age)
+        built = self._ready(build, now, max_age)
+        if built is not None:
+            self._track(built, max_age)
+        return built
+
+    def _read_args(self, now: float | None, max_age: float | None) -> tuple[float, float | None]:
         now = time.time() if now is None else now
         if self._serve_stale and max_age is not None:
             # A max age of 0 means "always fresh" inline; served stale it
             # would start a rebuild on every read.
             max_age = max(max_age, MIN_STALE_AGE_S)
-        built = self._get(build, now, max_age)
+        return now, max_age
+
+    def _track(self, built: Built[T], max_age: float | None) -> None:
         if (reads := _reads.get()) is not None:
             reads.append(Read(self, built.version, max_age, built.renders))
-        return built
 
     def fresh(self, version: int, max_age: float | None, now: float | None = None) -> bool:
         """Whether build `version` is still the current one and not yet due,
@@ -162,7 +181,8 @@ class Snapshot(Generic[T]):
             cur, time.time() if now is None else now, max_age
         )
 
-    def _get(self, build: Callable[[], T], now: float, max_age: float | None) -> Built[T]:
+    def _ready(self, build: Callable[[], T], now: float, max_age: float | None) -> Built[T] | None:
+        """The build to serve without taking the lock, or None."""
         cur = self._current
         if cur is not None and not self._due(cur, now, max_age):
             timing.record_snapshot("hit")
@@ -171,6 +191,10 @@ class Snapshot(Generic[T]):
             self._kick(build)
             timing.record_snapshot("stale")
             return cur
+        return None
+
+    def _get(self, build: Callable[[], T], now: float, max_age: float | None) -> Built[T]:
+        """Build under the lock, or share the build another caller made."""
         asked = time.perf_counter()
         with self._lock:
             cur = self._current

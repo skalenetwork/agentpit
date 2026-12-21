@@ -512,6 +512,11 @@ class CompetitionService:
     def races_snapshot(self, now: int) -> "Built[tuple[int, dict[str, RaceBuild]]]":
         return RACES.get(lambda: self._build(now), now=now)
 
+    def races_ready(self, now: int) -> "Built[tuple[int, dict[str, RaceBuild]]] | None":
+        """`races_snapshot` when that needs no build in the caller's thread,
+        else None (`Snapshot.peek`): safe on the event loop."""
+        return RACES.peek(lambda: self._build(now), now=now)
+
     def refresh_races(self) -> None:
         """Rebuild the races if they are due; the refresher loop's job."""
         RACES.refresh(lambda: self._build(int(time.time())))
