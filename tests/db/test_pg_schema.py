@@ -7,6 +7,8 @@ from psycopg.rows import tuple_row
 from agentpit.db.row_factory import ci_dict_row
 from agentpit.db.table_create import TableCreate
 from agentpit.db.table_read import TableRead
+from agentpit.db.table_write import TableWrite
+from agentpit.liquidity.tape import MIRROR_API_KEY
 from agentpit.onchain.ctf_ids import condition_id
 from tests.db_helpers import TEST_DSN
 
@@ -221,3 +223,77 @@ def test_the_race_reads_probe_the_fill_redeem_snapshot_and_point_indexes(conn):
     assert "competition_points_pkey" in points
     assert "idx_trades_fills_taker_time" in tape and "idx_transactions_redeems" in tape
     assert not any("Seq Scan on trades" in plan or "Seq Scan on transactions" in plan for plan in explained.plans)
+
+
+def _maker_key_options(conn) -> list[str] | None:
+    return conn.execute(
+        "SELECT attoptions FROM pg_attribute WHERE attrelid = 'trades'::regclass AND attname = 'maker_api_key'"
+    ).fetchone()[0]
+
+
+def test_the_maker_key_distinct_count_is_pinned_and_re_pinned(conn):
+    TableCreate.create_all_tables(conn)
+    assert _maker_key_options(conn) == ["n_distinct=1000"]
+
+    conn.execute("ALTER TABLE trades ALTER COLUMN MAKER_API_KEY RESET (n_distinct)")
+    TableCreate.create_all_tables(conn)
+    assert _maker_key_options(conn) == ["n_distinct=1000"]
+
+
+def test_a_boot_on_a_pinned_table_takes_no_lock_for_it(conn):
+    """The ALTER would queue behind anything holding SHARE UPDATE EXCLUSIVE on
+    `trades` -- an autovacuum of the whole tape, on production -- so once the
+    pin is there a boot must not ask for the lock at all."""
+    TableCreate.create_all_tables(conn)
+    holder = psycopg.connect(TEST_DSN)
+    holder.execute("LOCK TABLE trades IN SHARE UPDATE EXCLUSIVE MODE")
+    try:
+        conn.execute("SET lock_timeout = '200ms'")
+        TableCreate._pin_maker_key_distinct(conn)
+    finally:
+        conn.execute("RESET lock_timeout")
+        holder.close()
+
+
+def _tape_dominated_trades(conn, users: int = 3) -> None:
+    """Prod's shape in miniature: the tape under one key, every hundredth row
+    a fill with the house as maker, and the accounts as takers. Under
+    ANALYZE's 30,000-row sample size, so the statistics are exact rather than
+    sampled: MAKER_API_KEY has two distinct values."""
+    keys = [
+        TableWrite.create_user(conn, email=f"a{i}@example.com", password_hash=None, handle=None)[2]
+        for i in range(users)
+    ]
+    conn.execute(
+        "INSERT INTO trades (TRADE_ID, TAKER_API_KEY, MAKER_API_KEY, MARKET, MATCH_TIME, STATUS, "
+        "PRICE, TRADE_SIZE) "
+        "SELECT 't'||g, CASE WHEN g %% 100 = 0 THEN (%s::text[])[1 + g / 100 %% %s] ELSE %s END, "
+        "CASE WHEN g %% 100 = 0 THEN 'house' ELSE %s END, 'm', 1700000000 + g, "
+        "CASE WHEN g %% 100 = 0 THEN 'CONFIRMED' ELSE 'MIRRORED' END, 500000, 1000000 "
+        "FROM generate_series(1, 25000) g",
+        (keys, users, MIRROR_API_KEY, MIRROR_API_KEY),
+    )
+
+
+def test_analyze_on_a_tape_dominated_table_keeps_the_pinned_maker_key_count(conn):
+    """2026-12-21 on production: ANALYZE's sample of a tape-dominated `trades`
+    put MAKER_API_KEY at two distinct values, each account's maker probe was
+    priced at half the table, and the board's and stats' queries planned a
+    sequential scan per account. The fixture reproduces that statistic when
+    the pin is removed; with the pin every ANALYZE reports 1000 instead.
+
+    The plan itself is not asserted, for the reason in
+    `test_traded_accounts_plan.py`: the crossover needs production's row
+    width and size, and at fixture size the index wins either way."""
+    TableCreate.create_all_tables(conn)
+    _tape_dominated_trades(conn)
+
+    def maker_key_distinct() -> float:
+        conn.execute("ANALYZE trades")
+        return conn.execute(
+            "SELECT n_distinct FROM pg_stats WHERE tablename = 'trades' AND attname = 'maker_api_key'"
+        ).fetchone()[0]
+
+    assert maker_key_distinct() == 1000
+    conn.execute("ALTER TABLE trades ALTER COLUMN MAKER_API_KEY RESET (n_distinct)")
+    assert maker_key_distinct() == 2
