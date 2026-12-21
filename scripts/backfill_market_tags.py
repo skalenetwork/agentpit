@@ -40,7 +40,7 @@ def _fetch_event_tags(pm_event_ids: list[str]) -> dict[str, list[tuple[str, str]
     """`{polymarket_event_id: [(slug, label), ...]}` for one batch."""
     query = "&".join(f"id={urllib.parse.quote(i)}" for i in pm_event_ids)
     req = urllib.request.Request(
-        f"{GAMMA}/events?limit=100&{query}",
+        f"{GAMMA}/events?limit=100&version=v1&version=v2&{query}",
         # Gamma 403s a bare urllib user-agent.
         headers={"User-Agent": "agentpit-backfill"},
     )

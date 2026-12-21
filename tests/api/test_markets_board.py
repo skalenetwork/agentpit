@@ -910,9 +910,11 @@ def test_a_game_carries_teams_buy_prices_and_volume(house_book):
         },
     }
     calls = []
+    versions = []
 
     def gamma(request: httpx.Request) -> httpx.Response:
         calls.append(request.url.params.get_list("id"))
+        versions.append(request.url.params.get_list("version"))
         return httpx.Response(
             200, json=[{"id": i, **teams[i]} for i in request.url.params.get_list("id")]
         )
@@ -927,6 +929,7 @@ def test_a_game_carries_teams_buy_prices_and_volume(house_book):
         games = {g["slug"]: g for g in _get(client, tab="sports")["sports"]["games"]}
     nfl_game, soccer_game = games["nfl-tb-dal"], games["bra-san-fla"]
     assert (len(calls), sorted(calls[0])) == (1, ["pe-bra-san-fla", "pe-nfl-tb-dal"])
+    assert versions == [["v1", "v2"]]
     assert (
         nfl_game["volume"],
         [(o["ask"], o["team"]) for o in nfl_game["outcomes"]],

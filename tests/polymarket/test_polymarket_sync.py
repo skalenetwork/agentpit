@@ -73,13 +73,176 @@ def test_a_gamma_row_parses_into_a_typed_binary_market():
     assert m.event is not None and m.event.slug == row["events"][0]["slug"]
 
 
-def test_only_binary_v1_rows_parse():
+def test_only_binary_v1_and_v2_rows_parse():
     assert (
         parse(gamma_row(outcomes='["A", "B", "C"]', clobTokenIds='["1", "2", "3"]'))
         is Verdict.NOT_BINARY
     )
-    assert parse(gamma_row(version="v2")) is Verdict.NOT_V1
-    assert parse(gamma_row(version=None)) is Verdict.NOT_V1
+    assert (_market().version, _market(version="v2").version) == ("v1", "v2")
+    for version in (None, "v3", "V2", " v2 ", ["v2"]):
+        assert parse(gamma_row(version=version)) is Verdict.UNSUPPORTED_VERSION, version
+
+
+def test_each_version_reads_its_own_ids_even_when_the_row_carries_both():
+    """Polymarket's docs: v1 ids are `clobTokenIds`, v2 ids are `positionIds`."""
+    both = {"clobTokenIds": '["111", "222"]', "positionIds": ["333", "444"]}
+    assert _market(version="v2", **both).tokens == ("333", "444")
+    assert _market(**both).tokens == ("111", "222")
+
+
+def test_an_outcome_id_is_kept_as_the_decimal_string_it_names():
+    big = 537953564487389037157333379496380020780680745990662313624836069874494078976
+    assert _market(version="v2", positionIds=[big, big + 1]).tokens == (
+        str(big),
+        str(big + 1),
+    )
+    assert _market(clobTokenIds='["0111", "222"]').tokens == ("111", "222")
+
+
+def test_a_v2_row_whose_position_ids_are_not_out_yet_is_not_carried():
+    for ids in (None, [], ["333"]):
+        row = gamma_row(version="v2", positionIds=ids)
+        assert parse(row) is Verdict.NOT_BINARY, ids
+    row = gamma_row(version="v2")
+    del row["positionIds"]
+    assert parse(row) is Verdict.NOT_BINARY
+
+
+@pytest.mark.parametrize(
+    "prices, payouts", [('["1", "0"]', (1, 0)), ('["0.5", "0.5"]', (1, 1))]
+)
+def test_a_closed_v2_market_resolves_on_its_resolution_status(prices, payouts):
+    m = _market(
+        version="v2", closed=True, resolutionStatus="resolved", outcomePrices=prices
+    )
+    assert m.payouts == payouts
+
+
+def test_each_version_resolves_only_on_its_own_status_field():
+    """v2 rows have no `umaResolutionStatus`; v1 rows resolve on it alone."""
+    ended = {"closed": True, "outcomePrices": '["1", "0"]'}
+    assert _market(version="v2", umaResolutionStatus="resolved", **ended).payouts is None
+    assert _market(resolutionStatus="resolved", **ended).payouts is None
+    assert _market(umaResolutionStatus="resolved", **ended).payouts == (1, 0)
+    assert (
+        _market(version="v2", closed=False, resolutionStatus="resolved").payouts
+        is None
+    )
+
+
+# Trimmed from Gamma's /markets?condition_ids= on 2026-12-21: two strikes of
+# the daily "Bitcoin above ___ on <date>?" event, one open and one resolved.
+# v2 condition ids end in zero bytes.
+_LIVE_V2 = {
+    "version": "v2",
+    "description": 'This market will resolve to "Yes" if the Binance 1 minute '
+    "candle for BTC/USDT closing at 12:00 in the ET timezone (noon) on the date "
+    'specified in the title has a final "Close" price higher than the price '
+    'specified in the title. Otherwise, this market will resolve to "No".',
+    "outcomes": '["Yes", "No"]',
+    "active": True,
+    "image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/BTC+fullsize.png",
+    "tags": [
+        {"label": "Bitcoin", "slug": "bitcoin"},
+        {"label": "Weekly", "slug": "weekly"},
+        {"label": "Crypto", "slug": "crypto"},
+        {"label": "Crypto Prices", "slug": "crypto-prices"},
+        {"label": "Recurring", "slug": "recurring"},
+    ],
+}
+LIVE_V2_OPEN = _LIVE_V2 | {
+    "id": "7837764",
+    "conditionId": "0x0130788eb3a9b8171da256f581211238b1000000000000000000000000000000",
+    "question": "Will the price of Bitcoin be above $36,000 on December 22?",
+    "slug": "bitcoin-above-36k-on-december-22-2026",
+    "groupItemTitle": "36,000",
+    "startDate": "2026-12-15T17:00:16Z",
+    "endDate": "2026-12-22T17:00:00Z",
+    "closed": False,
+    "acceptingOrders": True,
+    "resolutionStatus": "active",
+    "outcomePrices": '["0.9975", "0.0025"]',
+    "volume24hr": 449,
+    "volumeNum": 21776.583088,
+    "liquidityNum": 33849.84345,
+    "clobTokenIds": '["537953564487389037157333379496380020780680745990662313624836069874494078976", '
+    '"537953564487389037157333379496380020780680745990662313624836069874494078977"]',
+    "positionIds": [
+        "537953564487389037157333379496380020780680745990662313624836069874494078976",
+        "537953564487389037157333379496380020780680745990662313624836069874494078977",
+    ],
+    "events": [
+        {
+            "id": "1566737",
+            "slug": "bitcoin-above-on-december-22-2026",
+            "title": "Bitcoin above ___ on December 22?",
+            "seriesSlug": "btc-multi-strikes-weekly",
+        }
+    ],
+}
+LIVE_V2_RESOLVED = _LIVE_V2 | {
+    "id": "7775517",
+    "conditionId": "0x0134d811d611cc73eb040a02460ccbcef3000000000000000000000000000000",
+    "question": "Will the price of Bitcoin be above $38,000 on December 19?",
+    "slug": "bitcoin-above-38k-on-december-19-2026",
+    "groupItemTitle": "38,000",
+    "startDate": "2026-12-12T17:00:21Z",
+    "endDate": "2026-12-19T17:00:00Z",
+    "closed": True,
+    "acceptingOrders": False,
+    "resolutionStatus": "resolved",
+    "outcomePrices": '["1", "0"]',
+    "volumeNum": 60593.047851,
+    "clobTokenIds": '["545680154025894831280769631660510302950794570425051372222146141874087264256", '
+    '"545680154025894831280769631660510302950794570425051372222146141874087264257"]',
+    "positionIds": [
+        "545680154025894831280769631660510302950794570425051372222146141874087264256",
+        "545680154025894831280769631660510302950794570425051372222146141874087264257",
+    ],
+    "events": [
+        {
+            "id": "1550353",
+            "slug": "bitcoin-above-on-december-19-2026",
+            "title": "Bitcoin above ___ on December 19?",
+            "seriesSlug": "btc-multi-strikes-weekly",
+        }
+    ],
+}
+
+
+def test_a_live_v2_row_parses_and_passes_the_screen():
+    m = parse(LIVE_V2_OPEN)
+    assert isinstance(m, UpstreamMarket)
+    assert (m.version, m.condition, m.tokens, m.labels, m.label) == (
+        "v2",
+        LIVE_V2_OPEN["conditionId"],
+        tuple(LIVE_V2_OPEN["positionIds"]),
+        ("Yes", "No"),
+        "36,000",
+    )
+    assert (m.closed, m.accepting, m.payouts, m.category) == (
+        False,
+        True,
+        None,
+        "Crypto",
+    )
+    assert m.event is not None and (m.event.slug, m.event.series_slug) == (
+        "bitcoin-above-on-december-22-2026",
+        "btc-multi-strikes-weekly",
+    )
+    assert POLICY.admits(m) is Verdict.LOW_VOLUME
+    assert POLICY._screen(m) is Verdict.CARRY
+
+
+def test_a_live_resolved_v2_row_carries_its_payouts():
+    m = parse(LIVE_V2_RESOLVED)
+    assert isinstance(m, UpstreamMarket)
+    assert (m.version, m.tokens, m.closed, m.payouts) == (
+        "v2",
+        tuple(LIVE_V2_RESOLVED["positionIds"]),
+        True,
+        (1, 0),
+    )
 
 
 @pytest.mark.parametrize(
@@ -94,6 +257,16 @@ def test_only_binary_v1_rows_parse():
         {"startDate": "soon"},
         {"endDate": "2025-01-01T00:00:00Z"},
         {"clobTokenIds": '["a", "b"]'},
+        {"clobTokenIds": '["5", "5"]'},
+        {"version": "v2", "positionIds": ["a", "b"]},
+        {"version": "v2", "positionIds": [5.0, 6.0]},
+        {"version": "v2", "positionIds": ["-5", "6"]},
+        {"version": "v2", "positionIds": ["+5", "6"]},
+        {"version": "v2", "positionIds": [" 5", "6"]},
+        {"version": "v2", "positionIds": ["1_0", "6"]},
+        {"version": "v2", "positionIds": [True, False]},
+        {"version": "v2", "positionIds": ["\u0665", "6"]},
+        {"version": "v2", "positionIds": ["05", "5"]},
         {"tags": None},
         {"tags": "politics"},
     ],
@@ -357,9 +530,34 @@ def test_a_game_is_admitted_by_book_depth_whatever_its_volume():
 
 
 def test_the_defaults_exclude_nothing_and_walk_football_by_depth():
-    assert CoveragePolicy.from_settings(Settings(_env_file=None)) == CoveragePolicy(
+    policy = CoveragePolicy.from_settings(Settings(_env_file=None))
+    assert policy == CoveragePolicy(
         1_000.0, True, frozenset(), frozenset(), (100351, 450), 10_000.0
     )
+    assert policy.versions == {"v1", "v2"}
+
+
+def test_the_versions_setting_gates_every_admission_path():
+    v1_only = CoveragePolicy.from_settings(
+        Settings(_env_file=None, sync_versions=["v1"])
+    )
+    assert v1_only.versions == {"v1"}
+    game = {"sportsMarketType": "moneyline", "liquidityNum": 20_000}
+    for version, verdict in (("v1", Verdict.CARRY), ("v2", Verdict.UNSUPPORTED_VERSION)):
+        assert v1_only.admits(_market(version=version)) is verdict, version
+        assert v1_only.admits_game(_market(version=version, **game)) is verdict, version
+        assert v1_only._screen(_market(version=version)) is verdict, version
+
+
+def test_a_v1_only_policy_walks_past_v2_rows():
+    page = [gamma_row(), gamma_row(version="v2")]
+    v1_only = dataclasses.replace(POLICY, versions=frozenset({"v1"}))
+
+    def walked(policy: CoveragePolicy) -> list[str]:
+        return [m.condition for m in walk_admissions(_gamma([page], []), policy, set())]
+
+    assert walked(v1_only) == [page[0]["conditionId"]]
+    assert walked(POLICY) == [row["conditionId"] for row in page]
 
 
 def _gamma(pages: list[list[dict]], seen: list[httpx.Request]) -> httpx.Client:
@@ -395,6 +593,7 @@ def test_the_walk_pages_by_24h_volume_until_the_floor():
         "100",
     )
     assert (params["closed"], params["include_tag"]) == ("false", "true")
+    assert params.get_list("version") == ["v1", "v2"]
     assert "after_cursor" not in params
     assert [r.url.params.get("after_cursor") for r in seen[1:]] == ["c1", "c2"]
     assert len({r.url.params["_cb"] for r in seen}) == 3
@@ -405,12 +604,13 @@ def test_the_walk_admits_only_what_the_policy_carries():
         gamma_row(),
         gamma_row(sportsMarketType="spreads"),
         gamma_row(version="v2"),
+        gamma_row(version="v3"),
         gamma_row(acceptingOrders=False),
         gamma_row(tags=[{"slug": "sports", "label": "Sports"}]),
     ]
     assert [
         m.condition for m in walk_admissions(_gamma([page], []), POLICY, set())
-    ] == [page[0]["conditionId"]]
+    ] == [page[0]["conditionId"], page[2]["conditionId"]]
 
 
 def test_each_game_tag_is_walked_by_depth_after_the_volume_walk():
@@ -519,6 +719,8 @@ def test_a_sibling_excluded_on_its_own_tags_still_uses_one_of_the_twelve_slots()
     assert markets.url.params.get_list("condition_ids") == [
         r["conditionId"] for r in ranked[:11]
     ]
+    for request in (events, markets):
+        assert request.url.params.get_list("version") == ["v1", "v2"]
 
 
 def test_events_are_asked_forty_and_siblings_fifty_at_a_time():
@@ -559,7 +761,7 @@ def test_only_a_market_not_yet_carried_outside_a_game_brings_its_event():
 def test_series_windows_come_from_one_events_call_without_a_sibling_fetch():
     up = [{"slug": "up-or-down", "label": "Up or Down"}]
     live, next_, shut = (
-        gamma_row(outcomes='["Up", "Down"]', **over)
+        gamma_row(outcomes='["Up", "Down"]', version="v2", **over)
         for over in ({}, {}, {"acceptingOrders": False})
     )
     events = [
@@ -596,8 +798,67 @@ def test_series_windows_come_from_one_events_call_without_a_sibling_fetch():
     params = seen[1].url.params
     assert params.get_list("series_id") == ["10684", "10192"]
     assert (params["closed"], params["limit"]) == ("false", "100")
+    assert params.get_list("version") == ["v1", "v2"]
     start, end = (_iso_to_unix(params[k]) for k in ("end_date_min", "end_date_max"))
     assert before <= start <= before + 5 and end - start == 1800
+
+
+def test_a_v1_only_policy_takes_no_v2_sibling_or_series_window():
+    event = {"id": "e1", "slug": "e1", "title": "E1"}
+    parent = gamma_row(events=[event])
+    sib_v1, sib_v2 = (gamma_row(events=[event], **over) for over in ({}, {"version": "v2"}))
+    win_v1, win_v2 = (
+        gamma_row(outcomes='["Up", "Down"]', **over) for over in ({}, {"version": "v2"})
+    )
+
+    def bare(row: dict) -> dict:
+        return {k: v for k, v in row.items() if k not in ("tags", "events")}
+
+    series = [
+        {"id": f"s{i}", "slug": f"btc-updown-5m-{i}", "title": "Up or Down", "tags": []}
+        | {"markets": [bare(row)]}
+        for i, row in enumerate((win_v1, win_v2))
+    ]
+    siblings = {r["conditionId"]: r for r in (sib_v1, sib_v2)}
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        params = request.url.params
+        if request.url.path == "/markets/keyset":
+            return httpx.Response(200, json={"markets": [parent]})
+        if request.url.path == "/events" and "series_id" in params:
+            return httpx.Response(200, json=series)
+        if request.url.path == "/events":
+            members = [bare(r) for r in (parent, sib_v1, sib_v2)]
+            return httpx.Response(200, json=[{"id": "e1", "tags": [], "markets": members}])
+        if params["closed"] == "true":
+            return httpx.Response(200, json=[])
+        return httpx.Response(
+            200, json=[siblings[c] for c in params.get_list("condition_ids")]
+        )
+
+    gamma = httpx.Client(
+        base_url="https://gamma.test", transport=httpx.MockTransport(handler)
+    )
+    both = dataclasses.replace(POLICY, series_ids=(10684,))
+    v1_only = dataclasses.replace(both, versions=frozenset({"v1"}))
+
+    def walked(policy: CoveragePolicy) -> tuple[set[str], list[str]]:
+        seen.clear()
+        admitted = {m.condition for m in walk_admissions(gamma, policy, set())}
+        (asked,) = [
+            r.url.params.get_list("condition_ids")
+            for r in seen
+            if r.url.path == "/markets" and r.url.params["closed"] == "false"
+        ]
+        return admitted, asked
+
+    conditions = {r["conditionId"] for r in (parent, sib_v1, win_v1)}
+    assert walked(v1_only) == (conditions, [sib_v1["conditionId"]])
+    admitted, asked = walked(both)
+    assert admitted == conditions | {sib_v2["conditionId"], win_v2["conditionId"]}
+    assert set(asked) == {sib_v1["conditionId"], sib_v2["conditionId"]}
 
 
 def test_resolutions_keep_only_exact_payouts_in_one_call():

@@ -66,6 +66,54 @@ class Settings(BaseSettings):
     sync_exclude_churn_series: bool = Field(
         default=True, validation_alias="AGENTPIT_SYNC_EXCLUDE_CHURN_SERIES"
     )
+    # Polymarket protocol versions new markets are admitted from. Polymarket
+    # creates new markets on Protocol V2 from 2026-12-01 (Gamma marks them
+    # "v2"): the daily crypto and finance markets, up or down windows, weather
+    # and, from mid-December, new games. Admitting both is the decision
+    # already made; ["v1"] stops admitting v2 markets without a code change.
+    # It only gates admission: markets already carried are refreshed, closed
+    # and resolved whatever it says. A JSON list (["v1"]) or the same
+    # separated by commas or spaces.
+    sync_versions: Annotated[list[str], NoDecode] = Field(
+        default=["v1", "v2"], validation_alias="AGENTPIT_SYNC_VERSIONS"
+    )
+
+    @field_validator("sync_versions", mode="before")
+    @classmethod
+    def _sync_versions(cls, value: object) -> list[str]:
+        # Never raises: a typo must not crash-loop the api (see
+        # `_normalize_authkit_domain`). A blank value reads as unset. Anything
+        # else that is not v1, v2 or both is logged and read as ["v1"]: the
+        # switch is only ever set to turn v2 off, so that is what a mistyped
+        # value most likely meant, and it is how the sync ran before v2.
+        if isinstance(value, str) and not value.strip():
+            return ["v1", "v2"]
+        if isinstance(value, (list, tuple, set, frozenset)):
+            items = [str(v) for v in value]
+        else:
+            text = str(value).strip()
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, list):
+                items = [str(v) for v in parsed]
+            else:
+                items = re.split(r"[,\s]+", text.strip("[]"))
+        versions = [
+            v
+            for v in dict.fromkeys(i.strip().strip("\"'").strip().lower() for i in items)
+            if v
+        ]
+        if versions and set(versions) <= {"v1", "v2"}:
+            return versions
+        log.error(
+            "AGENTPIT_SYNC_VERSIONS=%r is not a list drawn from v1 and v2, such "
+            'as ["v1", "v2"] or ["v1"]; admitting v1 markets only',
+            value,
+        )
+        return ["v1"]
+
     # Categories the product does not carry at all. Unlike the churn filter
     # above -- which drops the prop tail and keeps the headline game -- this
     # drops the whole category: no sync, no listing, no mirrored liquidity.
