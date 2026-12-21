@@ -382,12 +382,12 @@ class TableRead:
     """
 
     #: One price print per Polymarket print and token: "this token traded at
-    #: this price". Only the mirrored tape prints, so nothing an agent does
-    #: moves a public price.
+    #: this price". Only the mirrored tape (`tape_prints`) prints, so nothing
+    #: an agent does moves a public price.
     #:
-    #: A tape row is a YES print and stores the NO token in MAKER_ASSET_ID, so
-    #: the second branch prints NO at MICRO - PRICE on the opposite side. Rows
-    #: written before that carry MAKER_ASSET_ID = ASSET_ID and print once.
+    #: A tape row is a YES print that names the NO token, so the second
+    #: branch prints NO at MICRO - PRICE on the opposite side. Rows written
+    #: before the NO token was recorded have NO_TOKEN NULL and print once.
     #:
     #: Takes TWO parameters, both the SAME list of token ids: the predicate is
     #: pushed into each branch so both use an index. One filter over the union
@@ -396,15 +396,14 @@ class TableRead:
     #: Append your own `SELECT ... FROM prints`.
     TOKEN_PRINTS_CTE = """
         WITH prints AS (
-            SELECT ASSET_ID AS TOKEN_ID, MATCH_TIME, TRADE_SIZE, PRICE, SIDE
-            FROM trades
-            WHERE STATUS = 'MIRRORED' AND ASSET_ID = ANY(%s)
+            SELECT YES_TOKEN AS TOKEN_ID, MATCH_TIME, TRADE_SIZE, PRICE, SIDE
+            FROM tape_prints
+            WHERE YES_TOKEN = ANY(%s)
             UNION ALL
-            SELECT MAKER_ASSET_ID, MATCH_TIME, TRADE_SIZE, 1000000 - PRICE,
+            SELECT NO_TOKEN, MATCH_TIME, TRADE_SIZE, 1000000 - PRICE,
                    CASE WHEN SIDE = 'BUY' THEN 'SELL' ELSE 'BUY' END
-            FROM trades
-            WHERE STATUS = 'MIRRORED' AND MAKER_ASSET_ID = ANY(%s)
-              AND MAKER_ASSET_ID <> ASSET_ID
+            FROM tape_prints
+            WHERE NO_TOKEN = ANY(%s)
         )
     """
 
@@ -2259,10 +2258,11 @@ class TableRead:
         """token -> (price, MATCH_TIME) of its most recent print, batched.
 
         Reads prints rather than raw rows: a YES print also prints NO at
-        MICRO - p, the same two sides as `TOKEN_PRINTS_CTE`. Each side is one
-        probe of its (token, MATCH_TIME DESC) index: a catalogue page used to
+        MICRO - p, the same two sides as `TOKEN_PRINTS_CTE`. Each side walks
+        its (token, MATCH_TIME DESC) index one weekly partition at a time,
+        newest first, and stops at the first print: a catalogue page used to
         read and sort every print of every token on it, and the tape grows by
-        about half a million rows a day.
+        about 190k rows a day.
         """
         if not token_ids:
             return {}
@@ -2272,13 +2272,12 @@ class TableRead:
             FROM (SELECT DISTINCT unnest(%s::text[]) AS TOKEN_ID) t
             CROSS JOIN LATERAL (
                 SELECT PRICE, MATCH_TIME FROM (
-                    (SELECT PRICE, MATCH_TIME FROM trades
-                     WHERE STATUS = 'MIRRORED' AND ASSET_ID = t.TOKEN_ID
+                    (SELECT PRICE, MATCH_TIME FROM tape_prints
+                     WHERE YES_TOKEN = t.TOKEN_ID
                      ORDER BY MATCH_TIME DESC LIMIT 1)
                     UNION ALL
-                    (SELECT 1000000 - PRICE, MATCH_TIME FROM trades
-                     WHERE STATUS = 'MIRRORED' AND MAKER_ASSET_ID = t.TOKEN_ID
-                       AND MAKER_ASSET_ID <> ASSET_ID
+                    (SELECT 1000000 - PRICE, MATCH_TIME FROM tape_prints
+                     WHERE NO_TOKEN = t.TOKEN_ID
                      ORDER BY MATCH_TIME DESC LIMIT 1)
                 ) sides
                 ORDER BY MATCH_TIME DESC LIMIT 1
@@ -2302,23 +2301,22 @@ class TableRead:
             FROM unnest(%s::text[], %s::bigint[], %s::bigint[]) AS w(TOKEN_ID, START_AT, END_AT)
             CROSS JOIN LATERAL (
                 (SELECT w.START_AT AS T, PRICE, 0 AS K FROM (
-                    (SELECT PRICE, MATCH_TIME FROM trades
-                     WHERE STATUS = 'MIRRORED' AND ASSET_ID = w.TOKEN_ID AND MATCH_TIME < w.START_AT
+                    (SELECT PRICE, MATCH_TIME FROM tape_prints
+                     WHERE YES_TOKEN = w.TOKEN_ID AND MATCH_TIME < w.START_AT
                      ORDER BY MATCH_TIME DESC LIMIT 1)
                     UNION ALL
-                    (SELECT 1000000 - PRICE, MATCH_TIME FROM trades
-                     WHERE STATUS = 'MIRRORED' AND MAKER_ASSET_ID = w.TOKEN_ID
-                       AND MAKER_ASSET_ID <> ASSET_ID AND MATCH_TIME < w.START_AT
+                    (SELECT 1000000 - PRICE, MATCH_TIME FROM tape_prints
+                     WHERE NO_TOKEN = w.TOKEN_ID AND MATCH_TIME < w.START_AT
                      ORDER BY MATCH_TIME DESC LIMIT 1)
                 ) opening ORDER BY MATCH_TIME DESC LIMIT 1)
                 UNION ALL
                 (SELECT DISTINCT ON (MATCH_TIME / 3600) MATCH_TIME, PRICE, 1 FROM (
-                    SELECT MATCH_TIME, PRICE FROM trades
-                    WHERE STATUS = 'MIRRORED' AND ASSET_ID = w.TOKEN_ID
+                    SELECT MATCH_TIME, PRICE FROM tape_prints
+                    WHERE YES_TOKEN = w.TOKEN_ID
                       AND MATCH_TIME BETWEEN w.START_AT AND w.END_AT
                     UNION ALL
-                    SELECT MATCH_TIME, 1000000 - PRICE FROM trades
-                    WHERE STATUS = 'MIRRORED' AND MAKER_ASSET_ID = w.TOKEN_ID AND MAKER_ASSET_ID <> ASSET_ID
+                    SELECT MATCH_TIME, 1000000 - PRICE FROM tape_prints
+                    WHERE NO_TOKEN = w.TOKEN_ID
                       AND MATCH_TIME BETWEEN w.START_AT AND w.END_AT
                 ) hourly ORDER BY MATCH_TIME / 3600, MATCH_TIME DESC)
             ) p
@@ -2348,8 +2346,10 @@ class TableRead:
     ) -> "set[str]":
         """Distinct api_keys that traded the market's tokens or split/merged it.
 
-        Scopes the auto-redeem holder scan to real participants (including the
-        house/mirror bot account, which appears as a trade maker).
+        Scopes the auto-redeem holder scan to real participants, the house
+        included: it is the maker of every fill. Reads fills only; the
+        mirror's tape is in `tape_prints`, and its rows here (until they are
+        moved) carry `MIRROR_API_KEY`, which no account has.
         """
         keys: set[str] = set()
         if token_ids:

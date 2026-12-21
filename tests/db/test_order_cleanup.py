@@ -3,22 +3,6 @@ from agentpit.db.session import DbSession
 from agentpit.db.table_write import TableWrite
 
 
-def test_purge_mirrored_trades_removes_only_old_mirrored_in_bounded_chunks():
-    db = DbSession(Settings().database_url)
-    with db.write() as conn:
-        conn.execute(
-            "INSERT INTO trades (TRADE_ID, STATUS, MATCH_TIME) VALUES "
-            "('old1', 'MIRRORED', 100), ('old2', 'MIRRORED', 200), "
-            "('old3', 'MIRRORED', 300), ('new', 'MIRRORED', 900), "
-            "('user', 'CONFIRMED', 100)"
-        )
-        assert TableWrite.purge_mirrored_trades(conn, 500, limit=2) == 2
-        assert TableWrite.purge_mirrored_trades(conn, 500, limit=2) == 1
-    with db.read() as conn:
-        kept = {r["TRADE_ID"] for r in conn.execute("SELECT TRADE_ID FROM trades")}
-    assert kept == {"new", "user"}
-
-
 def _orders(db: DbSession) -> dict[str, tuple[str, int]]:
     with db.read() as conn:
         rows = conn.execute(

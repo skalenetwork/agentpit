@@ -15,7 +15,7 @@ from agentpit.datastructures.position_wire import PositionWire
 from agentpit.db.table_read import TableRead
 from agentpit.db.table_write import TableWrite
 from agentpit.services.account_service import AccountService
-from tests.db_helpers import fresh_test_conn, fresh_test_db
+from tests.db_helpers import fresh_test_conn, fresh_test_db, insert_tape_print
 
 H = 3_600
 T0 = 500_000 * H
@@ -72,11 +72,7 @@ def _redeem(conn, key: str, m: Market, amount: int, at: int) -> None:
 
 def _print(conn, token: str, price: int, at: int, *, other: str | None = None) -> None:
     """`token` prints at `price`, or at 1 - `price` through a print of `other`."""
-    conn.execute(
-        "INSERT INTO trades (TRADE_ID, ASSET_ID, MAKER_ASSET_ID, SIDE, PRICE, TRADE_SIZE, STATUS, MATCH_TIME) "
-        "VALUES (%s, %s, %s, 'BUY', %s, 1000000, 'MIRRORED', %s)",
-        (uuid.uuid4().hex, other or token, token if other else None, price, at),
-    )
+    insert_tape_print(conn, other or token, token if other else None, price, at, size=1_000_000)
 
 
 def _bets(address: str, positions: list[PositionWire] | None = None, previous: list[Bet] | None = None, previous_at: int = 0) -> list[Bet]:

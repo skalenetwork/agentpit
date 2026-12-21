@@ -4,6 +4,7 @@ import uuid
 from typing import Literal
 
 import psycopg
+from psycopg import sql
 from web3 import Web3
 from eth_account import Account
 from eth_account.signers.local import LocalAccount
@@ -16,6 +17,7 @@ from agentpit.datastructures.create_market_request import CreateMarketRequest
 from agentpit.datastructures.event import Event
 from agentpit.datastructures.market import Market, Payouts
 from agentpit.datastructures.market_state import MarketState
+from agentpit.db.table_create import TAPE_PARTITION_SECONDS, TAPE_RETENTION_SECONDS, TableCreate
 from agentpit.db.table_read import EventFields, MarketFields, TableRead
 from agentpit.domain.handles import pick_handle
 from agentpit.domain.sports import SEASON, SERIES_WORDS
@@ -1415,16 +1417,26 @@ class TableWrite:
         return cur.rowcount
 
     @staticmethod
-    def purge_mirrored_trades(
-        db: psycopg.Connection, before_ts: int, *, limit: int
-    ) -> int:
-        cur = db.execute(
-            "DELETE FROM trades WHERE TRADE_ID = ANY(ARRAY("
-            "SELECT TRADE_ID FROM trades "
-            "WHERE STATUS = 'MIRRORED' AND MATCH_TIME < %s LIMIT %s))",
-            (before_ts, limit),
-        )
-        return cur.rowcount
+    def rotate_tape_partitions(db: psycopg.Connection, now: int) -> "list[str]":
+        """Keep `tape_prints` partitioned a week ahead, and drop each
+        partition whose prints are all older than the retention. Returns
+        the names dropped.
+
+        Run in a transaction of its own: creating or dropping a partition
+        takes an ACCESS EXCLUSIVE lock on `tape_prints`, so the wait for it is
+        capped at a second. A dump holds its lock for minutes, and every
+        price read would queue behind the wait: on a timeout this raises
+        `LockNotAvailable` and the next pass tries again. Most passes change
+        nothing and take no lock.
+        """
+        db.execute("SET LOCAL lock_timeout = '1s'")
+        TableCreate.ensure_tape_partitions(db, now, now + TAPE_PARTITION_SECONDS)
+        dropped = []
+        for name, (_, end) in sorted(TableCreate.tape_partitions(db).items()):
+            if end <= now - TAPE_RETENTION_SECONDS:
+                db.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(name)))
+                dropped.append(name)
+        return dropped
 
     @staticmethod
     def settle_trades(

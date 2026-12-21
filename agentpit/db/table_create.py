@@ -3,12 +3,39 @@
 # across threads — every one of them operates only on the connection it is
 # given.
 
+import re
+import time
+from datetime import datetime, timezone
+
 import psycopg
 from eth_utils.crypto import keccak
+from psycopg import sql
 from psycopg.rows import tuple_row
 
 from agentpit.datastructures.market_state import MarketState
 from agentpit.onchain.ctf_ids import condition_id
+
+_DAY = 86_400
+#: The tape keeps at least this much history; a partition is dropped once
+#: every print in it is older.
+TAPE_RETENTION_SECONDS = 30 * _DAY
+#: One partition per week, Monday 00:00 UTC to the next. Daily partitions
+#: were measured too: a token is looked up on both the YES and the NO
+#: column, and the column that never holds it is probed in every partition,
+#: so 31 of them made a 100-token last-price lookup 5x slower than one
+#: table, against 2x with weekly ones.
+TAPE_PARTITION_SECONDS = 7 * _DAY
+#: 1970-01-05, the first Monday after the epoch, is day 4.
+_FIRST_MONDAY = 4 * _DAY
+
+
+def tape_partition_start(t: int) -> int:
+    """Start (epoch seconds) of the tape partition holding a print at `t`."""
+    return t - (t - _FIRST_MONDAY) % TAPE_PARTITION_SECONDS
+
+
+def tape_partition_name(start: int) -> str:
+    return "tape_prints_" + datetime.fromtimestamp(start, timezone.utc).strftime("%Y%m%d")
 
 
 class TableCreate:
@@ -66,61 +93,39 @@ class TableCreate:
             "CREATE INDEX IF NOT EXISTS idx_trades_unlabelled "
             "ON trades(TRADE_ID) WHERE MATCH_KIND IS NULL"
         )
-        # The price tape looks a token up by BOTH columns: YES on ASSET_ID and
-        # NO on MAKER_ASSET_ID. Neither was indexed: production measured a
-        # 132 ms parallel seq scan over 458k rows to return 21 chart points, on
-        # every chart load. The MAKER_ASSET_ID index covers mirrored rows only,
-        # the only rows the NO branch reads.
+        # The fills of a market's tokens (`list_participant_api_keys_for_market`).
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_trades_asset_id ON trades(ASSET_ID)"
         )
         conn.execute("DROP INDEX IF EXISTS idx_trades_maker_asset_id")
         conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_trades_mirrored_maker_asset_id "
-            "ON trades(MAKER_ASSET_ID) WHERE STATUS = 'MIRRORED'"
-        )
-        conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_trades_pending "
             "ON trades(MATCH_TIME) WHERE STATUS = 'PENDING'"
         )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_trades_mirrored "
-            "ON trades(MATCH_TIME) WHERE STATUS = 'MIRRORED'"
-        )
-        # A token's last print, newest first: one probe per token and side
-        # (`TableRead.last_trade_prices_for_tokens`) instead of reading and
-        # sorting the token's whole tape; and an agent's fills by time, agents
-        # being the taker on every fill. On a database that already holds a
-        # long tape, build them before deploying, so the tape keeps writing
-        # while they build and the lines below find them:
-        #   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_trades_mirrored_asset_time
-        #     ON trades(ASSET_ID, MATCH_TIME DESC) WHERE STATUS = 'MIRRORED';
-        #   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_trades_mirrored_maker_asset_time
-        #     ON trades(MAKER_ASSET_ID, MATCH_TIME DESC) WHERE STATUS = 'MIRRORED';
+        # The mirror's price tape lives in `tape_prints` now. A database that
+        # held it here still has its rows and four partial indexes on
+        # `trades` (`idx_trades_mirrored`, `..._asset_time`,
+        # `..._maker_asset_time`, `..._maker_asset_id`): they are not
+        # created any more, and `scripts/backfill_tape_prints.py` moves the
+        # rows and then drops them (deploy/README.md, "Moving the price tape
+        # out of trades"). Boot leaves them alone, because the move reads
+        # the rows through `idx_trades_mirrored`.
+        #
+        # An agent's fills by time, agents being the taker on every fill. On
+        # a database that already holds many fills, build it before
+        # deploying, so trading continues while it builds and the line
+        # below finds it:
         #   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_trades_fills_taker_time
         #     ON trades(TAKER_API_KEY, MATCH_TIME) WHERE STATUS IN ('PENDING', 'CONFIRMED');
-        # one statement at a time, from a session that survives a dropped
-        # connection. A cancelled build leaves the index INVALID, which IF NOT
-        # EXISTS would keep, and the query without these indexes walks the
-        # whole tape per token: an invalid one is dropped here and rebuilt.
-        for name in (
-            "idx_trades_mirrored_asset_time",
-            "idx_trades_mirrored_maker_asset_time",
-            "idx_trades_fills_taker_time",
-        ):
-            invalid = conn.execute(
-                "SELECT 1 FROM pg_index WHERE indexrelid = to_regclass(%s) AND NOT indisvalid", (name,)
-            ).fetchone()
-            if invalid is not None:
-                conn.execute(f"DROP INDEX {name}")
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_trades_mirrored_asset_time "
-            "ON trades(ASSET_ID, MATCH_TIME DESC) WHERE STATUS = 'MIRRORED'"
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_trades_mirrored_maker_asset_time "
-            "ON trades(MAKER_ASSET_ID, MATCH_TIME DESC) WHERE STATUS = 'MIRRORED'"
-        )
+        # from a session that survives a dropped connection. A cancelled
+        # build leaves the index INVALID, which IF NOT EXISTS would keep: an
+        # invalid one is dropped here and rebuilt.
+        invalid = conn.execute(
+            "SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('idx_trades_fills_taker_time') "
+            "AND NOT indisvalid"
+        ).fetchone()
+        if invalid is not None:
+            conn.execute("DROP INDEX idx_trades_fills_taker_time")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_trades_fills_taker_time "
             "ON trades(TAKER_API_KEY, MATCH_TIME) WHERE STATUS IN ('PENDING', 'CONFIRMED')"
@@ -139,15 +144,19 @@ class TableCreate:
         The leaderboard's and /stats' queries (`TableRead.count_trades_by_user`,
         `TableRead.daily_activity`) probe `trades` once per account with
         `MAKER_API_KEY = u.API_KEY`. The key is a join column, so the planner
-        prices every probe at rows / n_distinct. About 99% of rows are the
+        prices every probe at rows / n_distinct. About 99% of rows were the
         mirror tape under one key, and nearly every real fill has the house
-        as maker. So ANALYZE's 30,000-row sample routinely sees just those
-        two values, and the planner expects each account to match half the
+        as maker. So ANALYZE's 30,000-row sample routinely saw just those
+        two values, and the planner expected each account to match half the
         table. On production on 2026-12-21 that made the index scan (cost
         962,875) and a sequential scan (969,738) a coin flip. The scan won,
         ran once per account (792 times over a 6.9 GB heap), and every
         rebuild hit the 30 s statement timeout. The board and stats stayed
         frozen at the last good build for seven hours.
+
+        Moving the tape to `tape_prints` does not remove the need: every
+        fill has the house as maker, so a sample of the fills alone sees one
+        value, and each probe would be priced at the whole table.
 
         An `n_distinct` set on the column survives every later ANALYZE,
         auto or manual. It takes effect at the next ANALYZE of the column.
@@ -164,6 +173,97 @@ class TableCreate:
         if pinned is not None:
             return
         conn.execute("ALTER TABLE trades ALTER COLUMN MAKER_API_KEY SET (n_distinct = 1000)")
+
+    @staticmethod
+    def create_tape_prints_table(conn: psycopg.Connection, now: int | None = None) -> None:
+        """The liquidity mirror's price tape: one row per Polymarket
+        last-trade event (`agentpit/liquidity/tape.py`), read only by the
+        price readers (`TableRead.TOKEN_PRINTS_CTE` and its siblings).
+
+        It used to share `trades` with the agents' fills, about 99 rows of
+        tape to one fill. Its statistics then decided the fills' plans
+        (`_pin_maker_key_distinct`), and its 30-day DELETE left a heap
+        three times its live rows.
+
+        Partitioned by week on MATCH_TIME, so retention drops a whole
+        partition (`TableWrite.rotate_tape_partitions`) instead of deleting
+        rows and vacuuming. The primary key carries MATCH_TIME because a
+        partitioned table's unique keys must include the partition key; a
+        copy from `trades` keeps each row's TRADE_ID and so is idempotent.
+        NO_TOKEN is NULL on rows written before the mirror recorded it:
+        those print only as YES.
+
+        Creates the partitions for the retained window and the week ahead.
+        `CREATE INDEX IF NOT EXISTS` takes a SHARE lock on the table even
+        when the index exists, so this runs at boot and from the migration
+        script only; at run time `ensure_tape_partitions` adds partitions.
+        """
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tape_prints (
+                TRADE_ID TEXT NOT NULL,
+                CONDITION_ID TEXT,
+                YES_TOKEN TEXT NOT NULL,
+                NO_TOKEN TEXT,
+                PRICE BIGINT NOT NULL,
+                TRADE_SIZE BIGINT,
+                SIDE TEXT,
+                MATCH_TIME BIGINT NOT NULL,
+                PRIMARY KEY (TRADE_ID, MATCH_TIME)
+            ) PARTITION BY RANGE (MATCH_TIME)
+            """
+        )
+        # A token's prints newest first, for each column a token can be in:
+        # its last print is one probe per partition, newest partition first,
+        # stopping at the first hit.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tape_prints_yes_time "
+            "ON tape_prints(YES_TOKEN, MATCH_TIME DESC)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tape_prints_no_time "
+            "ON tape_prints(NO_TOKEN, MATCH_TIME DESC)"
+        )
+        now = int(time.time()) if now is None else now
+        TableCreate.ensure_tape_partitions(conn, now - TAPE_RETENTION_SECONDS, now + TAPE_PARTITION_SECONDS)
+
+    @staticmethod
+    def tape_partitions(conn: psycopg.Connection) -> "dict[str, tuple[int, int]]":
+        """name -> (start, end) of every partition of `tape_prints`."""
+        with conn.cursor(row_factory=tuple_row) as cur:
+            rows = cur.execute(
+                "SELECT c.relname, pg_get_expr(c.relpartbound, c.oid) FROM pg_inherits i "
+                "JOIN pg_class c ON c.oid = i.inhrelid WHERE i.inhparent = to_regclass('tape_prints')"
+            ).fetchall()
+        out = {}
+        for name, bound in rows:
+            # FOR VALUES FROM ('1766361600') TO ('1766966400')
+            lo, hi = re.findall(r"-?\d+", bound)
+            out[name] = (int(lo), int(hi))
+        return out
+
+    @staticmethod
+    def ensure_tape_partitions(conn: psycopg.Connection, first: int, last: int) -> "set[int]":
+        """Create the missing partitions for prints from `first` to `last`
+        (epoch seconds). Returns the starts of those that already existed.
+
+        Looks at the catalog first and creates only what is missing:
+        `CREATE TABLE ... PARTITION OF` takes an ACCESS EXCLUSIVE lock on
+        `tape_prints`, which a run-time caller bounds with `lock_timeout`.
+        """
+        existing = {lo for lo, _ in TableCreate.tape_partitions(conn).values()}
+        start = tape_partition_start(first)
+        while start <= last:
+            if start not in existing:
+                conn.execute(
+                    sql.SQL("CREATE TABLE IF NOT EXISTS {} PARTITION OF tape_prints FOR VALUES FROM ({}) TO ({})").format(
+                        sql.Identifier(tape_partition_name(start)),
+                        sql.Literal(start),
+                        sql.Literal(start + TAPE_PARTITION_SECONDS),
+                    )
+                )
+            start += TAPE_PARTITION_SECONDS
+        return existing
 
     @staticmethod
     def create_orders_table(conn: psycopg.Connection) -> None:
@@ -915,6 +1015,7 @@ class TableCreate:
         # errors propagate; no exception handling here
         TableCreate.create_orders_table(conn)
         TableCreate.create_trades_table(conn)
+        TableCreate.create_tape_prints_table(conn)
         TableCreate.create_users_table(conn)
         TableCreate.create_owners_table(conn)
         TableCreate.create_agents_table(conn)

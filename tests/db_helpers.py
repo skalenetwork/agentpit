@@ -8,6 +8,7 @@ plain pool/connection on the shared test DB is already isolated.
 
 import os
 import time
+import uuid
 
 import psycopg
 
@@ -34,6 +35,28 @@ def fresh_test_conn() -> psycopg.Connection:
     conn = psycopg.connect(TEST_DSN, autocommit=True, row_factory=ci_dict_row)
     TableCreate.create_all_tables(conn)
     return conn
+
+
+def insert_tape_print(
+    conn: psycopg.Connection,
+    yes: str,
+    no: str | None,
+    price: int,
+    at: int,
+    *,
+    side: str = "BUY",
+    size: int = 100,
+    trade_id: str | None = None,
+) -> None:
+    """A `tape_prints` row: `yes` printed at `price` at `at`, which prints
+    `no` (unless None) at 1 - `price`. Makes the partition for `at` first, so
+    a test may print at any time, 1970 included."""
+    TableCreate.ensure_tape_partitions(conn, at, at)
+    conn.execute(
+        "INSERT INTO tape_prints (TRADE_ID, CONDITION_ID, YES_TOKEN, NO_TOKEN, PRICE, TRADE_SIZE, SIDE, MATCH_TIME) "
+        "VALUES (%s, 'cond', %s, %s, %s, %s, %s, %s)",
+        (trade_id or f"mirror-{uuid.uuid4().hex}", yes, no, price, size, side, at),
+    )
 
 
 def enter_ended(db: DbSession, user_id: str, *, started: bool = True) -> None:

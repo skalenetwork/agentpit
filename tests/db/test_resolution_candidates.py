@@ -1,7 +1,7 @@
 import json
 
 from agentpit.db.table_read import TableRead
-from tests.db_helpers import fresh_test_conn
+from tests.db_helpers import fresh_test_conn, insert_tape_print
 
 
 def _insert_market(conn, *, cid, state, end_date, tokens, fully=False) -> int:
@@ -54,3 +54,19 @@ def test_list_participant_api_keys_for_market():
         conn, mid, ["100", "200"]
     )
     assert keys == {"alice", "bob", "eve"}
+
+
+def test_the_house_is_a_participant_through_the_fills_it_made_not_the_tape():
+    """The tape used to sit in `trades` under `mirror-tape`, which matched no
+    account; the house is found as the maker of the agents' fills."""
+    conn = fresh_test_conn()
+    mid = _insert_market(conn, cid="0x22", state="RESOLVED", end_date=500,
+                         tokens=[["300", "YES"], ["400", "NO"]])
+    conn.execute(
+        "INSERT INTO trades (TRADE_ID, ASSET_ID, MAKER_ASSET_ID, TAKER_API_KEY, MAKER_API_KEY, STATUS, MATCH_TIME) "
+        "VALUES ('f1', '400', '400', 'agent', 'house', 'CONFIRMED', 1)"
+    )
+    insert_tape_print(conn, "300", "400", 420_000, 2)
+
+    keys = TableRead.list_participant_api_keys_for_market(conn, mid, ["300", "400"])
+    assert keys == {"agent", "house"}
