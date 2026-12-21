@@ -668,7 +668,7 @@ def test_portfolio_matches_the_leaderboard(house_book):
 
 DAY = 86_400
 G = 100_000_000_000
-PRIZES = [Prize(usd=700, skl=100), Prize(usd=0, skl=100)]
+PRIZES = [Prize(usd=700, skl=0), Prize(usd=100, skl=0)]
 
 
 def _competition(conn, slug: str, starts: int, ends: int) -> None:

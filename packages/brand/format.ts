@@ -33,8 +33,8 @@ export const moment = (at: number, now = at) => {
   return `${shortDay(date)}${year === new Date(now * 1000).getUTCFullYear() ? "" : `, ${year}`}, ${clock(date)}`;
 };
 export const span = (from: number, to: number) => `${moment(from)} to ${moment(to)} UTC`;
-export const prize = ({ usd, skl }: Prize) => [usd > 0 ? dollars(usd) : "", skl > 0 ? `${count(skl)} SKL` : ""].filter(Boolean).join(" + ");
-export const pool = (prizes: readonly Prize[]) => prize({ usd: prizes.reduce((sum, p) => sum + p.usd, 0), skl: prizes.reduce((sum, p) => sum + p.skl, 0) }) || "Practice";
+export const prize = ({ usd }: Prize) => (usd > 0 ? dollars(usd) : "");
+export const pool = (prizes: readonly Prize[]) => prize({ usd: prizes.reduce((sum, p) => sum + p.usd, 0) }) || "Practice";
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 export const tone = (value: number): Tone => {

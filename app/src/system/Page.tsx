@@ -3,7 +3,8 @@
  * sheet (Page.ts, Page.css), so moving between the site and the console the header never changes. The same capsule,
  * logo, nav and order: the site's three links, then My agents in the site's own spot (through the router here, current
  * on the console's screens), then the primary, sm in the header and lg in the phone menu, as the site's Join now. Below
- * md the same ✕/☰ toggle opens the same menu. Sky off, the page column; the footer is the site's, every link absolute.
+ * md the same ✕/☰ toggle opens the same menu. Sky off, the page column; the footer is the site's, every link absolute,
+ * less the site's "· Prizes paid in SKL" (the token is named only on the marketing site).
  * centred holds the column in the middle of the first screen, as the site's centred Page does (the sign-in).
  *
  *   <Page current={onAgents} primary={{ label: "New agent", href: "/new" }}>…</Page>
@@ -130,7 +131,7 @@ export const Page = ({ current, primary, centred = false, children }: PageProps)
               ))}
             </p>
             <a className={p.runs.className} href={site.skale}>
-              Runs on <Mark mark="skale" className={p.skale.className} role="img" aria-label="SKALE" /> · Prizes paid in SKL
+              Runs on <Mark mark="skale" className={p.skale.className} role="img" aria-label="SKALE" />
             </a>
           </div>
           <p className={p.note.className}>
