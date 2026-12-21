@@ -171,12 +171,9 @@ groups:
   - name: agentpit-backups
     rules:
       - alert: BackupStale
-        # The absent() arm: the box ships its metrics but has never written
-        # one (script not installed, or the file is gone). A box that ships
-        # nothing does not page here.
-        expr: |
-          time() - agentpit_backup_last_success_timestamp_seconds > 7 * 3600
-            or (absent(agentpit_backup_last_success_timestamp_seconds) and on() up{job="prod-host"} == 1)
+        # Quiet until the first backup writes the metric, so a box without
+        # backups set up does not page.
+        expr: time() - agentpit_backup_last_success_timestamp_seconds > 7 * 3600
         for: 10m
         labels: {severity: page}
         annotations:
