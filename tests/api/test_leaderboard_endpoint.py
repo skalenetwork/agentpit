@@ -7,6 +7,7 @@ from agentpit.api.deps import get_account_service, get_onchain_admin
 from agentpit.api.main import app
 from agentpit.db.table_read import TableRead
 from agentpit.db.table_write import TableWrite
+from agentpit.ops import metrics
 from agentpit.services.leaderboard_service import RANK_FLOOR, TREND_DAYS
 from tests.db_helpers import fresh_test_conn
 
@@ -174,6 +175,15 @@ def test_stats_count_each_match_once_and_skip_tape_failures_and_bots():
         (2, 2, 2, "4500000"),
         (2, 0, 0, "0"),
     ]
+    # Today's numbers are exported from the same build.
+    today = days[-1]
+    sample = metrics.REGISTRY.get_sample_value
+    assert (
+        sample("agentpit_agents_traded"),
+        sample("agentpit_agents_active_today"),
+        sample("agentpit_trades_today"),
+        sample("agentpit_volume_today"),
+    ) == (today["agents"], today["active"], today["trades"], float(today["volume"]))
 
 
 def test_the_platform_counts_a_trade_once_where_the_board_counts_it_per_agent():

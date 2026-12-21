@@ -407,3 +407,6 @@ def test_every_metric_an_alert_reads_is_defined():
     # Each boundary's series exists before the first bug, so increase() sees it.
     for boundary in metrics.BOUNDARIES:
         assert f'boundary="{boundary}"' in metrics.render()[0].decode()
+    # So does each settlement outcome (the monitor's SettlementFailedNow).
+    for outcome in ("confirmed", "pending", "failed"):
+        assert f'outcome="{outcome}"' in metrics.render()[0].decode()

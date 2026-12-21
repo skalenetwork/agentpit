@@ -50,6 +50,7 @@ from agentpit.domain.exceptions import (
 from agentpit.onchain.admin import OnchainAdmin
 from agentpit.onchain.ctf_ids import binary_market_ids
 from agentpit.onchain.tx_sender import PendingTx, TxDropped, stops_sending
+from agentpit.ops import metrics
 from agentpit.services.event_service import EventService
 from agentpit.services.leaderboard_service import touch_holders
 from agentpit.services.gas_sponsor import UserGasSponsor
@@ -588,6 +589,7 @@ def create_markets(
             break
     if created:
         log.info("Created %d markets", len(created))
+        metrics.MARKETS_CREATED.inc(len(created))
     return created
 
 

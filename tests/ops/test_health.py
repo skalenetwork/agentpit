@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from agentpit.api.main import app
 from agentpit.config import Settings
 from agentpit.liquidity import feed
-from agentpit.ops import health, lifecycle
+from agentpit.ops import health, lifecycle, metrics
 from agentpit.ops.health import HealthProbe, register_snapshot, unregister_snapshot
 from tests.db_helpers import TEST_DSN
 
@@ -191,6 +191,22 @@ def test_feed_check_reports_a_stall(ready_process, monkeypatch):
     _, body = probe.report()
     assert body["checks"]["feed"]["status"] == "degraded"
     assert body["checks"]["feed"]["trading_paused"] is True
+
+
+def test_markets_gauges_count_the_mirror_targets_and_two_sided_books(ready_process, monkeypatch):
+    book = lambda bids, asks: SimpleNamespace(bids=bids, asks=asks)  # noqa: E731
+    state = SimpleNamespace(
+        by_asset={"a": 0, "b": 0, "c": 0},
+        by_market={1: 0, 2: 0, 3: 0},
+        replicas={"a": book({1: 1}, {2: 1}), "b": book({1: 1}, {}), "c": book({}, {})},
+    )
+    monkeypatch.setattr(feed, "HOUSE", SimpleNamespace(state=state))
+    monkeypatch.setattr(feed, "_last_event", time.monotonic())
+    sample = metrics.REGISTRY.get_sample_value
+    _probe(settings={"liquidity_engine_enabled": True}).refresh()
+    assert (sample("agentpit_markets_synced"), sample("agentpit_markets_tradable")) == (3, 1)
+    _probe().refresh()  # the mirror is off
+    assert (sample("agentpit_markets_synced"), sample("agentpit_markets_tradable")) == (-1, -1)
 
 
 def test_snapshot_registry_reports_ages_and_stale_ones(ready_process):

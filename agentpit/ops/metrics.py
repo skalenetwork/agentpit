@@ -5,9 +5,9 @@ never the raw path: a raw path turns every market id into its own series and
 the registry grows without bound. Requests no route matched share the label
 `unmatched`.
 
-The gauges about the system (feed age, chain head, gas, backlog, snapshots)
-are set by the health probe (`agentpit.ops.health`), so a scrape never does
-I/O of its own.
+The gauges about the system (feed age, chain head, gas, backlog, snapshots,
+markets) are set by the health probe (`agentpit.ops.health`) or where the
+work already happens, so a scrape never does I/O of its own.
 
 Alert rules live in deploy/prometheus/alerts.yml and read these names; rename
 one here and the rule silently stops firing, so change both together.
@@ -17,9 +17,13 @@ from prometheus_client import (
     Counter,
     Gauge,
     Histogram,
+    disable_created_metrics,
     generate_latest,
 )
 from prometheus_client import CONTENT_TYPE_LATEST
+
+# No `*_created` series: nothing reads them, and they double every counter.
+disable_created_metrics()
 
 REGISTRY = CollectorRegistry(auto_describe=True)
 
@@ -134,6 +138,8 @@ ORDER_SETTLEMENT = Counter(
     ["outcome"],
     registry=REGISTRY,
 )
+for _outcome in ("confirmed", "pending", "failed"):
+    ORDER_SETTLEMENT.labels(_outcome)
 TRADING_PAUSED = Counter(
     "agentpit_trading_paused_refusals_total",
     "Orders refused by the Polymarket-feed kill switch.",
@@ -182,6 +188,56 @@ SETTLEMENT_OLDEST_AGE = Gauge(
     "Age of the oldest PENDING settlement (0 when there is none).",
     registry=REGISTRY,
 )
+# Markets (agentpit.ops.health, from the mirror's targets: no I/O).
+MARKETS_SYNCED = Gauge(
+    "agentpit_markets_synced",
+    "Polymarket markets the house mirrors now: active, carried from "
+    "Polymarket, not excluded (-1: the mirror is off).",
+    registry=REGISTRY,
+)
+MARKETS_TRADABLE = Gauge(
+    "agentpit_markets_tradable",
+    "Of those, markets whose YES book has both bids and asks now (-1: the "
+    "mirror is off).",
+    registry=REGISTRY,
+)
+MARKETS_CREATED = Counter(
+    "agentpit_markets_created_total",
+    "Markets created from Polymarket admissions.",
+    registry=REGISTRY,
+)
+# The catalog loop (agentpit.api.app). Both steps start at the loop's start,
+# so a step that never succeeds goes stale from there; no series without SYNC.
+CATALOG_LAST_SUCCESS = Gauge(
+    "agentpit_catalog_last_success_timestamp_seconds",
+    "When each catalog step last finished without an error: walk (admits "
+    "new markets) and sweep (refreshes, closes and resolves carried ones).",
+    ["step"],
+    registry=REGISTRY,
+)
+
+# Today's activity (UTC), set from each /stats build: no extra query.
+AGENTS_TRADED = Gauge(
+    "agentpit_agents_traded",
+    "Agents that have made at least one trade, as of the last /stats build.",
+    registry=REGISTRY,
+)
+AGENTS_ACTIVE_TODAY = Gauge(
+    "agentpit_agents_active_today",
+    "Agents that traded today (UTC), as of the last /stats build.",
+    registry=REGISTRY,
+)
+TRADES_TODAY = Gauge(
+    "agentpit_trades_today",
+    "Trades today (UTC), as of the last /stats build.",
+    registry=REGISTRY,
+)
+VOLUME_TODAY = Gauge(
+    "agentpit_volume_today",
+    "Paper volume traded today (UTC, USD), as of the last /stats build.",
+    registry=REGISTRY,
+)
+
 SNAPSHOT_AGE = Gauge(
     "agentpit_snapshot_age_seconds",
     "Age of each registered snapshot (-1: not built yet).",
