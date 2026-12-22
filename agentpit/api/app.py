@@ -178,7 +178,14 @@ def _run_order_cleanup(db: DbSession, settings: Settings) -> None:
         TableWrite.purge_idempotency_keys(
             conn, now - settings.idempotency_key_retention_seconds
         )
-        TableWrite.purge_mirrored_trades(conn, now - 30 * 86_400, limit=10_000)
+    # Apart, so a partition lock that is not granted in time rolls back
+    # only itself: the next pass, a minute on, tries again.
+    try:
+        with db.write() as conn:
+            for name in TableWrite.rotate_tape_partitions(conn, now):
+                log.info("Dropped tape partition %s, past the retention", name)
+    except psycopg.errors.LockNotAvailable:
+        log.info("Tape partitions not rotated: their lock was busy, retrying next pass")
 
 
 def _start_product_events(db_session: DbSession, settings: Settings) -> asyncio.Task | None:

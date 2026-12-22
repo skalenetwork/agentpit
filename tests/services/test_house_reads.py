@@ -8,7 +8,7 @@ from agentpit.db.table_read import TableRead
 from agentpit.db.table_write import TableWrite
 from agentpit.liquidity import feed
 from agentpit.services.account_service import AccountService, _TokenFlow
-from tests.db_helpers import fresh_test_conn
+from tests.db_helpers import fresh_test_conn, insert_tape_print
 
 
 def _market(conn, slug: str, volume: float) -> tuple[str, str]:
@@ -115,13 +115,7 @@ def test_valuation_marks_at_the_mid_and_sells_into_the_bids(house_book):
 def _yes_print(conn, yes: str, no: str, price_micro: int, at: int = 1000) -> None:
     """A tape row as `tape.insert_mirrored_trades` writes it: the YES token
     printed at `price_micro`, which prints NO at 1 - p."""
-    conn.execute(
-        "INSERT INTO trades (TRADE_ID, ASSET_ID, MAKER_ASSET_ID, MATCH_KIND, "
-        "SIDE, PRICE, TRADE_SIZE, STATUS, MATCH_TIME, TAKER_API_KEY, "
-        "MAKER_API_KEY) VALUES (%s, %s, %s, 'NORMAL', 'BUY', %s, 100, "
-        "'MIRRORED', %s, 'tk', 'mk')",
-        (f"t{at}", yes, no, price_micro, at),
-    )
+    insert_tape_print(conn, yes, no, price_micro, at, trade_id=f"t{at}")
 
 
 def _mark(conn, token: str, opposite: str, *, entry_price: float, bought_at: int = 0) -> float:

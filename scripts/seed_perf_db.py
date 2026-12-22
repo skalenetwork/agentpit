@@ -4,7 +4,7 @@
 
 The shape follows production at the end of Kickoff Clash 2: ~150 agents with
 owners, ~47 days of agent trading (~1.3k trades a day at the end), the
-mirror's synthetic tape dominating `trades` (99%+ of rows), a leaderboard
+mirror's synthetic tape in `tape_prints` (30 days, 99%+ of all trade rows), a leaderboard
 snapshot per agent per minute over the dense window and one per day before
 it, a few thousand markets in ~1k events with long descriptions, and every
 competition in competitions/ with entries and hourly points.
@@ -20,7 +20,6 @@ import psycopg
 from psycopg import sql
 
 from agentpit.db.table_create import TableCreate
-from agentpit.liquidity.tape import MIRROR_API_KEY
 from agentpit.services.competition_service import FOLDER, CompetitionService
 
 DAY = 86_400
@@ -49,7 +48,7 @@ def seed(dsn: str, agents: int, days: int, agent_trades: int, mirror_trades: int
         p = {
             "now": now, "start": start, "agents": agents, "days": days, "markets": markets,
             "events": max(1, markets // 3), "agent_trades": agent_trades, "mirror": mirror_trades,
-            "mirror_key": MIRROR_API_KEY, "dense": now - 48 * 3600,
+            "house_key": "house-key", "dense": now - 48 * 3600,
         }
         steps = [
             ("owners", """
@@ -69,7 +68,7 @@ def seed(dsn: str, agents: int, days: int, agent_trades: int, mirror_trades: int
             """),
             ("house", """
                 INSERT INTO users (USER_ID, ETH_ADDRESS, ETH_PRIVATE_KEY, API_KEY, CREATED_AT, IS_BOT)
-                VALUES ('house', '0x' || repeat('f', 40), 'pk_house', %(mirror_key)s, %(start)s, 1)
+                VALUES ('house', '0x' || repeat('f', 40), 'pk_house', %(house_key)s, %(start)s, 1)
             """),
             ("events", """
                 INSERT INTO events (EVENT_ID, SLUG, TITLE, DESCRIPTION, CATEGORY, START_DATE, END_DATE,
@@ -99,19 +98,19 @@ def seed(dsn: str, agents: int, days: int, agent_trades: int, mirror_trades: int
                        -- denser towards the end, like a growing platform
                        %(start)s + floor(sqrt(g::float / %(agent_trades)s) * %(days)s * 86400)::bigint,
                        'key_' || (1 + (g * 31) %% %(agents)s),
-                       CASE WHEN g %% 3 = 0 THEN 'key_' || (1 + (g * 17) %% %(agents)s) ELSE %(mirror_key)s END,
+                       CASE WHEN g %% 3 = 0 THEN 'key_' || (1 + (g * 17) %% %(agents)s) ELSE %(house_key)s END,
                        CASE WHEN g %% 11 = 0 THEN 'MINT' ELSE 'NORMAL' END,
                        ((1 + (g * 13) %% %(markets)s) * 2 + CASE WHEN g %% 11 = 0 THEN 1 ELSE 0 END)::text
                 FROM generate_series(1, %(agent_trades)s) g
             """),
             ("mirror tape", """
-                INSERT INTO trades (TRADE_ID, MARKET, ASSET_ID, PRICE, TRADE_SIZE, SIDE, STATUS, MATCH_TIME,
-                                    TAKER_API_KEY, MAKER_API_KEY)
-                SELECT 'mt_' || g, 'cond_' || (1 + g %% %(markets)s), (g %% (2 * %(markets)s))::text,
-                       (g * 7) %% 1000000, 1000000, 'BUY', 'MIRRORED',
-                       %(now)s - 30 * 86400 + (g::bigint * 30 * 86400) / %(mirror)s,
-                       %(mirror_key)s, %(mirror_key)s
+                INSERT INTO tape_prints (TRADE_ID, CONDITION_ID, YES_TOKEN, NO_TOKEN, PRICE, TRADE_SIZE, SIDE,
+                                         MATCH_TIME)
+                SELECT 'mirror-' || g, 'cond_' || m, (m * 2)::text, (m * 2 + 1)::text,
+                       1 + (g * 7) %% 999999, 1000000, 'BUY',
+                       %(now)s - 30 * 86400 + (g::bigint * 30 * 86400) / %(mirror)s
                 FROM generate_series(1, %(mirror)s) g
+                CROSS JOIN LATERAL (SELECT 1 + g %% %(markets)s AS m) mm
             """),
             ("snapshots, dense window", """
                 INSERT INTO account_snapshots (USER_ID, T, CAPITAL_RAW, DEPOSITED_RAW, INVESTED_RAW, UNREALIZED_RAW)
@@ -164,7 +163,7 @@ def seed(dsn: str, agents: int, days: int, agent_trades: int, mirror_trades: int
             if ended:
                 conn.execute("UPDATE competitions SET FINAL_AT = %s WHERE SLUG = %s", (ends_at + 600, slug))
         conn.execute("ANALYZE")
-        for table in ("trades", "account_snapshots", "markets", "events", "users"):
+        for table in ("trades", "tape_prints", "account_snapshots", "markets", "events", "users"):
             n, size = conn.execute(
                 sql.SQL("SELECT count(*), pg_size_pretty(pg_total_relation_size({})) FROM {}").format(
                     sql.Literal(table), sql.Identifier(table)
