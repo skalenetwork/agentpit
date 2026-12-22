@@ -215,6 +215,39 @@ CATALOG_LAST_SUCCESS = Gauge(
     ["step"],
     registry=REGISTRY,
 )
+CATALOG_PASS = Gauge(
+    "agentpit_catalog_pass_seconds",
+    "How long the last walk or sweep took. One catalog loop is walk + team "
+    "fetch + sweep + a 30 s pause.",
+    ["step"],
+    registry=REGISTRY,
+)
+# Coverage, from the catalog's full walk (every 20th loop): the only one that
+# sees every matching market, siblings of carried ones included. Compared
+# with what we carry from the next loop on, once ChainTask has created what
+# the walk admitted.
+POLYMARKET_MATCHING = Gauge(
+    "agentpit_polymarket_matching_markets",
+    "Open Polymarket markets that match our listing criteria, as of the last "
+    "full catalog walk (-1: not counted yet).",
+    registry=REGISTRY,
+)
+POLYMARKET_MATCHING_SYNCED = Gauge(
+    "agentpit_polymarket_matching_synced",
+    "Of the matching Polymarket markets, how many we carry (-1: not counted yet).",
+    registry=REGISTRY,
+)
+POLYMARKET_MATCHING.set(-1)
+POLYMARKET_MATCHING_SYNCED.set(-1)
+# The mirror feed: Polymarket's own timestamp on each price change to the
+# moment it arrives here (one observation per websocket message).
+FEED_LAG = Histogram(
+    "agentpit_feed_lag_seconds",
+    "How far our prices are behind Polymarket: a price change's Polymarket "
+    "timestamp to its arrival in the mirror.",
+    buckets=(0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60),
+    registry=REGISTRY,
+)
 
 # Today's activity (UTC), set from each /stats build: no extra query.
 AGENTS_TRADED = Gauge(

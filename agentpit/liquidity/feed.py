@@ -20,6 +20,7 @@ from websockets.exceptions import ConnectionClosed, ConnectionClosedError, Conne
 
 from agentpit.datastructures.user import User
 from agentpit.liquidity.replica import BookReplica, BookSnapshot
+from agentpit.ops import metrics
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +74,22 @@ class MarketRef:
     no_token: str        # local erc1155_tokens[1][0]
     pm_yes_token: str    # POLYMARKET_YES_TOKEN_ID — subscription key
     pm_condition: str
+
+
+def observe_lag(events: list[dict], now: float) -> None:
+    """How far behind Polymarket a message arrived, from the newest price
+    change in it. Book snapshots are skipped: on subscribe Polymarket sends
+    a quiet book's last change, however old."""
+    newest = 0
+    for ev in events:
+        if ev.get("event_type") != "price_change":
+            continue
+        try:
+            newest = max(newest, int(ev.get("timestamp") or 0))
+        except (TypeError, ValueError):
+            continue
+    if newest:
+        metrics.FEED_LAG.observe(max(0.0, now - newest / 1000))
 
 
 def parse_events(raw) -> list[dict]:
@@ -278,6 +295,7 @@ class FeedConnection:
                         if events:
                             last_event = loop.time()
                             note_event()
+                            observe_lag(events, time.time())
                         for ev in events:
                             self.state.handle_event(ev)
                             if ev.get("event_type") == "book":

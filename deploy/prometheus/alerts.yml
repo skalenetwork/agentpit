@@ -104,6 +104,21 @@ groups:
         annotations:
           summary: "The catalog {{ $labels.step }} has not succeeded for 30 minutes: new markets stop arriving (walk), or carried ones stop closing and resolving (sweep). The API's ERROR lines say why."
 
+      # Counted on the catalog's full walk (every 20th pass), hence the hour.
+      - alert: PolymarketCoverageLow
+        expr: agentpit_polymarket_matching_synced / agentpit_polymarket_matching_markets < 0.9
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: "We carry {{ $value | humanizePercentage }} of the Polymarket markets that match our criteria; the rest never reach the board."
+
+      - alert: PricesBehindPolymarket
+        expr: histogram_quantile(0.95, sum by (le) (rate(agentpit_feed_lag_seconds_bucket[5m]))) > 5
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Our prices run {{ $value | humanizeDuration }} behind Polymarket (95th percentile); agents trade on old prices."
+
   - name: agentpit-chain
     rules:
       - alert: AdminGasPaused
