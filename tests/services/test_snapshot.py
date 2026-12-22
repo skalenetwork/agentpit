@@ -1,6 +1,7 @@
 """The snapshot primitive: single-flight builds, serve-stale reads, failures
 that keep the last good build, and expiry. Builds block on Events so every
 interleaving is forced, not slept into."""
+import contextvars
 import threading
 
 import pytest
@@ -104,6 +105,31 @@ def test_serve_stale_reads_never_wait_for_a_rebuild(snap):
     build.gate.set()
     s.settle()
     assert s.get(build).value == 2
+
+
+def test_peek_serves_what_get_would_and_never_builds_in_the_caller(snap):
+    s, build = snap(), _Builds()
+    assert s.peek(build) is None, "cold: get would build here"
+    first = s.get(build)
+
+    def tracked() -> list:
+        reads = snapshot_module.track_reads()
+        assert s.peek(build) is first
+        return reads
+
+    reads = contextvars.copy_context().run(tracked)
+    assert [(r.snapshot, r.version) for r in reads] == [(s, first.version)], "tracked like get"
+    s.expire()
+    assert s.peek(build) is None, "due inline: get would rebuild here"
+    s.serve_stale()
+    build.hold()
+    assert s.peek(build) is first
+    assert build.started.wait(JOIN_S)
+    assert s.peek(build) is first
+    assert build.calls == 2  # one background rebuild, however many peeks
+    build.gate.set()
+    s.settle()
+    assert s.peek(build).value == 2
 
 
 def test_serve_stale_still_builds_once_when_cold(snap):

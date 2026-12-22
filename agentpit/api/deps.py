@@ -1,8 +1,9 @@
 import hmac
 import threading
-from typing import Annotated
+from collections.abc import Callable
+from typing import Annotated, TypeVar
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 
 from agentpit.auth.disposable_email import DisposableEmailChecker, DnsMxResolver
 from agentpit.auth.google import GoogleTokenVerifier
@@ -30,6 +31,8 @@ from agentpit.services.personality_service import PersonalityService
 from agentpit.services.position_service import PositionService
 from agentpit.services.trade_service import TradeService
 from agentpit.services.usdc_service import UsdcService
+
+T = TypeVar("T")
 
 
 # --- placeholders overridden by the app factory ---------------------------
@@ -199,6 +202,24 @@ def get_competition_service(
 CompetitionServiceDep = Annotated[
     CompetitionService, Depends(get_competition_service)
 ]
+
+
+def provided(request: Request, provider: Callable[[], T]) -> T:
+    """What FastAPI injects for a no-argument provider: the app's override
+    (the app factory's, or a test's), else the provider itself. For an async
+    route: every sync dependency it declares is a hop onto a worker thread
+    before it runs, and each hop waits its turn for the interpreter."""
+    return request.app.dependency_overrides.get(provider, provider)()
+
+
+def competition_service_of(request: Request) -> CompetitionService:
+    """`get_competition_service` without a worker thread: the db, settings
+    and onchain providers resolved by `provided` (an override of the service
+    providers themselves is not consulted) and the services built in place,
+    which does no I/O."""
+    db, settings = provided(request, get_db_session), provided(request, get_settings)
+    accounts = get_account_service(db, provided(request, get_onchain_admin), settings)
+    return get_competition_service(db, accounts, settings)
 
 
 def get_agent_desk(db: SessionDep, onchain: OnchainAdminDep, settings: SettingsDep) -> AgentDesk:

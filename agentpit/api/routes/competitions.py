@@ -3,8 +3,9 @@ import time
 
 import httpx
 from fastapi import APIRouter, Request, Response
+from starlette.concurrency import run_in_threadpool
 
-from agentpit.api.deps import CompetitionServiceDep, SettingsDep
+from agentpit.api.deps import CompetitionServiceDep, SettingsDep, competition_service_of
 from agentpit.api.og_card import race_card
 from agentpit.api.snapshot_response import render, respond, snapshot_response
 from agentpit.datastructures.competition import HOUR, RECAP, Line, Race, RaceEntries, Races
@@ -20,12 +21,26 @@ class RacesPage(Races):
     asOf: int
 
 
+async def races_now(request: Request) -> "Built[tuple[int, dict[str, RaceBuild]]]":
+    """The races a read serves now, answered on the event loop whenever a
+    build can be served as it is: in production that is every read after the
+    pre-warm, since the refresher keeps a build and a serve-stale read never
+    builds. Only a read that must build (cold, or due while inline) takes a
+    worker thread. As a sync route with five sync dependencies it took six,
+    and in a process shared with the snapshot builds, mirror and sync loops
+    each waited its turn for the interpreter: on prod (Dec 2026) p95 0.93 s
+    inside the app, against 0.06 s for the same read answered on the loop."""
+    service = competition_service_of(request)
+    now = int(time.time())
+    return service.races_ready(now) or await run_in_threadpool(service.races_snapshot, now)
+
+
 @router.get("/competitions", response_model=RacesPage)
-def list_competitions(request: Request, service: CompetitionServiceDep) -> Response:
+async def list_competitions(request: Request) -> Response:
     """Every competition, latest start first, with its first standings. A
     prize is whole USD paid in SKL plus whole SKL; place `i + 1` is
     `prizes[i]`, and no prizes is practice."""
-    built = service.races_snapshot(int(time.time()))
+    built = await races_now(request)
     return respond(request, render_competitions(built), built.as_of, max_age=15)
 
 
@@ -49,12 +64,12 @@ def _with_agent(build: RaceBuild, agent: str | None) -> Race:
 
 
 @router.get("/competitions/{slug}", response_model=Race)
-def get_competition(request: Request, slug: str, service: CompetitionServiceDep, agent: str | None = None) -> Response:
+async def get_competition(request: Request, slug: str, agent: str | None = None) -> Response:
     """One race, 404 when there is none. With `agent`, the address of an
     entrant in any letter case, `line` is that agent's sentence and the chart
     carries its line; any other agent is ignored. Money is a base-unit
     integer string; owners never appear. `X-As-Of` is when the race was built."""
-    built = service.races_snapshot(int(time.time()))
+    built = await races_now(request)
     build = built.value[1].get(slug)
     if build is None:
         raise NotFoundError(f"There is no competition called {slug}.")
