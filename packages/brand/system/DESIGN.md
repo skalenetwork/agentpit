@@ -527,7 +527,7 @@ state until a form needs one.
 negative (lost) or live (with a pulsing dot), a palette hue by its meaning (amber closing soon, pending, due; orange a
 streak or a mover; violet the leader, a lead change; pink new, joined; teal a trade), or `rank={n}` (the medal fills
 for 1-3, only here and in the Podium); `dot` adds a leading dot (a game's amber Starting soon or Closing soon has one; a race says Entries open until its
-start); `size` sm (the
+start, and an amber Verifying winners, with no prize beside any agent, from its final result until its winners are confirmed); `size` sm (the
 default, 20px), lg (24px, label type) or xl (ranks only). A rank at lg or xl with no words of its own is a coin, a podium's place: the
 numeral alone in Allo Display, round (lg 28px on a mini podium, xl 40px on a podium step), a medal lit from above
 (`--medal-sheen`) and struck (`--medal-edge`), 4 and up a coin in ink; never numerals pressed into the step and

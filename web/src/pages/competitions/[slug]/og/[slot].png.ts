@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { card, gone, moved } from "../../../../lib/share/serve";
 import { SLUG } from "../../../../lib/site/links";
+import { isVerifying } from "../../../../lib/site/race";
 
 export const prerender = false;
 
@@ -13,6 +14,8 @@ export const prerender = false;
 export const GET: APIRoute = async (context) => {
   const slug = context.params.slug ?? "";
   if (!SLUG.test(slug)) return gone(404);
+  // The API's card of a final race names its winner: the site's own while the winners are being verified.
+  if (isVerifying({ slug, final: true })) return moved(context, "/og/site.png");
   const hour = new Date().toISOString().slice(0, 13);
   const current = () => moved(context, `/competitions/${slug}/og/${hour}.png`);
   if (context.params.slot === "final") {

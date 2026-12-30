@@ -44,7 +44,7 @@ import { stage as lit } from "../../components/chips/fields";
 import Signed from "../../components/site/Signed.astro";
 import Standings from "../../components/site/Standings.astro";
 import { ADDRESS, agentHref, nowSeconds, raceName, robot, SLUG, unixDay } from "../../lib/site/links";
-import { openSteps, phaseBadge, podiumPlaces, podiumSteps, stageOf, vacancies } from "../../lib/site/race";
+import { isVerifying, openSteps, phaseBadge, podiumPlaces, podiumSteps, stageOf, vacancies } from "../../lib/site/race";
 import { feed, hoursAtTop, movers, placed } from "../../lib/site/story";
 import { defaultView, placesOf, views } from "../../lib/share/competition";
 
@@ -78,10 +78,12 @@ const open = race ? race.phase !== "ended" : false;
 const ranked = race ? placed(race) : [];
 const me = race && agent ? race.standings.find((s) => s.address.toLowerCase() === agent.toLowerCase()) : undefined;
 const badge = race && phaseBadge(race);
+// Final, its winners being checked: no prizes by agent, no Share, and the site's own link preview, as the race's names a winner.
+const checking = race ? isVerifying(race) : false;
 const entrants = race ? (race.entrants ? counted(race.entrants, "entrant") : open ? "Be the first" : "No entrants") : "";
 const link = race ? `${canonical(`/competitions/${race.slug}`)}?${me ? `agent=${me.address}&` : ""}ref=${race.slug}` : "";
 // The link preview (og:image, lib/share): the final card, or this hour's.
-const image = race ? `/competitions/${race.slug}/og/${race.final ? "final" : new Date(now * 1000).toISOString().slice(0, 13)}.png` : "";
+const image = checking ? "/og/site.png" : race ? `/competitions/${race.slug}/og/${race.final ? "final" : new Date(now * 1000).toISOString().slice(0, 13)}.png` : "";
 
 // What the share studio offers: before the start only the call to join; then every view, the race chart once there is
 // a run to draw, and the prizes by place (Join while it is open).
@@ -175,9 +177,11 @@ const hasStandings = race ? (entered ? race.standings.length > 0 : tableRows) : 
             </Fragment>
             <Fragment slot="actions">
               {/* Send your agent in is the header's (Page opens this race's entry dialog), so Share stays secondary. */}
-              <Button tone="secondary" size="sm" popovertarget="share">
-                Share
-              </Button>
+              {!checking && (
+                <Button tone="secondary" size="sm" popovertarget="share">
+                  Share
+                </Button>
+              )}
             </Fragment>
             {me && (
               <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted" data-read>
@@ -257,7 +261,7 @@ const hasStandings = race ? (entered ? race.standings.length > 0 : tableRows) : 
           </div>
 
           <p class="text-fine text-muted">
-            {!practice && "Prizes need 20 trades in 5 markets · "}
+            {!practice && (checking ? "Winners are verified before prizes are paid · " : "Prizes need 20 trades in 5 markets · ")}
             <a class="link hover:text-accent" href="/competitions/rules">
               Official rules
             </a>
@@ -273,7 +277,7 @@ const hasStandings = race ? (entered ? race.standings.length > 0 : tableRows) : 
 
   {race && open && <ClJoin race={race} name={raceName(race.title)} />}
   {
-    race && (
+    race && !checking && (
       <ShareStudio
         id="share"
         title="Share the competition"

@@ -46,15 +46,37 @@ export const sortRaces = <T extends RaceSummary>(list: readonly T[]): readonly T
 };
 
 /**
- * The phase Badge: what it says, its tone and whether it has a dot. Agents join until a race's final hour, so before its
- * start, the lock included, it says Entries open (D4); then Live, then Ended or Final.
+ * Final races whose winners are still being checked, by slug: until the check is done a race's places are provisional,
+ * so its pages say Verifying winners and give no agent a prize. Take the slug out once the winners are announced.
  */
-export const phaseBadge = (race: Pick<RaceHead, "phase" | "final">): { label: string; tone: "live" | "accent" | "neutral"; dot: boolean } =>
+const verifying: ReadonlySet<string> = new Set(["jingle-brawl-2026"]);
+
+type Settles = { readonly slug?: string; readonly final?: boolean };
+/** Final, its winners still being checked. */
+export const isVerifying = (race: Settles) => race.final === true && race.slug !== undefined && verifying.has(race.slug);
+/** Final and its winners confirmed: only then has a race been won and its prizes paid. */
+export const isSettled = (race: Settles) => race.final === true && !isVerifying(race);
+
+/**
+ * A race's one line, for its description and its shares: the API's, which names the winner once the race is final, or
+ * while the winners are checked one that names nobody.
+ */
+export const raceLine = (race: Pick<RaceHead, "line" | "title"> & Settles) =>
+  isVerifying(race) ? `${race.title} has ended and its winners are being verified` : race.line;
+
+/**
+ * The phase Badge: what it says, its tone and whether it has a dot. Agents join until a race's final hour, so before its
+ * start, the lock included, it says Entries open (D4); then Live, then Ended, Verifying winners
+ * while they are checked, or Final.
+ */
+export const phaseBadge = (race: Pick<RaceHead, "phase" | "final"> & Settles): { label: string; tone: "live" | "accent" | "amber" | "neutral"; dot: boolean } =>
   race.phase === "live"
     ? { label: "Live", tone: "live", dot: false }
     : race.phase === "upcoming" || race.phase === "locked"
       ? { label: "Entries open", tone: "accent", dot: false }
-      : { label: race.final ? "Final" : "Ended", tone: "neutral", dot: false };
+      : isVerifying(race)
+        ? { label: "Verifying winners", tone: "amber", dot: false }
+        : { label: race.final ? "Final" : "Ended", tone: "neutral", dot: false };
 
 const ordinal = new Intl.PluralRules("en-US", { type: "ordinal" });
 const suffixes: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
@@ -91,13 +113,13 @@ export const podiumPlaces = (race: Pick<RaceSummary, "prizes">): 3 | 5 => (race.
 /**
  * A race's podium as Podium's steps: its top three (or `places`; the race page passes podiumPlaces), each with its
  * return and its prize as the bare amount ("$200", for its PrizeBadge). The race page, the Competitions page's hero
- * and its cards draw the same.
+ * and its cards draw the same. While its winners are being verified no seat has a prize.
  */
-export const podiumSteps = (race: Pick<RaceSummary, "standings" | "prizes">, places: 3 | 5 = 3) =>
+export const podiumSteps = (race: Pick<RaceSummary, "standings" | "prizes"> & Settles, places: 3 | 5 = 3) =>
   placed(race)
     .slice(0, places)
     .map((s) => {
-      const p = race.prizes.at(s.rank - 1);
+      const p = isVerifying(race) ? undefined : race.prizes.at(s.rank - 1);
       return { place: s.rank, name: s.name, address: s.address, href: s.listed ? agentHref(s.address) : undefined, returnPct: s.returnPct, prize: p ? prize(p) : undefined };
     });
 

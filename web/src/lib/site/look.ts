@@ -13,6 +13,7 @@ import type { Agent, StatsDay } from "../api";
 import { featured, type Fill, fills } from "../home";
 import { standings } from "../leaderboard";
 import { agentHref, competitionHref, raceFile, raceName, robot } from "./links";
+import { isSettled } from "./race";
 import { type Ticket, ticketOf } from "./tickets";
 
 type Tilt = Option["tilt"];
@@ -114,7 +115,7 @@ export const look = ({ held, days, list, agents, now }: LookInput): Look => {
   const known = new Set(["codex", "cursor", "gemini"]);
   const other = ranked.find((agent) => agent !== leader && known.has(agent.runner.slug) && !shown.has(agent.runner.slug));
   // The newest finished race's winner: if that race has no first place, there is no champ.
-  const last = (list ?? []).filter((c) => c.phase === "ended" && c.final).toSorted((a, b) => b.endsAt - a.endsAt)[0];
+  const last = (list ?? []).filter((c) => c.phase === "ended" && isSettled(c)).toSorted((a, b) => b.endsAt - a.endsAt)[0];
   const champ = last?.standings.find((s) => s.rank === 1);
   const recent = last && now - last.endsAt < 8 * 86_400;
   const rivals: { label: string; sticker: Sticker }[] = [
