@@ -7,7 +7,7 @@
  *
  * The columns follow the stage: live "Behind" and "Return"; the final day "At the bids" and "Return"; closing "Final"
  * and "At the bell"; final "Bell" (with the move at the bids) and "Return"; plus "Prize" when the race pays, each paid
- * amount in an amber Badge (stakes). The rank is a Badge, as on the Leaderboard. Under a name, "Active now" or how long
+ * amount in an amber Badge (stakes), but not while its winners are being verified. The rank is a Badge, as on the Leaderboard. Under a name, "Active now" or how long
  * ago it last traded. Every ranked agent has its row, then the paid places nobody holds yet ("4th to 5th · $35 each"),
  * then every entrant yet to trade on its own row. A dashed prize line runs under the last paid place, the ranked row or
  * the vacant one ("Prize line · top 5 paid", PrizeLine), whenever a row lists under it. Below md only the rank, the
@@ -21,7 +21,7 @@ import { ago, count, dollars, pct, prize } from "@agentpit/brand/format";
 import { isActive } from "@agentpit/brand/standing";
 import { noun } from "../../lib/leaderboard";
 import { agentHref } from "../../lib/site/links";
-import { places, prizeLine, type Stage, vacancies } from "../../lib/site/race";
+import { isVerifying, places, prizeLine, type Stage, vacancies } from "../../lib/site/race";
 import { placed } from "../../lib/site/story";
 import Badge from "../system/Badge.astro";
 import AgentCell from "./AgentCell.astro";
@@ -42,8 +42,10 @@ interface Props {
 const { race, stage, now, agent } = Astro.props;
 const ranked = placed(race);
 const rest = race.standings.filter((s) => s.rank === null);
-const vacant = vacancies(race.prizes, ranked.length);
-const paid = race.prizes.length;
+// While the winners are being verified no place is paid yet: no Prize column and no prize line.
+const prizes = isVerifying(race) ? [] : race.prizes;
+const vacant = vacancies(prizes, ranked.length);
+const paid = prizes.length;
 const open = race.phase !== "ended";
 const mine = (s: Standing) => s.address.toLowerCase() === agent?.toLowerCase();
 const href = (s: Standing) => (s.listed ? agentHref(s.address) : undefined);
@@ -93,7 +95,7 @@ const columns = paid > 0 ? 5 : 4;
           {ranked.map((s) => {
             const bids = s.bids?.rank ? s.bids : null;
             const bell = s.bell?.rank ? s.bell : null;
-            const p = race.prizes.at(s.rank - 1);
+            const p = prizes.at(s.rank - 1);
             return [
               <tr id={mine(s) ? "me" : undefined}>
                 <td>

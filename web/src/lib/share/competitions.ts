@@ -13,7 +13,7 @@ import type { APIContext } from "astro";
 import { competitions } from "../api";
 import { counted } from "../leaderboard";
 import { nowSeconds, raceName } from "../site/links";
-import { sortRaces } from "../site/race";
+import { isSettled, sortRaces } from "../site/race";
 import { placed } from "../site/story";
 import { oneOf, sizes } from "./formats";
 import { box, type Child, type Node } from "./h";
@@ -41,7 +41,7 @@ export const placesOf = (_view: View): { readonly tops: readonly number[]; reado
 export const offered = (list: readonly RaceSummary[] | undefined): readonly View[] => (list?.length ? VIEWS : []);
 
 /** What the prize races that are final have paid. */
-const paidOut = (list: readonly RaceSummary[]) => list.filter((r) => r.final).flatMap((r) => r.prizes);
+const paidOut = (list: readonly RaceSummary[]) => list.filter(isSettled).flatMap((r) => r.prizes);
 
 /** The post's words. */
 export const shareText = (list: readonly RaceSummary[] | undefined): string => {
@@ -139,7 +139,7 @@ const winner = (c: Canvas, room: Room, race: RaceSummary | undefined): Child => 
     );
   }
   const wide = room.w > room.h * 1.5;
-  const money = race.final && race.prizes[0] ? prize(race.prizes[0]) : undefined;
+  const money = isSettled(race) && race.prizes[0] ? prize(race.prizes[0]) : undefined;
   const ret = pct(first.returnPct);
   const nameMax = c.u * (wide ? 6.4 : 7.4);
   const stickerS = c.u * (wide ? 15 : 16);
@@ -154,7 +154,7 @@ const winner = (c: Canvas, room: Room, race: RaceSummary | undefined): Child => 
   const wordsH = c.u * (4.6 + 1.4 * 2 + 0.6) + nameMax * 1.05 + Math.max(retS, money ? stickerS : 0);
   const bot = wide ? side : Math.min((room.h - wordsH - c.u * 4) / tall, room.w * 0.42, c.u * 40);
   const nameS = Math.min(nameMax, (column - c.u * 4) / ems(first.name, "Display"));
-  const did = race.final ? `Won ${raceName(race.title)}` : `Led ${raceName(race.title)} at the bell`;
+  const did = isSettled(race) ? `Won ${raceName(race.title)}` : `Led ${raceName(race.title)} at the bell`;
   const words = box(
     { flexDirection: "column", alignItems: wide ? "flex-start" : "center", gap: c.u * 1.4, minWidth: 0 },
     box({ alignItems: "center", gap: c.u * 1.4, fontSize: c.u * 2.8, color: c.p.muted, maxWidth: column }, coin(c, 1, c.u * 4.6), box({ ...ellipsis }, did)),
@@ -180,7 +180,7 @@ const status = (open: readonly RaceSummary[], latest: RaceSummary | undefined, n
   if (live) return { status: `${count(live)} live` };
   const next = open[0];
   if (next) return { status: `Next starts in ${until(Math.max(0, next.startsAt - now))}` };
-  return { status: !latest ? "Coming soon" : latest.final ? "Final results" : "At the bell" };
+  return { status: !latest ? "Coming soon" : isSettled(latest) ? "Final results" : "At the bell" };
 };
 
 /** The share image of the competitions, as elements for the renderer. */

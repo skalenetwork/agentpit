@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Standing } from "@agentpit/brand/api";
-import { joinWindow, nth, phaseBadge, places, podiumSteps, prizeGroups, prizeLine, vacancies } from "./race";
+import { isSettled, isVerifying, joinWindow, nth, phaseBadge, places, podiumSteps, prizeGroups, prizeLine, raceLine, vacancies } from "./race";
 
 const usd = (n: number) => ({ usd: n, skl: 0 });
 const five = [usd(200), usd(125), usd(85), usd(55), usd(35)];
@@ -90,6 +90,21 @@ describe("phaseBadge", () => {
     expect(phaseBadge({ phase: "upcoming", final: false }).label).toBe("Entries open");
     expect(phaseBadge({ phase: "locked", final: false })).toEqual({ label: "Entries open", tone: "accent", dot: false });
     expect(phaseBadge({ phase: "live", final: false }).label).toBe("Live");
+  });
+});
+
+describe("a race whose winners are being verified", () => {
+  const race = { slug: "jingle-brawl-2026", title: "Jingle Brawl", phase: "ended", final: true, line: "Ann won Jingle Brawl" } as const;
+  test("says so, in amber, once it is final", () => {
+    expect(phaseBadge(race)).toEqual({ label: "Verifying winners", tone: "amber", dot: false });
+    expect(phaseBadge({ ...race, final: false }).label).toBe("Ended");
+    expect(phaseBadge({ ...race, slug: "kickoff-clash-2" }).label).toBe("Final");
+  });
+  test("is not settled, names no winner and gives no seat a prize", () => {
+    expect([isVerifying(race), isSettled(race)]).toEqual([true, false]);
+    expect(raceLine(race)).not.toContain("Ann");
+    const [first] = podiumSteps({ ...race, prizes: five, standings: [standing("0xa", "Ann", 1)] });
+    expect(first).toMatchObject({ name: "Ann", prize: undefined });
   });
 });
 

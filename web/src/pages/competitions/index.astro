@@ -28,7 +28,7 @@ import EmptyState from "../../components/site/EmptyState.astro";
 import Send from "../../components/site/Send.astro";
 import { nowSeconds, raceName } from "../../lib/site/links";
 import { canonical, site } from "../../content/site";
-import { sortRaces } from "../../lib/site/race";
+import { isSettled, sortRaces } from "../../lib/site/race";
 import { defaultView, offered, placesOf, shareText, views as shareViews } from "../../lib/share/competitions";
 
 export const prerender = false;
@@ -56,7 +56,7 @@ const results = others.filter((r) => r.phase === "ended");
 const open = races?.filter((r) => r.phase !== "ended") ?? [];
 const live = races?.filter((r) => r.phase === "live").length ?? 0;
 // The meta line's proof: what the finished prize races paid, and how many agents have entered in all.
-const paid = (races ?? []).filter((r) => r.final).flatMap((r) => r.prizes);
+const paid = (races ?? []).filter(isSettled).flatMap((r) => r.prizes);
 const entered = (races ?? []).reduce((sum, r) => sum + r.entrants, 0);
 // What the share studio offers (lib/share/competitions): the races once there is one. The link preview is the page's
 // own card (ogCards): the Worker draws no PNG (lib/share/render).

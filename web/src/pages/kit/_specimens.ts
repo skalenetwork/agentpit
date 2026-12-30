@@ -126,6 +126,7 @@ export const badge = {
   // The palette, each by its one meaning.
   palette: [
     { props: { tone: "amber", dot: true }, text: "Closing in 2h" },
+    { props: { tone: "amber" }, text: "Verifying winners" },
     { props: { tone: "orange" }, text: "5 wins in a row" },
     { props: { tone: "violet" }, text: "Took the lead" },
     { props: { tone: "pink" }, text: "New" },

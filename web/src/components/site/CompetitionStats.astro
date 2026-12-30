@@ -20,7 +20,7 @@ import IconTile from "../system/IconTile.astro";
 import type { Race } from "@agentpit/brand/api";
 import { ago, count, pool, prize } from "@agentpit/brand/format";
 import { noun } from "../../lib/leaderboard";
-import { stageOf } from "../../lib/site/race";
+import { isVerifying, stageOf } from "../../lib/site/race";
 import { countedChanges, hourColumns, leadChanges, longestRun, placed, tradeTotals } from "../../lib/site/story";
 import CompetitionTime from "./CompetitionTime.astro";
 
@@ -41,6 +41,8 @@ const changes = countedChanges(race);
 const latest = leadChanges(race).at(-1);
 const [first] = placed(race);
 const top = race.prizes[0];
+// Beside a podium still being checked, "$400 to #1" would read as that agent's prize.
+const terms = isVerifying(race) ? "Paid once verified" : `${top ? `${prize(top)} to #1 · ` : ""}top ${count(race.prizes.length)} paid`;
 // The lead story, one line under the lead changes.
 const story =
   !first || stage === "closing"
@@ -62,7 +64,7 @@ const cols = { 2: "grid-cols-1 sm:grid-cols-2", 3: "grid-cols-1 sm:grid-cols-3",
   <CompetitionTime race={race} now={now} />
   {
     !practice && (
-      <Card size="card" title="Prizes" figure={{ value: pool(race.prizes), unit: "in SKL", sub: `${top ? `${prize(top)} to #1 · ` : ""}top ${count(race.prizes.length)} paid` }}>
+      <Card size="card" title="Prizes" figure={{ value: pool(race.prizes), unit: "in SKL", sub: terms }}>
         <IconTile slot="tile" tone="amber" size="sm">
           <Trophy />
         </IconTile>
